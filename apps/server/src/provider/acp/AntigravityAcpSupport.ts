@@ -12,6 +12,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -82,6 +83,20 @@ export const antigravitySteersWithPrompt = (
   const parsed = parseAntigravityVersion(initializeResult.agentInfo?.version);
   return parsed !== undefined && compareVersions(parsed, PROMPT_STEERING_RELEASE) >= 0;
 };
+
+const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
+
+/** `agy acp` rejects `session/prompt` while an earlier prompt is still blocked on user input. */
+const ANTIGRAVITY_PROMPT_WAITING_FOR_INPUT_MARKER =
+  "the running prompt is waiting for a permission or question answer";
+
+export function isAntigravityPromptWaitingForInputError(error: unknown): boolean {
+  return (
+    isAcpRequestError(error) &&
+    (error.method === undefined || error.method === "session/prompt") &&
+    error.errorMessage.includes(ANTIGRAVITY_PROMPT_WAITING_FOR_INPUT_MARKER)
+  );
+}
 
 export const antigravityAppendsSystemPrompt = (
   initializeResult: EffectAcpSchema.InitializeResponse,
