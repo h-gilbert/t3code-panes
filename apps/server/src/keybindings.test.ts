@@ -52,6 +52,17 @@ const readKeybindingsConfig = (configPath: string) =>
     return yield* decodeKeybindingsConfigJson(rawConfig);
   });
 
+function scriptBindingsAtCommandCutoff(command: KeybindingCommand, hiddenBindings: 0 | 1) {
+  const defaults = SharedKeybindings.DEFAULT_RESOLVED_KEYBINDINGS;
+  const first = defaults.findIndex((binding) => binding.command === command);
+  assert.isAtLeast(first, 0);
+  const visibleDefaults = defaults.length - first - hiddenBindings;
+  return Array.from({ length: MAX_KEYBINDINGS_COUNT - visibleDefaults }, (_, index) => ({
+    key: "mod+alt+f1",
+    command: `script.filler-${index}.run` as const,
+  }));
+}
+
 it.layer(NodeServices.layer)("keybindings", (it) => {
   it.effect("parses shortcuts including plus key", () =>
     Effect.sync(() => {
@@ -565,27 +576,23 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
       const keybindings = yield* Keybindings.Keybindings;
       yield* writeKeybindingsConfig(
         keybindingsConfigPath,
-        Array.from({ length: 210 }, (_, index) => ({
-          key: "mod+alt+f1",
-          command: `script.filler-${index}.run` as const,
-        })),
+        scriptBindingsAtCommandCutoff("workspace.focusNext", 1),
       );
 
-      const target = { key: "mod+shift+o", command: "chat.new", when: "!terminalFocus" } as const;
-      const local = { ...target, key: "mod+shift+n", command: "chat.newLocal" } as const;
+      const target = { key: "mod+f6", command: "workspace.focusNext" } as const;
       const relevant = (rule: { readonly command: KeybindingCommand }) =>
-        rule.command === target.command || rule.command === local.command;
+        rule.command === target.command;
       const before = yield* keybindings.getSnapshot;
       assert.deepEqual(
         before.keybindings.filter(relevant),
-        SharedKeybindings.compileResolvedKeybindingsConfig([target, local]),
+        SharedKeybindings.compileResolvedKeybindingsConfig([target]),
       );
 
       const replacement = { ...target, key: "f8" };
       const saved = yield* keybindings.upsertKeybindingRule({ ...replacement, replace: target });
       assert.deepEqual(
         saved.keybindings.filter(relevant),
-        SharedKeybindings.compileResolvedKeybindingsConfig([local, replacement]),
+        SharedKeybindings.compileResolvedKeybindingsConfig([replacement]),
       );
     }).pipe(Effect.provide(layerKeybindings())),
   );
@@ -598,10 +605,7 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
         const keybindings = yield* Keybindings.Keybindings;
         yield* writeKeybindingsConfig(
           keybindingsConfigPath,
-          Array.from({ length: 155 }, (_, index) => ({
-            key: "mod+alt+f1",
-            command: `script.filler-${index}.run` as const,
-          })),
+          scriptBindingsAtCommandCutoff("workspace.focusNext", 0),
         );
 
         const target = { key: "f6", command: "workspace.focusNext" } as const;

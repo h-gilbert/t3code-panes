@@ -30,7 +30,11 @@ import { useRemoteConnections } from "../../state/use-remote-environment-registr
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { CloudEnvironmentRows } from "./CloudEnvironmentRows";
-import { autoConnectReport, devAutoConnectAttemptAtom } from "./devAutoConnect";
+import {
+  autoConnectReport,
+  devAutoConnectAttemptAtom,
+  pairingLinksAllowed,
+} from "./devAutoConnect";
 import { linkedEnvironmentPrefillAtom } from "./linkedEnvironmentPrefill";
 import { splitEnvironmentSections } from "./environmentSections";
 import { leaveSettingsPage } from "../settings/settings-navigation";
@@ -54,7 +58,8 @@ export function ConnectionsNewRouteScreen({
   const known = useAtomValue(linkedEnvironmentPrefillAtom);
   const linked = known !== null && known.environmentId === params.linked ? known : null;
   const routePairingUrl =
-    linked === null && (__DEV__ || Constants.expoConfig?.extra?.selfHostedBuild === true)
+    linked === null &&
+    (pairingLinksAllowed() || Constants.expoConfig?.extra?.selfHostedBuild === true)
       ? (params.pairingUrl?.trim() ?? "")
       : "";
   // A new prefill link replaces whatever the form held.
@@ -227,6 +232,7 @@ function PairingForm({
       <ScrollView
         nestedScrollEnabled
         contentInsetAdjustmentBehavior="automatic"
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         className="flex-1"
@@ -451,6 +457,7 @@ function PairingInputRow({
         accessibilityLabel={label}
         autoCapitalize="none"
         autoCorrect={false}
+        lineBreakModeIOS="middle"
         textAlignVertical="center"
         className="min-h-[48px] flex-1 self-stretch rounded-none border-0 bg-transparent p-0 text-base leading-[23px]"
       />

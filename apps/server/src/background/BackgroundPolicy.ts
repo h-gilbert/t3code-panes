@@ -36,6 +36,8 @@ export class BackgroundPolicy extends Context.Service<
     readonly snapshot: Effect.Effect<BackgroundPolicySnapshot>;
     readonly shouldRunScopeWork: (scope: BackgroundScope) => Effect.Effect<boolean>;
     readonly shouldRunOpportunisticWork: Effect.Effect<boolean>;
+    /** Host power and lock state only, for server-owned work that no client lease asks for. */
+    readonly shouldRunHostWork: Effect.Effect<boolean>;
   }
 >()("t3/background/BackgroundPolicy") {}
 
@@ -261,6 +263,11 @@ export const make = Effect.fn("background.policy.make")(function* () {
     );
   });
 
+  const shouldRunHostWork = Effect.all([
+    hostPowerMonitor.snapshot,
+    backgroundActivitySettings,
+  ]).pipe(Effect.map(([hostPower, settings]) => !isHostConstrained(hostPower, settings)));
+
   const shouldRunOpportunisticWork = Effect.map(
     snapshot,
     (current) => current.shouldRunOpportunisticWork,
@@ -291,20 +298,13 @@ export const make = Effect.fn("background.policy.make")(function* () {
     snapshot,
     shouldRunScopeWork,
     shouldRunOpportunisticWork,
+    shouldRunHostWork,
   });
 });
 
 export const layer = Layer.effect(BackgroundPolicy, make());
 
-/**
- * An awake, idle host that never reports a power transition.
- *
- * Tests that only care whether scope work runs still have to satisfy every
- * method the production code reaches — a `Layer.mock` throws on an omitted one —
- * so they take this and override the part they exercise. Reaching for it beats
- * another hand-rolled snapshot literal per suite: each copy silently rots the
- * next time this service grows a method.
- */
+/** Awake, idle host test fixture so tests can override only the methods they exercise. */
 const TEST_EPOCH = DateTime.makeUnsafe("1970-01-01T00:00:00.000Z");
 
 const awakeTestSnapshot: BackgroundPolicySnapshot = {

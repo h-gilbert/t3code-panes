@@ -679,7 +679,17 @@ describe("Android SDK availability", () => {
     }),
   );
 
-  // regression: #12017 detect unsupported legacy Android command-line tools
+  // regression: #30629 connected phones were hidden on hosts without emulator tooling
+  it.effect("supports connected Android devices with only Platform-Tools installed", () =>
+    Effect.gen(function* () {
+      expect(yield* diagnose(["/sdk/platform-tools/adb"], { ANDROID_HOME: "/sdk" })).toBeNull();
+      expect(yield* diagnose(["/sdk/emulator/emulator"], { ANDROID_HOME: "/sdk" })).toContain(
+        "Platform-Tools are missing from /sdk",
+      );
+    }),
+  );
+
+  // regression: #12017 legacy Android command-line tools must not hide physical Android
   it.effect("keeps physical Android available when emulator command-line tools are legacy", () =>
     Effect.gen(function* () {
       const root = "/test/home/Library/Android/sdk";
@@ -688,25 +698,6 @@ describe("Android SDK availability", () => {
         { HOME: "/test/home" },
       );
       expect(reason).toBeNull();
-      const sdk = yield* LocalDeviceHost.__testing.androidSdk.pipe(
-        Effect.provideService(HostProcess.Environment, { HOME: "/test/home" }),
-        Effect.provideService(HostProcess.Platform, "darwin"),
-        Effect.provideService(
-          FileSystem.FileSystem,
-          FileSystem.makeNoop({
-            exists: (file) =>
-              Effect.succeed(
-                [
-                  `${root}/platform-tools/adb`,
-                  `${root}/emulator/emulator`,
-                  `${root}/tools/bin/avdmanager`,
-                ].includes(file),
-              ),
-          }),
-        ),
-        Effect.provide(NodePath.layerPosix),
-      );
-      expect(sdk).toMatchObject({ avdmanager: false, legacyAvdmanager: true });
     }),
   );
 

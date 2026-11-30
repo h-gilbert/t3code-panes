@@ -3768,6 +3768,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
           webContents: wc,
           debugger: control.debugger,
           cookiesCleared: () => runPromise(browserSession.cookiesCleared(wc.session)),
+          annotating: () => Ref.getUnsafe(pickSessionsRef).has(tabId),
           operation: (request) =>
             runPromise(
               request.operation === "viewerViewport"
@@ -3778,14 +3779,21 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
                   ? automationEvaluate(tabId, request.input)
                   : autofill(tabId, request.input),
             ),
-          send: (method, params, sessionId, routeMouse) => {
+          send: (method, params, sessionId, routeMouse, beforeDispatch, routeKeys) => {
             // Bringing an agent's guest forward must never activate a pane/window.
             if (method === "Page.bringToFront" || method === "Target.activateTarget")
               return Promise.resolve({});
             const dispatch = () =>
-              sessionId === undefined
-                ? sendPageCommand(wc, control.debugger, method, params, undefined, routeMouse)
-                : control.debugger.sendCommand(method, params, sessionId);
+              sendPageCommand(
+                wc,
+                control.debugger,
+                method,
+                params,
+                sessionId,
+                routeMouse,
+                beforeDispatch,
+                routeKeys,
+              );
             const send = async () => {
               const renderer =
                 afterAttach.hostWebContentsId === null
@@ -3794,6 +3802,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
               const needsGuard =
                 method === "Input.insertText" ||
                 method === "Input.dispatchKeyEvent" ||
+                (method === "Input.dispatchTouchEvent" && params.type === "touchStart") ||
                 (method === "Input.dispatchMouseEvent" && params.type === "mousePressed");
               if (!needsGuard || !renderer || renderer.isDestroyed()) return dispatch();
               const key = JSON.stringify(`t3-agent-focus-${NodeCrypto.randomUUID()}`);

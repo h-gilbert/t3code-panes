@@ -249,6 +249,7 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
   const updateMarkerContents = new Map<string, string>();
   const installRecords = new Map<string, string>();
   let homeHold: string | undefined;
+  const deletedFiles = new Set<string>();
   let previousInstallRecord = options.installRecord;
   const isInstallRecord = (path: string) =>
     path.endsWith(DesktopUpdates.DESKTOP_UPDATE_INSTALL_RECORD_FILE);
@@ -269,6 +270,7 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
             }),
           );
     },
+    exists: (path) => Effect.succeed(!deletedFiles.has(path)),
     makeDirectory: () => Effect.void,
     writeFileString: (path, data) =>
       Effect.sync(() => {
@@ -325,6 +327,8 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
       [...updateMarkerContents].find(([path]) => path.endsWith("/desktop-update-in-progress"))?.[1],
     installRecords,
     homeHold: () => homeHold,
+    /** Paths removed behind the app's back, as by a cache cleaner. */
+    deletedFiles,
     previousInstallRecord: () => previousInstallRecord,
     downloadCount: () => downloadCount,
     feedUrls: (): ElectronUpdater.ElectronUpdaterFeedUrl[] => feedUrls,

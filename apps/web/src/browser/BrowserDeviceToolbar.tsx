@@ -12,7 +12,6 @@ import { msg, T, useGT, useMessages } from "gt-react";
 
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import {
   Select,
   SelectGroup,
@@ -27,6 +26,7 @@ import { cn } from "~/lib/utils";
 import { BROWSER_DEVICE_TOOLBAR_HEIGHT, resizeFreeformViewport } from "./browserViewportLayout";
 import { commitViewportAndAspectRatio } from "./browserDeviceToolbarState";
 import { ScreenRotationIcon } from "./ScreenRotationIcon";
+import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 
 const FILL_VALUE = "fill";
 const RESPONSIVE_VALUE = "responsive";
@@ -346,108 +346,98 @@ export function BrowserDeviceToolbar({
         />
       </form>
 
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              variant={aspectRatio === null ? "ghost" : "secondary"}
-              size={width >= 660 ? "xs" : "icon-xs"}
-              className="shrink-0"
-              type="button"
-              aria-label={
-                aspectRatio === null
-                  ? gt("Lock viewport aspect ratio")
-                  : gt("Unlock viewport aspect ratio")
-              }
-              aria-pressed={aspectRatio !== null}
-              disabled={pending || !customValid}
-              onPointerDown={(event) => event.preventDefault()}
-              onClick={toggleAspectRatio}
-            />
-          }
-        >
-          {aspectRatio === null ? (
-            <Unlink2 className={cn(aspectRatio !== null && "text-foreground")} />
-          ) : (
-            <Link2 className={cn(aspectRatio !== null && "text-foreground")} />
-          )}
-          {width >= 660 ? (
-            <span>
-              <T>Ratio</T>
-            </span>
-          ) : null}
-        </TooltipTrigger>
-        <TooltipPopup side="top">
-          {aspectRatio === null ? <T>Lock aspect ratio</T> : <T>Unlock aspect ratio</T>}
-        </TooltipPopup>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              variant={mobileViewport ? "secondary" : "ghost"}
-              size={width >= 740 ? "xs" : "icon-xs"}
-              className="shrink-0"
-              type="button"
-              aria-label={mobileViewportLabel}
-              aria-pressed={mobileViewport}
-              disabled={pending}
-              onClick={toggleMobileViewport}
-            />
-          }
-        >
-          <Smartphone />
-          {width >= 740 ? (
-            <span>
-              <T>Mobile</T>
-            </span>
-          ) : null}
-        </TooltipTrigger>
-        <TooltipPopup side="top">{mobileViewportLabel}</TooltipPopup>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger
+      <SharedTooltipTrigger
+        render={
+          <Button
+            variant={aspectRatio === null ? "ghost" : "secondary"}
+            size={width >= 660 ? "xs" : "icon-xs"}
+            className="shrink-0"
+            type="button"
+            aria-label={
+              aspectRatio === null
+                ? gt("Lock viewport aspect ratio")
+                : gt("Unlock viewport aspect ratio")
+            }
+            aria-pressed={aspectRatio !== null}
+            disabled={pending || !customValid}
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={toggleAspectRatio}
+          />
+        }
+        side="top"
+        label={aspectRatio === null ? <T>Lock aspect ratio</T> : <T>Unlock aspect ratio</T>}
+      >
+        {aspectRatio === null ? (
+          <Unlink2 className={cn(aspectRatio !== null && "text-foreground")} />
+        ) : (
+          <Link2 className={cn(aspectRatio !== null && "text-foreground")} />
+        )}
+        {width >= 660 ? (
+          <span>
+            <T>Ratio</T>
+          </span>
+        ) : null}
+      </SharedTooltipTrigger>
+      <SharedTooltipTrigger
+        render={
+          <Button
+            variant={mobileViewport ? "secondary" : "ghost"}
+            size={width >= 740 ? "xs" : "icon-xs"}
+            className="shrink-0"
+            type="button"
+            aria-label={mobileViewportLabel}
+            aria-pressed={mobileViewport}
+            disabled={pending}
+            onClick={toggleMobileViewport}
+          />
+        }
+        side="top"
+        label={mobileViewportLabel}
+      >
+        <Smartphone />
+        {width >= 740 ? (
+          <span>
+            <T>Mobile</T>
+          </span>
+        ) : null}
+      </SharedTooltipTrigger>
+      <SharedTooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className="shrink-0"
+            type="button"
+            aria-label={gt("Rotate viewport")}
+            disabled={pending}
+            onClick={rotate}
+          />
+        }
+        side="top"
+        label={<T>Rotate viewport</T>}
+      >
+        <ScreenRotationIcon />
+      </SharedTooltipTrigger>
+      <span className="sticky right-0 ml-auto flex shrink-0 bg-background/95">
+        <SharedTooltipTrigger
           render={
             <Button
               variant="ghost"
               size="icon-xs"
               className="shrink-0"
               type="button"
-              aria-label={gt("Rotate viewport")}
+              aria-label={gt("Close device toolbar")}
               disabled={pending}
-              onClick={rotate}
+              onClick={() => {
+                apply(FILL_PREVIEW_VIEWPORT, null);
+              }}
             />
           }
+          side="top"
+          label={<T>Fit window</T>}
         >
-          <ScreenRotationIcon />
-        </TooltipTrigger>
-        <TooltipPopup side="top">
-          <T>Rotate viewport</T>
-        </TooltipPopup>
-      </Tooltip>
-      <span className="sticky right-0 ml-auto flex shrink-0 bg-background/95">
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                className="shrink-0"
-                type="button"
-                aria-label={gt("Close device toolbar")}
-                disabled={pending}
-                onClick={() => {
-                  apply(FILL_PREVIEW_VIEWPORT, null);
-                }}
-              />
-            }
-          >
-            <X />
-          </TooltipTrigger>
-          <TooltipPopup side="top">
-            <T>Fit window</T>
-          </TooltipPopup>
-        </Tooltip>
+          <X />
+        </SharedTooltipTrigger>
       </span>
     </div>
   );

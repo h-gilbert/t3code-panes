@@ -8,7 +8,7 @@ import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2Pe
 import { T, useGT } from "gt-react";
 import { useState } from "react";
 
-import { InlineButton } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 import {
   Dialog,
   DialogHeader,
@@ -60,7 +60,8 @@ export function BackgroundWorkDetails(props: {
             {props.tasks.map((task) => {
               const item = props.turnItems.findLast((candidate) =>
                 task.itemId === undefined
-                  ? (candidate.nativeItemRef?.nativeId || candidate.id) === task.taskId
+                  ? (candidate.nativeItemRef?.nativeId || candidate.id) ===
+                    (task.nativeItemId ?? task.taskId)
                   : candidate.id === task.itemId,
               );
               const command =
@@ -74,6 +75,7 @@ export function BackgroundWorkDetails(props: {
                     : kindLabel(task.kind);
               const itemId =
                 task.itemId ?? (item?.type === "command_execution" ? item.id : undefined);
+              // Remote subagents open in the originating pane too, so they carry their environment.
               const subagent = item?.type === "subagent" ? item : undefined;
               const childThreadId =
                 task.kind === "subagent"
@@ -110,7 +112,9 @@ export function BackgroundWorkDetails(props: {
                     </div>
                   ) : null}
                   {childThreadId ? (
-                    <InlineButton
+                    <Button
+                      size="sm"
+                      variant="outline"
                       onClick={() => {
                         setOpen(false);
                         if (childEnvironmentId !== undefined) {
@@ -121,7 +125,7 @@ export function BackgroundWorkDetails(props: {
                       }}
                     >
                       <T>Open subagent</T>
-                    </InlineButton>
+                    </Button>
                   ) : null}
                 </section>
               );

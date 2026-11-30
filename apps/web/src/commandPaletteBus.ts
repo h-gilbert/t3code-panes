@@ -4,6 +4,7 @@ import type {
   PullRequestLinkedThreadsResult,
 } from "@t3tools/contracts";
 
+import type { DraftId } from "./composerDraftStore";
 import {
   setCommandPaletteProjectSelectionHandler,
   dispatchCommandPalette,
@@ -18,6 +19,8 @@ export interface CommandPaletteLinkedThreads {
 export interface CommandPaletteOpenDetail {
   readonly open?: "add-local-project" | "add-project" | "new-thread-in" | "resume-thread";
   readonly onProjectSelected?: (projectRef: ScopedProjectRef) => void;
+  /** With add-project: the draft the new project is picked for. */
+  readonly draftId?: DraftId | null;
   readonly query?: string;
   readonly linkedThreads?: CommandPaletteLinkedThreads;
 }
@@ -34,7 +37,10 @@ export function openCommandPalette(detail: CommandPaletteOpenDetail = {}): void 
   } else if (detail.open === "new-thread-in") {
     dispatchCommandPalette({ _tag: "OpenNewThreadIn" });
   } else if (detail.open === "add-project") {
-    dispatchCommandPalette({ _tag: "OpenAddProject" });
+    dispatchCommandPalette({
+      _tag: "OpenAddProject",
+      ...(detail.draftId ? { draftId: detail.draftId } : {}),
+    });
   } else if (detail.query !== undefined) {
     dispatchCommandPalette({
       _tag: "OpenSearch",

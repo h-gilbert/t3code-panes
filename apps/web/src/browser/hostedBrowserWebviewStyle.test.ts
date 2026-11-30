@@ -91,6 +91,7 @@ describe("resolveHostedBrowserWebviewWrapperStyle", () => {
       zIndex: -1,
       pointerEvents: "none",
       visibility: "visible",
+      opacity: 0.01,
     });
   });
 
@@ -138,5 +139,17 @@ describe("resolveHostedBrowserWebviewWrapperStyle", () => {
       pointerEvents: "none",
       visibility: "visible",
     });
+  });
+
+  it("keeps a capture-active guest drawn but unseen behind translucent themes", () => {
+    const style = resolveHostedBrowserWebviewWrapperStyle({
+      active: false,
+      renderingActive: true,
+      rect: null,
+      hiddenSize: { width: 1280, height: 800 },
+    });
+    expect(style).toMatchObject({ left: 0, top: 0, zIndex: -1, visibility: "visible" });
+    expect(style.opacity).toBeGreaterThan(0);
+    expect(style.opacity).toBeLessThan(0.05);
   });
 });

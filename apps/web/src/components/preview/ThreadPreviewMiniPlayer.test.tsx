@@ -34,6 +34,7 @@ vi.mock("~/components/ui/tooltip", () => ({
   Tooltip: ({ children }: { children: ReactNode }) => children,
   TooltipTrigger: ({ render }: { render: ReactNode }) => render,
   TooltipPopup: () => null,
+  useTooltipScrollTracker: () => null,
 }));
 vi.mock("~/previewMiniPlayerStore", async (importOriginal) => {
   const actual = await importOriginal<typeof import("~/previewMiniPlayerStore")>();

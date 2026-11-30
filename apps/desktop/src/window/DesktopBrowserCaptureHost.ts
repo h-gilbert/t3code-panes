@@ -142,6 +142,7 @@ const make = Effect.gen(function* () {
       hardenWebviewGuests(
         window,
         previewManager,
+        environment.previewPickPreloadPath,
         previewPasskeys.bridgeEnabled,
         primaryPaste.enabled,
       );

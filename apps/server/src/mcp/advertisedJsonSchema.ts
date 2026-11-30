@@ -125,6 +125,26 @@ const mergeNumericRangeUnion = (branches: ReadonlyArray<Json>): JsonObject | und
   return merged;
 };
 
+const isObjectMap = (branch: Json): branch is JsonObject =>
+  Predicate.isObject(branch) &&
+  branch.type === "object" &&
+  (branch.properties === undefined ||
+    (Predicate.isObject(branch.properties) && Object.keys(branch.properties).length === 0));
+
+const isArrayOfObjects = (branch: Json) =>
+  Predicate.isObject(branch) &&
+  branch.type === "array" &&
+  Predicate.isObject(branch.items) &&
+  branch.items.type === "object";
+
+/** Cursor's CallDynamicTool strips or corrupts a nested array-or-object union. Advertise the object map. */
+const preferObjectMapOverItemArray = (branches: ReadonlyArray<Json>): JsonObject | undefined => {
+  if (branches.length !== 2) return undefined;
+  const objectMap = branches.find(isObjectMap);
+  const itemArray = branches.find(isArrayOfObjects);
+  return objectMap && itemArray ? objectMap : undefined;
+};
+
 const compact = (schema: Json, optional: boolean): Json => {
   if (Array.isArray(schema)) return schema.map((item) => compact(item, false));
   if (!Predicate.isObject(schema)) return schema;
@@ -167,17 +187,18 @@ const compact = (schema: Json, optional: boolean): Json => {
     const only =
       branches.length === 1
         ? branches[0]
-        : (mergeTaggedObjects(branches) ?? mergeNumericRangeUnion(branches));
+        : (mergeTaggedObjects(branches) ??
+          mergeNumericRangeUnion(branches) ??
+          preferObjectMapOverItemArray(branches));
     result = Predicate.isObject(only) ? { ...only, ...rest } : { ...rest, anyOf: branches };
   }
   return result;
 };
 
 /**
- * The input schema T3 advertises for a tool. Drops JSON noise that every thread pays for:
- * `additionalProperties: true`, safe-integer bounds, annotation-only `allOf`, nested `anyOf`,
- * JSON-string fallbacks, and the `null` branch of optional properties. Tagged unions of objects
- * and numeric range unions become one schema. Decoding still uses the full schema.
+ * Advertised tool input schema: drops JSON noise (`additionalProperties: true`, safe-integer
+ * bounds, annotation-only `allOf`, nested `anyOf`, JSON-string/null optional branches), merges
+ * tagged object & numeric-range unions, and keeps only object maps. Decoding uses the full schema.
  */
 export const advertisedJsonSchema = (tool: Tool.Any) =>
   compact(Tool.getJsonSchema(tool), false) as ReturnType<typeof Tool.getJsonSchema>;

@@ -15,6 +15,7 @@ import {
   useEnvironmentIdentities,
   useEnvironmentProviders,
 } from "../state/environments";
+import { environmentUnreachableAtom } from "../state/presentation";
 import { shouldTypeToFocusComposer } from "../components/chat/composerFocusRedirect";
 // @effect-diagnostics cryptoRandomUUID:off -- Synchronous workspace drag-and-drop allocates local view identities.
 import { useAtomValue } from "@effect/atom-react";
@@ -26,7 +27,7 @@ import {
 } from "@t3tools/client-runtime/environment";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { canSettle, effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   isListedThreadLineage,
   type EnvironmentId,
@@ -281,12 +282,14 @@ function WorkspaceThreadPane({
     }
   }, [environmentId, threadId, retainFamily, threadHidden]);
 
+  const environmentUnreachable = useAtomValue(environmentUnreachableAtom(threadRef.environmentId));
   const renderState = resolveThreadRouteRenderState({
     bootstrapComplete,
     serverThreadExists: serverThreadShellExists || serverThreadDetailExists,
     serverThreadDeleted: serverThreadStatus === "deleted",
     unlistedThreadDetail,
     draftThreadExists: false,
+    environmentUnreachable,
   });
   const threadSyncPhase = resolveThreadSyncPhase({
     detailExists: serverThreadDetailExists,
@@ -312,6 +315,24 @@ function WorkspaceThreadPane({
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center px-6 text-center text-xs text-muted-foreground">
         <T>This thread is no longer available. Clear the pane and choose another thread.</T>
+      </div>
+    );
+  }
+
+  if (renderState === "unreachable") {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+        <div className="space-y-1">
+          <div className="text-sm font-medium text-foreground">
+            <T>Thread unavailable</T>
+          </div>
+          <div className="text-xs text-muted-foreground">
+            <T>This thread is on an environment this app is not connected to.</T>
+          </div>
+        </div>
+        <Button render={<Link to="/settings/connections" />} size="sm">
+          <T>Open Environments</T>
+        </Button>
       </div>
     );
   }

@@ -16,6 +16,7 @@ export const delegatesStreamedTabs = (platform: NodeJS.Platform) => platform ===
 export function hardenWebviewGuests(
   window: Electron.BrowserWindow,
   previewManager: { readonly isBrowserPartition: (partition: string) => boolean },
+  previewPickPreloadPath: string,
   passkeyBridgeEnabled: boolean,
   primaryPasteEnabled: boolean,
 ): void {
@@ -27,12 +28,17 @@ export function hardenWebviewGuests(
       event.preventDefault();
       return;
     }
+    // The guest always runs the app's own preload, whatever the element asked for.
+    webPreferences.preload = previewPickPreloadPath;
     webPreferences.sandbox = true;
     webPreferences.nodeIntegration = false;
     webPreferences.nodeIntegrationInSubFrames = false;
     webPreferences.contextIsolation = true;
     webPreferences.focusOnNavigation = false;
     webPreferences.disableHtmlFullscreenWindowResize = true;
+    // Default mode keys zoom by host across the partition and resets it to app zoom on every
+    // cross-document commit; isolated keeps each tab's zoom on its own frame across navigations.
+    webPreferences.zoomMode = "isolated";
     if (passkeyBridgeEnabled) {
       webPreferences.additionalArguments = [
         ...(webPreferences.additionalArguments ?? []),

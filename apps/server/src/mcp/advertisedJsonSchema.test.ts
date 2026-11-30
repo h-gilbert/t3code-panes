@@ -16,6 +16,7 @@ import { EnvironmentToolkit } from "./toolkits/environment/tools.ts";
 import { OrchestratorToolkit } from "./toolkits/orchestrator/tools.ts";
 import { PreviewToolkit } from "./toolkits/preview/tools.ts";
 import { ProjectToolkit } from "./toolkits/project/tools.ts";
+import { ThreadToolkit } from "./toolkits/thread/tools.ts";
 import { ThemeToolkit } from "./toolkits/theme/tools.ts";
 
 it("drops JSON noise, flattens annotation allOf, merges tagged & range unions, and keeps null where required", () => {
@@ -211,4 +212,46 @@ it("compacts an aggregate tools/list under Antigravity's total eager MCP budget"
   expect(
     compactMcpToolsForSizeBudget(tools, { maxListBytes: COMPACT_MCP_TOOL_LIST_MAX_JSON_BYTES }),
   ).toBe(tools);
+});
+
+const advertisedOptions = (
+  tool: Parameters<typeof advertisedJsonSchema>[0],
+  path: ReadonlyArray<string>,
+) => {
+  let node: unknown = advertisedJsonSchema(tool);
+  for (const key of path) {
+    node =
+      typeof node === "object" && node !== null && "properties" in node
+        ? (node as { properties?: Record<string, unknown> }).properties?.[key]
+        : undefined;
+  }
+  return node;
+};
+
+const optionObjectMap = {
+  type: "object",
+  additionalProperties: { anyOf: [{ type: "string" }, { type: "boolean" }] },
+};
+
+it("advertises target.options and modelSelection.options as an object map, not an array-or-object union", () => {
+  const delegate = advertisedOptions(OrchestratorToolkit.tools.delegate_task, [
+    "target",
+    "options",
+  ]);
+  expect(delegate).toEqual({
+    description:
+      "Ids vary by provider; see `orchestrator_capabilities`. Given values override inherited. [] or {} clears.",
+    ...optionObjectMap,
+  });
+  expect(delegate).not.toHaveProperty("anyOf");
+
+  for (const tool of [
+    ProjectToolkit.tools.t3_thread_launch,
+    ThreadToolkit.tools.t3_thread_configure,
+  ]) {
+    const options = advertisedOptions(tool, ["modelSelection", "options"]);
+    expect(options, tool.name).toMatchObject({ type: "object" });
+    expect(options, tool.name).not.toHaveProperty("anyOf");
+    expect(options, tool.name).not.toHaveProperty("items");
+  }
 });

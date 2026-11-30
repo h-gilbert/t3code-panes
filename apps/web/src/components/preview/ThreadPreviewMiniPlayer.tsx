@@ -24,7 +24,6 @@ import { ServerBrowserSurface } from "~/browser/ServerBrowserSurface";
 
 import { Button } from "~/components/ui/button";
 import { toastManager } from "~/components/ui/toast";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useThreadPreviewState } from "~/previewStateStore";
 import {
   previewMiniPlayerSourceKey,
@@ -45,6 +44,7 @@ import {
   PREVIEW_MINI_PLAYER_DEFAULT_SIZE,
   PREVIEW_MINI_PLAYER_EDGE_GAP,
 } from "./previewMiniPlayerLayout";
+import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 
 interface DragState {
   readonly pointerId: number;
@@ -468,65 +468,56 @@ function BrowserMiniPlayer({ threadRef, tabId }: BrowserProps) {
             className="shrink-0 rounded-full bg-error size-2"
           />
         ) : null}
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={
-                  floating ? gt("Return to small preview") : gt("Open floating browser window")
-                }
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={toggleFloating}
-              />
-            }
-          >
-            <PictureInPicture2 />
-          </TooltipTrigger>
-          <TooltipPopup side="bottom">
-            {floating ? gt("Return to small preview") : gt("Open floating browser window")}
-          </TooltipPopup>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={
-                  maximized ? gt("Exit full screen") : gt("Expand preview to full screen")
-                }
-                onPointerDown={(event) => {
-                  event.stopPropagation();
-                  event.preventDefault();
-                }}
-                onClick={toggleMaximized}
-              />
-            }
-          >
-            {maximized ? <Minimize2Icon /> : <Maximize2Icon />}
-          </TooltipTrigger>
-          <TooltipPopup side="bottom">
-            {maximized ? gt("Exit full screen") : gt("Full screen")}
-          </TooltipPopup>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={gt("Close browser")}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={closeBrowser}
-              />
-            }
-          >
-            <XIcon />
-          </TooltipTrigger>
-          <TooltipPopup side="bottom">{gt("Close browser")}</TooltipPopup>
-        </Tooltip>
+        <SharedTooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={
+                floating ? gt("Return to small preview") : gt("Open floating browser window")
+              }
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={toggleFloating}
+            />
+          }
+          side="bottom"
+          label={floating ? gt("Return to small preview") : gt("Open floating browser window")}
+        >
+          <PictureInPicture2 />
+        </SharedTooltipTrigger>
+        <SharedTooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={maximized ? gt("Exit full screen") : gt("Expand preview to full screen")}
+              onPointerDown={(event) => {
+                event.stopPropagation();
+                event.preventDefault();
+              }}
+              onClick={toggleMaximized}
+            />
+          }
+          side="bottom"
+          label={maximized ? gt("Exit full screen") : gt("Full screen")}
+        >
+          {maximized ? <Minimize2Icon /> : <Maximize2Icon />}
+        </SharedTooltipTrigger>
+        <SharedTooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label={gt("Close browser")}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={closeBrowser}
+            />
+          }
+          side="bottom"
+          label={gt("Close browser")}
+        >
+          <XIcon />
+        </SharedTooltipTrigger>
       </div>
 
       <div className="relative min-h-0 flex-1">

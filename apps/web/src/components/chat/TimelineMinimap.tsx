@@ -41,7 +41,7 @@ function onMouseButtonsReleased(onRelease: () => void): () => void {
 export function TimelineMinimap({
   compact,
   hasPersistentGutter,
-  hitStripWidth,
+  hitStrip: { left: hitStripLeft, width: hitStripWidth },
   currentIndex,
   atEnd,
   items,
@@ -51,7 +51,7 @@ export function TimelineMinimap({
 }: {
   compact: boolean;
   hasPersistentGutter: boolean;
-  hitStripWidth: number;
+  hitStrip: { left: number; width: number };
   currentIndex: number | null;
   atEnd: boolean;
   items: ReadonlyArray<TimelineMinimapItem>;
@@ -155,7 +155,6 @@ export function TimelineMinimap({
         <div
           className={cn(
             "absolute top-1/2 -translate-y-1/2 cursor-pointer bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
-            compact ? "left-2" : "left-3",
             // Full timelines cap the strip to their natural gutter. Embedded
             // timelines reserve a compact gutter of their own.
             hitStripWidth > 0 && !passThrough ? "pointer-events-auto" : "pointer-events-none",
@@ -175,6 +174,7 @@ export function TimelineMinimap({
           }}
           style={{
             height: resolveTimelineMinimapHeightStyle(items.length),
+            left: hitStripLeft,
             width: resolveTimelineMinimapInteractiveWidth(hitStripWidth, false),
           }}
         >

@@ -1,8 +1,39 @@
-# Browser
+# Built-in browser
 
-Browser pages open in an inset over the thread. Use its header to switch tabs,
-expand to full screen, or open a floating window. Browser pages never open in the sidebar. Existing sidebar tabs are kept
-when you switch to the browser.
+Choose **Browser** from the thread tools menu or open a link in the built-in browser. On web and
+desktop, the browser opens as a fixed 320 × 200 preview at the top right of the thread pane.
+Use the header to float it, enter full screen, or close the browser.
+Drag or resize the floating window to see more of the page. Leaving full screen restores the previous
+view. Choose **Return to small preview** to move the floating window back into the pane.
+
+Web and mobile stream the page from the browser host. In the desktop app, tabs you open for a remote
+environment can also load locally through the preview tunnel. See [Browser on a remote environment](./remote-access.md#browser-on-a-remote-environment).
+
+On desktop, use `mod+f` inside the page to find text. If the page intercepts the shortcut, use the browser's
+**⋮** menu. On macOS, you can make T3 Code your [default browser](./default-browser.md).
+
+## Profiles, viewports, and settings
+
+Configure defaults in **Settings → Browser**:
+
+- **Browser profiles**: Maintain separate cookie/storage profiles and set a **Default browser profile**. Desktop users can copy signed-in cookies from Chrome, Safari, Firefox, Zen, or Helium ([Import browser sessions](./browser-import.md)).
+- **Viewport, zoom & appearance**: Set **Default browser viewport** (fill, freeform, or phone/tablet presets with portrait/landscape rotation), **Default browser zoom**, and **Default browser appearance** (system/light/dark).
+- **Links & search**: Configure **Open links in** and **Search engine**.
+
+## Pick elements, annotate, and record
+
+- **Element picker & annotations**: Pick elements or annotate regions on the page to attach them directly into the composer as inline context chips.
+- **Screen recordings**: Record browser interactions directly from the tab toolbar. Configure **Browser recording frame rate**, **Show key presses in recordings**, and **Show mouse presses in recordings** in **Settings → Browser**.
+
+## Agent browser access
+
+Agents can open tabs, navigate, click, type, inspect accessibility snapshots, and take screenshots using T3 Code's `preview_*` tools.
+
+- Toggle **Settings → Browser → Agent browser access** (per environment or project override; takes effect when the next agent session starts).
+- **Auto-show floating preview** is off by default, so agent browser work stays in the background.
+  Enable it in **Settings → Browser** to show agent-opened previews in the pane. You can also ask an
+  agent to show a particular tab or keep it hidden.
+- **Take control**: Click **Take control** before interacting with an agent's tab, and release control when you want the agent to resume.
 
 ## Editing
 

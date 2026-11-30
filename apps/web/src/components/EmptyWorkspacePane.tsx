@@ -48,6 +48,9 @@ const ACTIVITY: Record<SidebarThreadStatus, { label: string; dot: string }> = {
   failed: { label: msg("Failed"), dot: "bg-destructive" },
   limited: { label: msg("Usage limit"), dot: "bg-warning" },
   waiting: { label: msg("Waiting"), dot: "bg-muted-foreground" },
+  connecting: { label: msg("Connecting"), dot: "bg-muted-foreground" },
+  reconnecting: { label: msg("Reconnecting"), dot: "bg-warning" },
+  offline: { label: msg("Offline"), dot: "bg-muted-foreground/50" },
   ready: { label: msg("Open", { $context: "thread status" }), dot: "bg-muted-foreground/50" },
 };
 

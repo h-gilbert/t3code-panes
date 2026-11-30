@@ -475,6 +475,7 @@ function SidebarUpdateControl({ overlay = false }: { readonly overlay?: boolean 
       <Container className={cn(containerClassName, "flex min-w-0", !overlay && "flex-1")}>
         <SidebarUpdateCapsule
           run={run}
+          current={everything.machines}
           local={local}
           icon={statusIcon}
           {...(run.localVersion === null && action === "install" && window.desktopBridge

@@ -215,9 +215,10 @@ already contains text. Preserve this when integrating upstream composer changes.
 - Antigravity (`agy`) silently drops the largest eager MCP tools when the combined `tools/list`
   schema payload exceeds ~59 KB raw JSON (previously misdiagnosed as a ~2 KiB per-tool cap,
   which left `request_secret`, `preview_act`, `html_render`, `device_open`, and
-  `t3_project_update` dropped). Keep `compactToolSchemas: true` on `AntigravityAdapterV2` and
-  Antigravity ACP registry entries (`t3-tool-schema-budget: compact` header +
-  `T3_ACP_MCP_TOOL_SCHEMA_BUDGET=compact` stdio env), and keep `advertisedJsonSchema.ts`
+  `t3_project_update` dropped). Keep both upstream's `deferMcpTools: "proxy"` (`t3-tool-exposure`
+  header + `T3_ACP_MCP_TOOL_EXPOSURE=deferred-proxy` stdio env) and `compactToolSchemas: true`
+  (`t3-tool-schema-budget: compact` header + `T3_ACP_MCP_TOOL_SCHEMA_BUDGET=compact` stdio env) on
+  `AntigravityAdapterV2` and Antigravity ACP registry entries, and keep `advertisedJsonSchema.ts`
   flattening annotation-only `allOf` wrappers and compacting `tools/list` under both the
   per-tool and aggregate Antigravity byte ceilings while preserving full server-side decode
   validation.

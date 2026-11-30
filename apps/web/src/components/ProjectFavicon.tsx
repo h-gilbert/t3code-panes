@@ -31,7 +31,7 @@ import {
 import type { ComponentType } from "react";
 import { createElement, lazy, Suspense, useState } from "react";
 import { useAtomValue } from "@effect/atom-react";
-import { projectFaviconUrlAtom } from "../state/assets";
+import { projectFaviconUrlAtom, refreshProjectFaviconUrl } from "../state/assets";
 import { selectProjectIcon, type ProjectIconName } from "../projectIconModel";
 import { projectIconColorClassName } from "../projectIconColors";
 import { ProjectMonogram } from "./ProjectMonogram";
@@ -113,7 +113,11 @@ export type ProjectFaviconProject = Pick<
 export function ProjectFavicon(input: {
   project: ProjectFaviconProject;
   className?: string | undefined;
-  fallbackIcon?: ComponentType<{ className?: string }>;
+  fallbackIcon?: ComponentType<{ className?: string }> | undefined;
+  /** Projects whose icon to show, in order, when this project has none. */
+  fallbackProjects?: ReadonlyArray<ProjectFaviconProject>;
+  /** The project whose automatic icon shows when none of them has an icon. Defaults to this one. */
+  automaticIconProject?: Pick<ProjectFaviconProject, "title" | "workspaceRoot">;
 }) {
   const { project } = input;
   if (project.projectIcon?.kind === "monogram") {
@@ -157,16 +161,16 @@ export function ProjectFavicon(input: {
 
 function AutomaticProjectFavicon(input: Parameters<typeof ProjectFavicon>[0]) {
   const { project } = input;
-  const src = useAtomValue(
-    projectFaviconUrlAtom({
-      environmentId: project.environmentId,
-      cwd: project.workspaceRoot,
-      faviconPath: project.faviconPath,
-    }),
-  );
+  const target = {
+    environmentId: project.environmentId,
+    cwd: project.workspaceRoot,
+    faviconPath: project.faviconPath,
+  };
+  const src = useAtomValue(projectFaviconUrlAtom(target));
+  const iconProject = input.automaticIconProject ?? project;
   const automaticIconName = input.fallbackIcon
     ? null
-    : selectProjectIcon(project.title, project.workspaceRoot);
+    : selectProjectIcon(iconProject.title, iconProject.workspaceRoot);
   const FallbackIcon =
     input.fallbackIcon ??
     (automaticIconName?.kind === "lucide" ? PROJECT_ICONS[automaticIconName.icon] : undefined);
@@ -177,6 +181,18 @@ function AutomaticProjectFavicon(input: Parameters<typeof ProjectFavicon>[0]) {
       : undefined;
 
   if (!src || isProjectFaviconFallbackUrl(src)) {
+    const [nextProject, ...laterProjects] = input.fallbackProjects ?? [];
+    if (nextProject) {
+      return (
+        <ProjectFavicon
+          project={nextProject}
+          className={input.className}
+          fallbackIcon={input.fallbackIcon}
+          fallbackProjects={laterProjects}
+          automaticIconProject={iconProject}
+        />
+      );
+    }
     return (
       <ProjectFaviconFallback
         className={input.className}
@@ -201,6 +217,8 @@ function AutomaticProjectFavicon(input: Parameters<typeof ProjectFavicon>[0]) {
       fallbackIcon={FallbackIcon}
       fallbackEmoji={fallbackEmoji}
       fallbackColorClassName={fallbackColorClassName}
+      // An icon too large to cache inline loads from a signed URL that expires.
+      onRemoteLoadError={() => refreshProjectFaviconUrl(target)}
     />
   );
 }
@@ -244,19 +262,26 @@ function ProjectFaviconImage({
   fallbackIcon: FallbackIcon,
   fallbackEmoji,
   fallbackColorClassName,
+  onRemoteLoadError,
 }: {
   readonly src: string;
   readonly className?: string | undefined;
   readonly fallbackIcon?: ComponentType<{ className?: string }> | undefined;
   readonly fallbackEmoji?: string | undefined;
   readonly fallbackColorClassName?: string | undefined;
+  readonly onRemoteLoadError: () => void;
 }) {
   const [displayedSrc, setDisplayedSrc] = useState<string | null>(() =>
     src.startsWith("data:image/") ? src : null,
   );
+  // One refresh per failure: a fresh URL for a file that cannot load would fail again.
+  const [refreshedAfterError, setRefreshedAfterError] = useState(false);
   const isLoading = displayedSrc !== src;
   const handleLoadError = (failedSrc: string) => {
     setDisplayedSrc((currentSrc) => (currentSrc === failedSrc ? null : currentSrc));
+    if (failedSrc.startsWith("data:") || refreshedAfterError) return;
+    setRefreshedAfterError(true);
+    onRemoteLoadError();
   };
 
   return (
@@ -284,6 +309,7 @@ function ProjectFaviconImage({
           className="hidden"
           onLoad={() => {
             setDisplayedSrc(src);
+            setRefreshedAfterError(false);
           }}
           onError={() => handleLoadError(src)}
         />

@@ -15,9 +15,9 @@ installed, the setup screen says so and reuses it.
 
 Choose a running device to watch it, or choose **Start** next to a stopped
 device to boot it. The panel shows when you or an agent starts a device.
-Simulators and emulators open as inset previews over their thread. Physical devices stay hidden. You can float it over the workspace or expand it to fullscreen. Fullscreen can
-return to the previous view. Closing the preview hides it while the device keeps
-running.
+Simulators and emulators open as inset previews over their thread. You can float a preview over
+the workspace or expand it to full screen. Leaving full screen restores the previous view. Closing
+a preview hides it while the device keeps running. Physical devices open hidden by default.
 
 This fork does not open a tool sidebar. Files, diffs, terminals and device discovery
 use an overlay, leaving the chat layout unchanged. Existing device tabs reopen inset.
@@ -34,143 +34,60 @@ off.
 You can also keep Apple's Simulator app open while T3 streams the same running
 simulator. Opening the device in T3 does not take over its native window.
 
-Simulators run on the machine that hosts the environment server. iOS needs
-macOS with Xcode. Android needs the SDK Platform-Tools, Android Emulator,
-and Command-line Tools (latest), plus a virtual device created in Android
-Studio's Device Manager. T3 Code detects standard SDK locations; set
-`ANDROID_HOME` for a custom location. The panel explains missing dependencies.
-After installing SDK tools, restart the environment server and refresh devices.
+Add another device from the thread tools menu. Use the live preview for clicks, drags, and typing.
+The toolbar provides device controls such as Home, rotate, and power off. Open **Tools** to inspect
+the foreground app, adjust appearance or text size, and use the diagnostic controls supported by
+the device.
 
-Android emulator video also needs `ffmpeg` with the libx264 encoder on the device
-host's PATH, or an executable selected by `SERVE_EMU_FFMPEG` on that host. If
-opening an emulator reports an ffmpeg problem, install or fix the executable
-and retry opening it. After changing PATH or `SERVE_EMU_FFMPEG`, restart the
-environment server for local devices, or turn device support off and on for SSH
-devices, so the running tools inherit the new environment. Physical Android
-devices and iOS do not need ffmpeg.
+## Host prerequisites
 
-The screen is interactive: click and drag to touch, type while the screen is
-focused, and use the toolbar for Home, Back, and Recents on Android, rotate on
-iOS, and power off. Close the tab to stop watching; the device keeps running
-unless you power it off. Closed tabs stay closed after a reload. To watch the
-device again, choose it from **+ → Device**.
+Devices run on the environment's server machine (or an SSH/Simlock device host):
 
-Choose **3D view** to inspect supported devices while the live screen stays
-interactive. On iPhone Duo, use the fold and stance controls to change its
-physical pose, or pinch over the device to adjust the hinge. Turning the model
-to the other screen switches the live display and touch input to that screen.
-**Restore 3D view** returns the device to a screen-facing position.
-On supported Android foldables, use **Fold device** and **Unfold device** beside
-the screen to change its posture in either view.
+- **iOS Simulators**: macOS with Xcode.
+- **Android Emulators**: Android SDK Platform-Tools, Android Emulator, Command-line Tools (latest), an AVD created in Android Studio, and `ffmpeg` with `libx264` on `PATH` (or `SERVE_EMU_FFMPEG`). Set `ANDROID_HOME` for custom SDK paths.
+- **Physical Android devices**: SDK Platform-Tools only (no `ffmpeg`). Enable **USB debugging** (and **USB debugging (Security settings)** on Xiaomi devices), or pair wirelessly via `adb pair <addr>:<pairing-port>` then `adb connect <addr>:<port>`.
 
-## Tools
-
-The toolbar's **Tools** button opens a drawer for the open device. It shows the
-foreground app, and lets you switch light and dark mode, change text size,
-flip accessibility settings, overlay the accessibility element frames on the
-screen, set a fake location, and grant or revoke app permissions. iOS also
-exposes Liquid Glass, color filters, VoiceOver, and sending a test push
-notification; Android adds orientation and toggling the network. The drawer
-only shows what the platform can do, and every control reflects the value read
-back from the device after a change.
+Restart the environment server after installing SDK tools or changing `PATH` / `SERVE_EMU_FFMPEG`.
 
 ## Agents and devices
 
-When an agent opens a device, it floats over the chat in web and desktop clients
-connected to the thread, the same way an agent-driven browser does. Turn off
-**Auto-show floating preview** in **Settings → Browser** to open a
-right-panel tab instead. In the mobile app, open the agent's thread and tap the
-device button above the composer to watch the live screen and control it.
-On iOS layouts with an inspector, the device opens beside the thread. Maximize
-it to fill the screen; closing the full-screen view returns to the inspector.
-If the thread has several devices open, choose one in the viewer. Closing the
-viewer stops streaming and leaves the device available to the agent. Device
-The iOS thread header also opens its attached Simulator in a full-screen viewer. Device activity also appears in the thread timeline.
+Enable **Settings → Devices → Agents can use devices** so agents can drive devices through `agent-device` (restart existing agent sessions after enabling). First iOS tap builds a small test runner once per server (~2 minutes).
 
-Agents drive the device through the `agent-device` command line. T3
-Code installs and starts it only after **Agents can use devices** is on. iOS
-taps build a small test runner on first use, which takes a couple of minutes
-once per server. Restart an existing agent session after granting access so it
-receives the device CLI environment.
-
-To keep agents away from simulators, turn off **Agents can use devices** in
-**Settings → Devices**. This hides the device tools from agents
-started from then on; your own Device panel is unaffected.
+On mobile, tap the device button above the composer to watch and interact. On iOS layouts with an
+inspector, maximize the viewer to fill the screen and close it to return to the inspector. If the
+thread has several devices open, choose one in the viewer. The iOS thread header also opens an
+attached Simulator in a full-screen viewer. Closing the viewer leaves the device available to the
+agent. Device activity appears in the thread timeline.
 
 ## Remote connections
 
-The device stream goes through the environment server, so it works over the
-local network, Tailscale, and T3 Connect. Live video needs a secure page
-(HTTPS or localhost); on a plain-HTTP remote origin iOS falls back to a slower
-still-image stream and Android cannot show video, except on Expo Simulators.
+Device video streams through the environment server (works over LAN, Tailscale, and T3 Connect). Live video requires HTTPS or `localhost`—plain HTTP remote origins fall back to still images on iOS and disable video on Android (except Expo Simulators).
 
 ## SSH device hosts
 
-In Settings → Devices, choose the environments that should use
-the host and choose **Add source → Machine over SSH**. Enter an SSH alias or `user@host`, with
-an optional identity file and port. These resolve on the environment server,
-so use the SSH configuration and keys available there. Password prompts are
-not supported.
+Use simulators/emulators on another macOS or Linux machine (e.g., a Mac build host from Linux/Windows):
 
-**Test connection**, in the host's menu, checks SSH, Node, npm, and platform tools without installing
-anything, with a result for each selected environment. Targets that resolve to
-the environment’s own machine are skipped, since its devices are already local.
-The first device listing installs pinned device tools on the host.
-SSH device hosts currently need macOS or Linux. To use devices on a Windows
-machine, run T3 Code on that machine and connect to its environment.
-Node 22.12 or newer and npm must be available to non-interactive SSH commands.
-T3 checks common Homebrew and Android SDK locations; custom installations need
-the appropriate PATH and `ANDROID_HOME` or `ANDROID_SDK_ROOT` on the host.
-Android on an SSH host needs the same SDK tools as a local environment; adb on
-the PATH alone does not enable it. Android emulator video needs
-`ffmpeg` with libx264 on that host; physical Android devices use scrcpy and do
-not need ffmpeg.
+1. Open **Settings → Devices → Add source → Machine over SSH** and enter an SSH alias or `user@host` (uses the environment server's SSH config/keys; no password prompts).
+2. Run **Test connection** to verify SSH, Node.js 22.12+, npm, and SDK tools (Android on SSH hosts requires full SDK tools + `ffmpeg` for emulators).
+3. First listing installs pinned device helpers on the SSH host.
 
-The picker identifies devices by host when several hosts are configured.
-Connections recover after interruptions. Removing a host closes its device
-sessions and stops its T3 helpers when reachable; simulators keep running.
-
-T3 provides discovery, streaming, and control. Arrange app builds,
-installation, and connectivity to development servers such as Metro separately.
-A simulator on another machine cannot reach Metro through your environment's
-localhost without forwarding or another reachable address.
+> Note: Remote simulators cannot reach `localhost` dev servers (like Metro) on your main host without port forwarding or a reachable network address.
 
 ## Simlock hosts (alpha)
 
-[Simlock](https://incubator.callstack.com/simlock/) pools iOS simulators and
-Android emulators across machines. If you run a Simlock gateway, T3 can lease
-devices from it. Simlock is new and unreleased, so this integration is an
-alpha: it may change or stop working with a newer Simlock. T3 does not install
-or manage Simlock; set up the gateway and its workers yourself. It needs a
-gateway and workers built from Simlock's `main` at
-[6316e10](https://github.com/callstackincubator/simlock/commit/6316e10) or
-later, the first with a lease holder's screen and input.
+Connect to a [Simlock](https://incubator.callstack.com/simlock/) device pool (requires Simlock 0.9.0 or later with `capabilities.stream.enabled` and `capabilities.input.enabled`):
 
-Turn on **Settings → Labs → Simlock device hosts (alpha)** and **Use devices**
-in Settings → Devices, then choose **Add source → Simlock pool** with an **agent token**
-(`simlock --gateway token create --role agent`). Give each T3 server its own
-token: Simlock counts every lease made with one token against the same
-requester, and allows one at a time unless the gateway's
-`lease.maxPerRequester` is raised to the host's **Devices at once**. The token
-leases devices and reaches only its own leases, but commands on a leased device
-run on its worker, so treat it like shell access to your workers. T3 sends it
-with every request, so use an HTTPS gateway URL, or plain HTTP only over an
-encrypted network such as Tailscale. The gateway
-and workers need `capabilities.stream.enabled` and `capabilities.input.enabled`
-for the live screen and for input.
+1. Enable **Settings → Labs → Simlock device hosts (alpha)** and **Settings → Devices → Use devices**.
+2. Choose **Add source → Simlock pool** with an agent token (`simlock --gateway token create --role agent`) over HTTPS or Tailscale (give each T3 server its own token; treat it like worker shell access).
+3. Closing a device with **Return device to the pool** releases the lease; simulators and emulators are wiped. Toolbar tools/rotation/screenshots are unavailable in the UI (agents can still invoke them via `device_open`).
 
-The picker lists the models your workers can make. Opening one takes a lease;
-closing it with **Return device to the pool**, or removing the host, returns it
-wiped. The panel keeps a watched device leased up to the host's lease limit.
-You can tap, swipe, type, and press Home, and Back and Recents on Android.
-Rotation, appearance, text size, device tools, and screenshots are not offered
-for Simlock devices; agents can still do them through `device_open`. On iOS 27
-simulators, typing on your keyboard does nothing; tap the on-screen keyboard
-instead. Workers must run the same agent-device
-version as T3 (see Device tool updates), and agent-device accepts app installs
-for a lease only from the folder it was opened from, which `device_open`
-names. A device cannot reach development servers on your machine through
-localhost; use an address its worker can reach.
+### Enrolled phones and tablets
+
+The enrolled phones and tablets that are ready on a connected, undrained worker appear in the list next to its simulators and emulators, marked **Physical**, one entry per model and OS version. Worker setup is covered in Simlock's [Use a real phone](https://incubator.callstack.com/simlock/docs/using-devices/agent-device#use-a-real-phone).
+
+- A phone is not wiped when its lease ends. Simlock removes apps that weren't on the phone when it was enrolled, except App Store and TestFlight apps on an iPhone; settings, files, accounts, keychain items, and the data of every other app stay for whoever leases it next.
+- A leased phone has no stop button in the device list. Open it and choose **Return device to the pool**.
+- An iPhone's screen needs iOS 27 or later and a worker on Xcode 27 or later, and it takes no clicks or typing from the panel. Agents can still drive it.
 
 ## Device tool updates
 
