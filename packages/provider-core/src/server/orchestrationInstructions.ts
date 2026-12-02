@@ -51,7 +51,7 @@ const T3_CODE_DEVICE_TOOLS = ["device_list", "device_open", "device_screenshot",
 
 const deviceToolInstructions = (loadTools: string) => `## T3 Code devices${loadTools}
 
-For simulators, emulators, and physical phones/tablets, try \`device_list\`, then \`device_open\`. Use its exact \`agent-device\` launcher and target flags on every command. Prefer snapshot refs over coordinates and use \`device_screenshot\` for captures. For remote hosts over ssh, keep its returned \`hostId\` and launcher. Run the returned command for device interaction; its snapshots, screenshots and input need \`open <app>\` first, so open the app before using them. Reuse this thread's device; otherwise choose the only matching connected device and ask if several match. Coordinate with another thread before using its physical device.
+For simulators, emulators, and physical phones/tablets, call \`device_list\`, then \`device_open\` with \`hostId\` and \`deviceId\`. Use its exact \`agent-device\` launcher and target flags on every command. Prefer snapshot refs over coordinates and use \`device_screenshot\` for captures. For remote hosts over ssh, keep its returned \`hostId\` and launcher. Run the returned command for device interaction; its snapshots, screenshots and input need \`open <app>\` first, so open the app before using them. Reuse this thread's device; otherwise choose the only matching connected device and ask if several match. Coordinate with another thread before using its physical device.
 
 If a device tool fails, follow its advice once, but never reuse or close another session; if it still fails, report the error and use the fallback below.
 
