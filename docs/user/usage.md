@@ -108,8 +108,6 @@ To count only some models, or to leave some out, add `usageModelFilter` to the s
 
 ## Subscription limits
 
-**Usage → Limits** pools subscription quotas per provider across connected environments and hubs (deduplicating the same account signed in on multiple machines).
-
 On web or desktop, press **⌘⇧U** on Mac or **Ctrl+Shift+U** on Windows/Linux to
 show subscription limits over your current workspace. Press it again or **Escape** to close.
 You can also choose **Show usage limits** in the command palette. The shortcut can be changed
@@ -166,6 +164,10 @@ Cursor endpoint, use an explicit `CURSOR_AUTH_TOKEN` for limits.
 Grok reports the remaining subscription allowance and reset time for its current billing period
 after signing in with `grok login`. Explicit `XAI_API_KEY` connections and custom authentication
 or endpoint configurations do not report subscription limits.
+
+Antigravity 1.5.22 or newer reports 5-hour and weekly limits for Gemini and Claude/GPT
+through `agy usage` after Google sign-in. Each environment reports its own snapshot, so
+the same Google account can appear more than once.
 
 Muse Code reports its session and weekly windows and its tier once the Muse CLI has run in a thread.
 Until then it shows no limits. Readings are not kept across a server restart.
