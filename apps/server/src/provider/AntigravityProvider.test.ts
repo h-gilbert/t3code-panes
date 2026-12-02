@@ -141,6 +141,7 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
     readonly enabled?: boolean;
     readonly safe?: boolean;
     readonly probeUsage?: Effect.Effect<ServerProviderUsageLimits>;
+    readonly readAccountEmail?: Effect.Effect<string | undefined>;
     readonly rememberedRuntimeModes?: ReadonlyArray<RuntimeMode>;
   } = {},
 ) {
@@ -158,6 +159,7 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
       stampIdentity: (snapshot) => Effect.succeed({ ...snapshot, instanceId, driver }),
       ...(options.auth ? { auth: options.auth } : {}),
       ...(options.probeUsage ? { probeUsage: options.probeUsage } : {}),
+      ...(options.readAccountEmail ? { readAccountEmail: options.readAccountEmail } : {}),
       ...(options.rememberedRuntimeModes
         ? { rememberedRuntimeModes: options.rememberedRuntimeModes }
         : {}),
@@ -1193,6 +1195,42 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
       yield* harness.provider.onSessionStarted(started);
       expect((yield* republished)?.usageLimits).toEqual(failed);
     }),
+  );
+
+  it.effect(
+    "populates auth.email on check and session start and clears it across account changes",
+    () =>
+      Effect.gen(function* () {
+        const email = yield* Ref.make<string | undefined>("first@example.com");
+        const harness = yield* makeHarness({ readAccountEmail: Ref.get(email) });
+        yield* harness.initialize;
+        expect((yield* harness.provider.snapshot.getSnapshot).auth.email).toBe("first@example.com");
+
+        yield* harness.provider.onSessionStarted(started, "/workspace");
+        expect((yield* harness.provider.snapshot.getSnapshot).auth).toMatchObject({
+          status: "authenticated",
+          email: "first@example.com",
+        });
+
+        yield* Ref.set(email, "second@example.com");
+        yield* harness.provider.onSignedIn;
+        expect((yield* harness.provider.snapshot.getSnapshot).auth.email).toBe(
+          "second@example.com",
+        );
+
+        yield* Ref.set(email, undefined);
+        yield* harness.provider.onSignedIn;
+        expect((yield* harness.provider.snapshot.getSnapshot).auth.email).toBeUndefined();
+
+        yield* Ref.set(email, "third@example.com");
+        yield* harness.provider.onSessionStarted(started, "/workspace");
+        expect((yield* harness.provider.snapshot.getSnapshot).auth.email).toBe("third@example.com");
+
+        yield* harness.provider.onSignedOut;
+        expect((yield* harness.provider.snapshot.getSnapshot).auth).toEqual({
+          status: "unauthenticated",
+        });
+      }),
   );
 });
 

@@ -31,8 +31,10 @@ import {
   makeAntigravityStderrHandler,
   makeAntigravityStdoutTransform,
   antigravityLoginResponse,
+  antigravityUsageEnvironment,
   parseAntigravityAuthorizationUrl,
   prepareAntigravityProfile,
+  readAntigravityAccountEmail,
   resolveAntigravityInstanceDirectories,
 } from "./antigravityAuthSupport.ts";
 
@@ -72,6 +74,8 @@ describe("Antigravity process environment", () => {
       GEMINI_HOME: "/shared-gemini-home",
       gemini_home: "/alias-shared-home",
       AGY_ACP_FORCE_FILE_STORAGE: "0",
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "0",
+      agy_cli_force_file_token_storage: "0",
       agy_cli_disable_auto_update: "0",
       BROWSER: "open-real-browser",
       browser: "another-real-browser",
@@ -101,6 +105,7 @@ describe("Antigravity process environment", () => {
         TMPDIR: "/var/folders/xy/T/",
         CUSTOM_SETTING: "keep-this",
         SSH_CONNECTION: "127.0.0.1 0 127.0.0.1 0",
+        AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1",
         GEMINI_HOME: profile.geminiHome,
         AGY_ACP_FORCE_FILE_STORAGE: "1",
         AGY_CLI_DISABLE_AUTO_UPDATE: "true",
@@ -151,11 +156,60 @@ describe("Antigravity process environment", () => {
     expect(business.GOOGLE_API_KEY).toBeUndefined();
 
     // Only the Google account method has the `--login` sign-in that works without the keyring.
-    for (const env of [geminiKey, vertexKey, business]) expect(env.SSH_CONNECTION).toBeUndefined();
-    expect(
-      spawnFor({ authMethod: "oauth-personal", apiKey: "", gcpProject: "", gcpLocation: "" })
-        .SSH_CONNECTION,
-    ).toBe("127.0.0.1 0 127.0.0.1 0");
+    for (const env of [geminiKey, vertexKey, business]) {
+      expect(env.SSH_CONNECTION).toBeUndefined();
+      expect(env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBeUndefined();
+    }
+    const personal = spawnFor({
+      authMethod: "oauth-personal",
+      apiKey: "",
+      gcpProject: "",
+      gcpLocation: "",
+    });
+    expect(personal.SSH_CONNECTION).toBe("127.0.0.1 0 127.0.0.1 0");
+    expect(personal.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe("1");
+
+    const usageEnv = antigravityUsageEnvironment(
+      { PATH: "/usr/bin", agy_cli_force_file_token_storage: "0" },
+      "/tmp/usage-home",
+      undefined,
+    );
+    expect(usageEnv.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe("1");
+    expect(usageEnv.AGY_ACP_FORCE_FILE_STORAGE).toBe("1");
+  });
+
+  it.layer(NodeServices.layer)("Antigravity account email reader", (it) => {
+    it.effect(
+      "reads id_token_email from OAuth profile token files and ignores non-OAuth methods",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-agy-email-" });
+          expect(yield* readAntigravityAccountEmail(root, "oauth-personal")).toBeUndefined();
+
+          const tokenPath = path.join(root, "antigravity-acp", "antigravity-oauth-token");
+          yield* fs.makeDirectory(path.dirname(tokenPath), { recursive: true });
+          yield* fs.writeFileString(
+            tokenPath,
+            JSON.stringify({
+              auth_method: "oauth-personal",
+              id_token_email: "  user@example.com  ",
+            }),
+          );
+          expect(yield* readAntigravityAccountEmail(root, "oauth-personal")).toBe(
+            "user@example.com",
+          );
+          expect(yield* readAntigravityAccountEmail(root, "oauth-business")).toBe(
+            "user@example.com",
+          );
+          expect(yield* readAntigravityAccountEmail(root, "gemini-api-key")).toBeUndefined();
+          expect(yield* readAntigravityAccountEmail(root, "agent-platform")).toBeUndefined();
+
+          yield* fs.writeFileString(tokenPath, "not-json");
+          expect(yield* readAntigravityAccountEmail(root, "oauth-personal")).toBeUndefined();
+        }),
+    );
   });
 
   it.effect("keeps accounts separate even when instance IDs differ only by case", () =>

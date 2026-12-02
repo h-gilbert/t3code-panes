@@ -73,6 +73,7 @@ const removedEnvironmentKeys = new Set([
   "AGY_ACP_ENABLE_OAUTH",
   "GEMINI_HOME",
   "AGY_ACP_FORCE_FILE_STORAGE",
+  "AGY_CLI_FORCE_FILE_TOKEN_STORAGE",
   "AGY_CLI_DISABLE_AUTO_UPDATE",
   "BROWSER",
   "PYTHONUNBUFFERED",
@@ -223,10 +224,13 @@ function antigravityEnvironment(
     baseEnv.SSL_CERT_DIR === undefined
       ? { SSL_CERT_FILE: profile.caBundlePath }
       : {}),
-    // The 1.5 CLI ignores AGY_ACP_FORCE_FILE_STORAGE and keeps Google sign-ins in one OS keyring
-    // entry for every profile, unless it believes it runs over SSH. Sign-in then uses `--login`.
+    // 1.5.12-1.5.15 fall back to file storage via SSH_CONNECTION; 1.5.16+ require
+    // AGY_CLI_FORCE_FILE_TOKEN_STORAGE to keep personal Google sign-ins inside the profile.
     ...(auth.authMethod === "oauth-personal"
-      ? { SSH_CONNECTION: baseEnv.SSH_CONNECTION || "127.0.0.1 0 127.0.0.1 0" }
+      ? {
+          SSH_CONNECTION: baseEnv.SSH_CONNECTION || "127.0.0.1 0 127.0.0.1 0",
+          AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1",
+        }
       : {}),
     GEMINI_HOME: profile.geminiHome,
     AGY_ACP_FORCE_FILE_STORAGE: "1",
@@ -287,9 +291,36 @@ export function antigravityUsageEnvironment(
     // Keeps the CLI on the copied token file instead of the keyring entry every profile shares.
     SSH_CONNECTION: baseEnv.SSH_CONNECTION || "127.0.0.1 0 127.0.0.1 0",
     AGY_ACP_FORCE_FILE_STORAGE: "1",
+    AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1",
     AGY_CLI_DISABLE_AUTO_UPDATE: "true",
   };
 }
+
+const AntigravityOAuthTokenMetadata = Schema.Struct({
+  id_token_email: Schema.optional(Schema.String),
+});
+const decodeAntigravityOAuthTokenMetadata = Schema.decodeUnknownOption(
+  Schema.fromJsonString(AntigravityOAuthTokenMetadata),
+);
+
+/** Reads the signed-in Google account email from the profile token file without network calls. */
+export const readAntigravityAccountEmail = Effect.fn("readAntigravityAccountEmail")(function* (
+  profileDirectory: string,
+  authMethod: AntigravityAuthMethod,
+) {
+  if (authMethod !== "oauth-personal" && authMethod !== "oauth-business") {
+    return undefined;
+  }
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const tokenPath = path.join(profileDirectory, "antigravity-acp", "antigravity-oauth-token");
+  const content = yield* fs.readFileString(tokenPath).pipe(Effect.option);
+  if (Option.isNone(content)) return undefined;
+  const decoded = decodeAntigravityOAuthTokenMetadata(content.value);
+  if (Option.isNone(decoded)) return undefined;
+  const email = decoded.value.id_token_email?.trim();
+  return email ? email : undefined;
+});
 
 class AntigravitySkillLinkError extends Schema.TaggedError<AntigravitySkillLinkError>()(
   "AntigravitySkillLinkError",

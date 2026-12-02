@@ -442,6 +442,40 @@ describe("pools", () => {
     expect(accounts[0]?.limits.windows[0]?.usedPercent).toBe(30);
   });
 
+  it("deduplicates Antigravity limits across environments that share a Google account email", () => {
+    const antigravity = ProviderDriverKind.make("antigravity");
+    const limits = {
+      checkedAt,
+      windows: [{ ...window, id: "gemini-weekly", usedPercent: 21 }],
+    };
+    const makeEnv = (id: string, label: string, email: string) =>
+      [
+        EnvironmentId.make(id),
+        {
+          entry: { target: { label } },
+          serverConfig: {
+            providers: [
+              provider({
+                driver: antigravity,
+                instanceId: ProviderInstanceId.make("antigravity"),
+                auth: { status: "authenticated", email },
+                usageLimits: limits,
+              }),
+            ],
+          },
+        },
+      ] as const;
+
+    const accounts = collectLimitAccounts(
+      new Map([
+        makeEnv("env-jeff", "Jeff", "User@Example.com"),
+        makeEnv("env-fred", "Fred", "user@example.com"),
+      ]),
+    );
+    expect(accounts).toHaveLength(1);
+    expect(accounts[0]?.environments.map((env) => env.label)).toEqual(["Jeff", "Fred"]);
+  });
+
   it("takes windows from a fresher hub read but credits and redeem from the native instance", () => {
     const native = provider({
       driver: claude,
