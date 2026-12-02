@@ -91,7 +91,7 @@ export function DeviceMiniPlayer({
     (entry) => entry.hostId === source.hostId && entry.id === source.deviceId,
   );
   const hostLabel =
-    deviceState.hosts.find((host) => host.id === source.hostId)?.label ?? gt("Device host");
+    deviceState.hosts.find((host) => host.id === source.hostId)?.label ?? gt`Device host`;
   const cornerRadius = (player: PreviewMiniPlayerSize) =>
     resolveDeviceMiniPlayerCornerRadius(source.platform, player);
 
@@ -103,7 +103,7 @@ export function DeviceMiniPlayer({
       miniPlayer={miniPlayer}
       sourceSize={sourceSize}
       bottomInset={bottomInset}
-      label={gt("Floating device preview")}
+      label={gt`Floating device preview`}
       cornerRadius={cornerRadius}
     >
       {() => (
@@ -348,9 +348,7 @@ function MiniPlayerShell({
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  aria-label={
-                    maximized ? gt("Exit full screen") : gt("Expand preview to full screen")
-                  }
+                  aria-label={maximized ? gt`Exit full screen` : gt`Expand preview to full screen`}
                   onPointerDown={(event) => event.stopPropagation()}
                   onClick={() =>
                     usePreviewMiniPlayerStore
@@ -363,7 +361,7 @@ function MiniPlayerShell({
               {maximized ? <Minimize2Icon /> : <Maximize2Icon />}
             </TooltipTrigger>
             <TooltipPopup side="top">
-              {maximized ? gt("Exit full screen") : gt("Full screen")}
+              {maximized ? gt`Exit full screen` : gt`Full screen`}
             </TooltipPopup>
           </Tooltip>
           <Tooltip>
@@ -373,7 +371,7 @@ function MiniPlayerShell({
                   variant="ghost"
                   size="icon-xs"
                   aria-label={
-                    floating ? gt("Return to small preview") : gt("Open floating device window")
+                    floating ? gt`Return to small preview` : gt`Open floating device window`
                   }
                   onPointerDown={(event) => event.stopPropagation()}
                   onClick={() => {
@@ -387,7 +385,7 @@ function MiniPlayerShell({
               <PictureInPicture2 />
             </TooltipTrigger>
             <TooltipPopup side="top">
-              {floating ? gt("Small preview") : gt("Floating window")}
+              {floating ? gt`Small preview` : gt`Floating window`}
             </TooltipPopup>
           </Tooltip>
           {pillActions}
@@ -397,7 +395,7 @@ function MiniPlayerShell({
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  aria-label={gt("Close floating preview")}
+                  aria-label={gt`Close floating preview`}
                   onPointerDown={(event) => event.stopPropagation()}
                   onClick={close}
                 />

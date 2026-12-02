@@ -54,6 +54,7 @@ const PAINT_NUDGE_LONGEST_MS = 2_000;
 const PAINT_NUDGE_IN_FLIGHT = 2;
 /** Well inside the server's 10 s DESKTOP_ATTACH_TIMEOUT, for a first page that never reports it is up. */
 const FIRST_PAGE_TIMEOUT = "5 seconds";
+const DOWNLOAD_COPY_TIMEOUT = "30 seconds";
 const ERR_ABORTED = -3;
 
 export interface DesktopBrowserTabKey {
@@ -137,6 +138,8 @@ const watchFrameDetach =
     };
   };
 
+type DownloadCopy = (source: string, fileName: string) => Effect.Effect<void>;
+
 interface AttachedTab {
   readonly key: DesktopBrowserTabKey;
   readonly debuggee: DesktopBrowserTabDebugger;
@@ -154,11 +157,14 @@ interface AttachedTab {
   uploads: BrowserUploads;
   /** The guid CDP gave the download that is about to start. */
   pendingDownloadGuid: string | null;
+  readonly downloadCompletions: Map<string, (() => void) | null>;
   agentInputAt: number;
   /** When the agent last drove the page with no person's input through a viewer since. */
   agentLedAt: number;
   focusEmulated: boolean;
   focusChange: Promise<void> | null;
+  /** The server's streamed viewer size, which the renderer gives the webview while it hides it. */
+  viewerSize: { readonly width: number; readonly height: number } | null;
   focusUses: number;
   /** Each pending command, by the extra session waiting on it; the main connection's have none. */
   readonly focusPending: Map<object, string | undefined>;
@@ -219,7 +225,11 @@ export class DesktopBrowserHost extends Context.Service<
     readonly humanStartedDownload: (source: Electron.WebContents) => boolean;
     /** Whether what the page does now follows the agent's input, not a viewer's. */
     readonly agentLedPage: (source: Electron.WebContents) => boolean;
-    readonly placeDownload: (source: Electron.WebContents, item: Electron.DownloadItem) => boolean;
+    readonly placeDownload: (
+      source: Electron.WebContents,
+      item: Electron.DownloadItem,
+      copy?: DownloadCopy,
+    ) => boolean;
     /** Hidden tabs that must composite a frame for the server. */
     readonly frameRequests: Stream.Stream<DesktopBrowserTabKey & { readonly active?: boolean }>;
     /** The agent's cursor positions for attached tabs, keyed by their server tab. */
@@ -240,6 +250,10 @@ export class DesktopBrowserHost extends Context.Service<
     readonly activityChanged: Stream.Stream<void>;
     /** True while any server tab is attached or any remote environment is hosted. */
     readonly hasActiveWork: Effect.Effect<boolean>;
+    readonly viewerSizes: Stream.Stream<{
+      readonly key: DesktopBrowserTabKey;
+      readonly size: { readonly width: number; readonly height: number } | null;
+    }>;
   }
 >()("@t3tools/desktop/preview/DesktopBrowserHost") {}
 
@@ -262,6 +276,10 @@ export const make = Effect.gen(function* () {
   }>();
   const hostRequests = yield* PubSub.sliding<void>(1);
   const activityChanged = yield* PubSub.sliding<void>(1);
+  const viewerSizes = yield* PubSub.unbounded<{
+    readonly key: DesktopBrowserTabKey;
+    readonly size: { readonly width: number; readonly height: number } | null;
+  }>();
   const runFork = Effect.runForkWith(yield* Effect.context<never>());
   const tabs = new Map<string, AttachedTab>();
   const connectedRemotes = new Set<string>();
@@ -347,6 +365,17 @@ export const make = Effect.gen(function* () {
         if (tab.focusChange === change) tab.focusChange = null;
       });
     tab.focusChange = change;
+  };
+
+  // Emulating the size through the debugger lays the page out but leaves the guest's surface, and
+  // so every screencast frame, at the webview's own box. The renderer has to resize that box.
+  const setViewerSize = (
+    tab: AttachedTab,
+    size: { readonly width: number; readonly height: number } | null,
+  ) => {
+    if (size?.width === tab.viewerSize?.width && size?.height === tab.viewerSize?.height) return;
+    tab.viewerSize = size;
+    runFork(PubSub.publish(viewerSizes, { key: tab.key, size }));
   };
 
   const waitingHolds = (tab: AttachedTab) =>
@@ -522,8 +551,10 @@ export const make = Effect.gen(function* () {
   const dropRelay = (tab: AttachedTab) => {
     tab.relay?.dispose();
     tab.relay = null;
+    tab.downloadCompletions.clear();
     tab.screencasts.clear();
     tab.agentUsed = false;
+    setViewerSize(tab, null);
     dropFocusHolds(tab);
   };
 
@@ -735,16 +766,41 @@ export const make = Effect.gen(function* () {
   };
 
   // CDP supplies the path before this runs; otherwise Electron opens a Save dialog.
-  const placeDownload = (source: Electron.WebContents, item: Electron.DownloadItem) => {
+  const placeDownload = (
+    source: Electron.WebContents,
+    item: Electron.DownloadItem,
+    copy?: DownloadCopy,
+  ) => {
     trackDesktopDownload(item);
     const tab = [...tabs.values()].find(
       (candidate) => candidate.debuggee.webContents === source && candidate.downloadDirectory,
     );
-    if (!tab?.downloadDirectory || !tab.pendingDownloadGuid) return false;
-    if (!/^[a-zA-Z0-9-]+$/.test(tab.pendingDownloadGuid)) return false;
-    tab.downloads.add(tab.pendingDownloadGuid);
-    item.setSavePath(NodePath.join(tab.downloadDirectory, tab.pendingDownloadGuid));
+    const guid = tab?.pendingDownloadGuid;
+    if (!tab?.downloadDirectory || !guid) return false;
+    if (!/^[a-zA-Z0-9-]+$/.test(guid)) return false;
+    tab.downloads.add(guid);
+    item.setSavePath(NodePath.join(tab.downloadDirectory, guid));
     tab.pendingDownloadGuid = null;
+    if (copy) {
+      tab.downloadCompletions.set(guid, null);
+      const release = () => {
+        const forward = tab.downloadCompletions.get(guid);
+        tab.downloadCompletions.delete(guid);
+        forward?.();
+      };
+      item.once("done", (_event, state) => {
+        if (state !== "completed") return release();
+        runFork(
+          Effect.gen(function* () {
+            const copying = yield* Effect.forkDetach(copy(item.getSavePath(), item.getFilename()));
+            const copied = yield* Effect.timeoutOption(Fiber.await(copying), DOWNLOAD_COPY_TIMEOUT);
+            if (Option.isNone(copied)) {
+              yield* Effect.logWarning("preview download copy still pending after 30 seconds");
+            }
+          }).pipe(Effect.ensuring(Effect.sync(release))),
+        );
+      });
+    }
     return true;
   };
 
@@ -761,6 +817,7 @@ export const make = Effect.gen(function* () {
     const announced = tab.stopWaiting === null;
     tab.stopWaiting?.();
     tab.relay = null;
+    tab.downloadCompletions.clear();
     tab.debuggee.debugger.off("message", tab.onMessage);
     tab.debuggee.webContents.off("did-navigate", tab.onNewDocument);
     // Input routed to a frame would wait for a detach event the tab no longer hears.
@@ -770,6 +827,7 @@ export const make = Effect.gen(function* () {
     tab.frameSessions.clear();
     for (const listener of listeners) listener();
     syncPainting(tab);
+    setViewerSize(tab, null);
     if (announced) emit({ type: "detached", ...key });
   };
 
@@ -788,10 +846,12 @@ export const make = Effect.gen(function* () {
       downloads: new Set(),
       uploads: new BrowserUploads(),
       pendingDownloadGuid: null,
+      downloadCompletions: new Map(),
       agentInputAt: Number.NEGATIVE_INFINITY,
       agentLedAt: Number.NEGATIVE_INFINITY,
       focusEmulated: false,
       focusChange: null,
+      viewerSize: null,
       focusUses: 0,
       focusPending: new Map(),
       capturing: new Set(),
@@ -808,6 +868,15 @@ export const make = Effect.gen(function* () {
         if (method === "Page.downloadWillBegin") {
           const guid = (params as { guid?: unknown } | undefined)?.guid;
           tab.pendingDownloadGuid = typeof guid === "string" ? guid : null;
+        }
+        if (method === "Page.downloadProgress" || method === "Browser.downloadProgress") {
+          const { guid, state } = (params ?? {}) as { guid?: string; state?: string };
+          const relay = tab.relay;
+          // Playwright can delete the shared file as soon as it sees completion.
+          if (state === "completed" && relay && guid && tab.downloadCompletions.has(guid)) {
+            tab.downloadCompletions.set(guid, () => relay.event(method, params, sessionId));
+            return;
+          }
         }
         trackFrameSession(tab, method, params);
         tab.relay?.event(method, params, sessionId);
@@ -965,6 +1034,10 @@ export const make = Effect.gen(function* () {
         dropRelay(tab);
         return;
       }
+      if (command.value.type === "viewerSize") {
+        setViewerSize(tab, command.value.size);
+        return;
+      }
       if (AGENT_INPUT_COMMAND.test(command.value.message)) tab.agentInputAt = performance.now();
       if (/"method"\s*:\s*"Page\.captureScreenshot"/.test(command.value.message))
         runFork(PubSub.publish(frameRequests, tab.key));
@@ -1047,6 +1120,7 @@ export const make = Effect.gen(function* () {
     hostRequests: Stream.fromPubSub(hostRequests),
     activityChanged: Stream.fromPubSub(activityChanged),
     hasActiveWork: Effect.sync(() => tabs.size > 0 || connectedRemotes.size > 0),
+    viewerSizes: Stream.fromPubSub(viewerSizes),
     // Subscribes before announcing, so no attach falls between the two.
     events: Stream.unwrap(
       Effect.gen(function* () {
@@ -1057,6 +1131,14 @@ export const make = Effect.gen(function* () {
     ).pipe(
       Stream.filter((event) => event.environmentId === undefined),
       Stream.map((event) => lineEncoder.encode(`${encodeEvent(event)}\n`)),
+      // The backend that asked for these sizes has gone.
+      Stream.ensuring(
+        Effect.sync(() => {
+          for (const tab of tabs.values()) {
+            if (tab.key.environmentId === undefined) setViewerSize(tab, null);
+          }
+        }),
+      ),
     ),
     handleCommandLine,
     attach,

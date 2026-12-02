@@ -441,12 +441,12 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
   const onAutoEnvironmentStable = useStableCallback(onAutoEnvironment);
   const autoEnvironmentLabel = automaticEnvironment
     ? draftThread?.loadBalancedEnvironmentId
-      ? gt("Auto balance")
+      ? gt`Auto balance`
       : loadBalancing.pending
-        ? gt("Checking machines…")
+        ? gt`Checking machines…`
         : loadBalancing.failed
-          ? gt("Auto balance unavailable")
-          : gt("Auto balance")
+          ? gt`Auto balance unavailable`
+          : gt`Auto balance`
     : undefined;
 
   const onEnvironmentChange = (nextEnvironmentId: EnvironmentId) => {
@@ -602,10 +602,8 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       if (!baseDirectory) {
         toastManager.add({
           type: "error",
-          title: gt("Choose a workspace location for {machine}", { machine: target.label }),
-          description: gt(
-            'Set "Add project starts in" for this computer in Settings before preparing remote projects.',
-          ),
+          title: gt`Choose a workspace location for ${{ machine: target.label }}`,
+          description: gt`Set "Add project starts in" for this computer in Settings before preparing remote projects.`,
         });
         return;
       }
@@ -640,11 +638,8 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       }
       toastManager.add({
         type: "success",
-        title: gt("Ready on {machine}", { machine: target.label }),
-        description: gt("{project} was cloned to {path}.", {
-          project: activeProject.title,
-          path: cloneResult.value.cwd,
-        }),
+        title: gt`Ready on ${{ machine: target.label }}`,
+        description: gt`${{ project: activeProject.title }} was cloned to ${{ path: cloneResult.value.cwd }}.`,
       });
       // Retargeting reads the destination from the synced project list.
       return waitForProject(scopeProjectRef(nextEnvironmentId, projectId));
@@ -665,7 +660,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
         if (readPendingEnvironmentChange() !== request) return;
         toastManager.add({
           type: "error",
-          title: gt("Could not prepare {machine}", { machine: target.label }),
+          title: gt`Could not prepare ${{ machine: target.label }}`,
           description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
         });
       })

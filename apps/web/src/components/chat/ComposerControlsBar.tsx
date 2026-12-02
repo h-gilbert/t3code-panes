@@ -272,7 +272,7 @@ export function ComposerControlsBar(props: {
       className="shrink-0"
     >
       <CircleAlertIcon className="size-4" />
-      {providerSetupInstanceId ? gt("Open provider settings") : gt("No provider available")}
+      {providerSetupInstanceId ? gt`Open provider settings` : gt`No provider available`}
     </ComposerControl>
   ) : (
     <>
@@ -287,7 +287,7 @@ export function ComposerControlsBar(props: {
                 render={
                   <ComposerControl
                     size="xs"
-                    aria-label={gt("Insert /plan")}
+                    aria-label={gt`Insert /plan`}
                     disabled={compactPlanCommand.disabled}
                     onClick={compactPlanCommand.onInsert}
                   />
@@ -295,7 +295,7 @@ export function ComposerControlsBar(props: {
               >
                 <PencilRulerIcon aria-hidden="true" className="size-3.5" />
               </TooltipTrigger>
-              <TooltipPopup side="top">{gt("Insert /plan")}</TooltipPopup>
+              <TooltipPopup side="top">{gt`Insert /plan`}</TooltipPopup>
             </Tooltip>
           ) : null}
           <CompactComposerModeControls

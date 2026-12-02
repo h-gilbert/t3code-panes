@@ -125,7 +125,7 @@ function PendingSecretRequestForm(props: {
   const inFlight = useRef(false);
   const inputs = secretRequestInputs(item, messages).map((input) =>
     item.credential?.kind === "login" && item.placeholder === undefined && !multiple
-      ? { ...input, placeholder: gt("Password") }
+      ? { ...input, placeholder: gt`Password` }
       : input,
   );
   const saveReply: SecretRequestReply = {
@@ -418,7 +418,7 @@ function SecretRequestField(props: {
             type="button"
             size="icon-xs"
             variant="ghost"
-            aria-label={gt("Show {label}", { label: input.label })}
+            aria-label={gt`Show ${{ label: input.label }}`}
             aria-pressed={revealed}
             disabled={props.disabled}
             // Keep focus, and the caret, in the input.

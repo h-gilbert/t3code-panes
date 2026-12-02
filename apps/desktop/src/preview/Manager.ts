@@ -173,6 +173,7 @@ export interface PreviewTabState {
   controller: "human" | "agent" | "none";
   capturing: boolean;
   viewerViewport?: { readonly width: number; readonly height: number } | null;
+  viewerSize: { readonly width: number; readonly height: number } | null;
   favicon?: DesktopPreviewFavicon;
   /** Set for a tab of the desktop's own server, which drives it over the browser channel. */
   serverTab?: {
@@ -662,6 +663,42 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     return diagnostics;
   };
   const resolvedArtifactDirectory = path.resolve(artifactDirectory);
+  // Captures this process saved, by id, with the identity of the file it wrote: the only files
+  // readArtifact will open.
+  const savedArtifacts = new Map<
+    string,
+    { readonly path: string; readonly dev: bigint; readonly ino: bigint; readonly size: bigint }
+  >();
+  // Creates the capture exclusively and takes its identity from the writing handle, so a file
+  // swapped in after the write is never registered. It registers only once that handle closed.
+  const writeSavedArtifact = (
+    id: string,
+    data: Uint8Array,
+    errorContext: PreviewOperationContext & { readonly artifactPath: string },
+  ) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const file = yield* fileSystem.open(errorContext.artifactPath, { flag: "wx" });
+        yield* file.writeAll(data);
+        return yield* file.stat;
+      }),
+    ).pipe(
+      Effect.mapError((cause) => new PreviewOperationError({ ...errorContext, cause })),
+      // The platform reports a failed close as a defect; the capture may be incomplete.
+      Effect.catchDefect((cause) =>
+        Effect.fail(new PreviewOperationError({ ...errorContext, cause })),
+      ),
+      Effect.map((info) => {
+        if (info.type === "File" && Option.isSome(info.ino)) {
+          savedArtifacts.set(id, {
+            path: errorContext.artifactPath,
+            dev: info.dev,
+            ino: info.ino.value,
+            size: info.size,
+          });
+        }
+      }),
+    );
 
   let forwardedShortcuts: ReadonlyArray<PreviewForwardedShortcut> = [];
   const annotationThemeRef = yield* Ref.make(DEFAULT_ANNOTATION_THEME);
@@ -2386,7 +2423,10 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         syncMenuShortcuts(window.webContents, input);
       });
     };
-    const findForwardedShortcut = (keys: Parameters<typeof matchesKeybindingShortcut>[0]) =>
+    const matchForwardedShortcut = (
+      keys: Parameters<typeof matchesKeybindingShortcut>[0],
+      allowDottedIFallback: boolean,
+    ) =>
       !(
         hostPlatform !== "darwin" &&
         keys.ctrlKey &&
@@ -2398,8 +2438,13 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
           keys,
           shortcut,
           hostPlatform === "darwin" ? "MacIntel" : hostPlatform,
+          undefined,
+          allowDottedIFallback,
         ),
       );
+    const findForwardedShortcut = (keys: Parameters<typeof matchesKeybindingShortcut>[0]) =>
+      matchForwardedShortcut(keys, false) ??
+      (keys.key.toLowerCase() === "i\u0307" ? matchForwardedShortcut(keys, true) : undefined);
     const beforeInput = (event: Electron.Event, input: Electron.Input): void => {
       syncMenuShortcuts(wc, input);
       const pasteModifier =
@@ -2805,6 +2850,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
           audible: false,
           controller: "none",
           capturing: false,
+          viewerSize: null,
           updatedAt,
         };
         return [
@@ -2921,6 +2967,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       audible: false,
       controller: "none",
       capturing: false,
+      viewerSize: null,
       updatedAt,
     };
     yield* emit(tabId, closed);
@@ -3332,6 +3379,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         controller: current?.controller ?? "none",
         capturing: current?.capturing ?? false,
         viewerViewport: current?.viewerViewport ?? null,
+        viewerSize: current?.viewerSize ?? null,
         ...(current?.favicon ? { favicon: current.favicon } : {}),
         updatedAt,
       };
@@ -4013,18 +4061,12 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
           }),
       ),
     );
-    yield* fileSystem.writeFile(artifactPath, data).pipe(
-      Effect.mapError(
-        (cause) =>
-          new PreviewOperationError({
-            operation: "captureScreenshot.writeFile",
-            tabId,
-            webContentsId: wc.id,
-            artifactPath,
-            cause,
-          }),
-      ),
-    );
+    yield* writeSavedArtifact(id, data, {
+      operation: "captureScreenshot.writeFile",
+      tabId,
+      webContentsId: wc.id,
+      artifactPath,
+    });
     return {
       id,
       tabId,
@@ -4443,10 +4485,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
               height: PICTURE_IN_PICTURE_INITIAL_HEIGHT,
               minWidth: PICTURE_IN_PICTURE_MIN_WIDTH,
               minHeight: PICTURE_IN_PICTURE_MIN_HEIGHT,
-              title:
-                title.length > 0
-                  ? m(msg("Preview · {title}"), { title })
-                  : m(msg("Browser preview")),
+              title: title.length > 0 ? m(msg`Preview · ${{ title }}`) : m(msg("Browser preview")),
               show: false,
               alwaysOnTop: true,
               autoHideMenuBar: true,
@@ -4819,17 +4858,11 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
           }),
       ),
     );
-    yield* fileSystem.writeFile(artifactPath, data, { flag: "wx" }).pipe(
-      Effect.mapError(
-        (cause) =>
-          new PreviewOperationError({
-            operation: "saveRecording.writeFile",
-            tabId,
-            artifactPath,
-            cause,
-          }),
-      ),
-    );
+    yield* writeSavedArtifact(id, data, {
+      operation: "saveRecording.writeFile",
+      tabId,
+      artifactPath,
+    });
     return {
       id,
       tabId,
@@ -6090,6 +6123,68 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     );
   });
 
+  const readArtifact = Effect.fn("PreviewManager.readArtifact")(function* (
+    artifactId: string,
+    maxBytes: number,
+  ) {
+    const saved = savedArtifacts.get(artifactId);
+    if (saved === undefined) return yield* new PreviewArtifactUnavailableError({ artifactId });
+    const maxReadBytes = Math.min(maxBytes, PROVIDER_SEND_TURN_MAX_FILE_BYTES);
+    const errorContext = { operation: "readArtifact", artifactPath: saved.path };
+    // Windows has no no-follow open, so a symlink at the path is refused here; it can still be
+    // swapped in before the open, where the identity check below keeps the read to the saved file.
+    const linkStat = yield* attemptPromise(errorContext, () => NodeFSP.lstat(saved.path));
+    if (linkStat.isSymbolicLink()) {
+      return yield* new PreviewArtifactUnavailableError({ artifactId });
+    }
+    return yield* Effect.acquireUseRelease(
+      attemptPromise(errorContext, () =>
+        NodeFSP.open(
+          saved.path,
+          // Non-blocking so a FIFO swapped in for the capture opens at once and fails the check below.
+          NodeFSP.constants.O_RDONLY |
+            (NodeFSP.constants.O_NOFOLLOW ?? 0) |
+            (NodeFSP.constants.O_NONBLOCK ?? 0),
+        ),
+      ),
+      (handle) =>
+        Effect.gen(function* () {
+          const stat = yield* attemptPromise(errorContext, () => handle.stat({ bigint: true }));
+          // A file swapped in since the save, directly or through a symlinked directory, is another inode.
+          // Normalized like Effect's FileSystem info, which registered the saved file.
+          const sameFile =
+            BigInt.asUintN(64, stat.dev) === saved.dev &&
+            BigInt.asUintN(64, stat.ino) === saved.ino;
+          if (!stat.isFile() || !sameFile) {
+            return yield* new PreviewArtifactUnavailableError({ artifactId });
+          }
+          const size = Number(stat.size);
+          if (size > maxReadBytes) {
+            return yield* new PreviewArtifactTooLargeError({
+              artifactId,
+              sizeBytes: size,
+              maxBytes: maxReadBytes,
+            });
+          }
+          // A capture changed since it was saved is not the capture any more.
+          if (stat.size !== saved.size) {
+            return yield* new PreviewArtifactUnavailableError({ artifactId });
+          }
+          const bytes = new Uint8Array(size);
+          let offset = 0;
+          while (offset < bytes.length) {
+            const { bytesRead } = yield* attemptPromise(errorContext, () =>
+              handle.read(bytes, offset, bytes.length - offset, offset),
+            );
+            if (bytesRead === 0) return yield* new PreviewArtifactUnavailableError({ artifactId });
+            offset += bytesRead;
+          }
+          return bytes;
+        }),
+      (handle) => Effect.promise(() => handle.close().catch(() => undefined)),
+    );
+  });
+
   let pointerSequence = 0;
   const emitAgentPointer = Effect.fn("PreviewManager.emitAgentPointer")(function* (pointer: {
     readonly key: {
@@ -6207,6 +6302,20 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       { discard: true },
     );
   });
+  const updateServerTabViewerSize = Effect.fn("PreviewManager.updateServerTabViewerSize")(
+    function* (viewer: {
+      readonly key: DesktopBrowserHost.DesktopBrowserTabKey;
+      readonly size: { readonly width: number; readonly height: number } | null;
+    }) {
+      const tab = [...(yield* SynchronizedRef.get(tabsRef)).values()].find(
+        (candidate) =>
+          candidate.serverTab?.environmentId === viewer.key.environmentId &&
+          candidate.serverTab?.threadId === viewer.key.threadId &&
+          candidate.serverTab.tabId === viewer.key.tabId,
+      );
+      if (tab) yield* update(tab.tabId, { viewerSize: viewer.size });
+    },
+  );
   // Listening starts with the first server tab, including remote browser hosts.
   let agentSignalsStarted = false;
   const listenForAgentSignals = Effect.suspend(() => {
@@ -6219,6 +6328,10 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       ),
       browserHost.pointers.pipe(
         Stream.runForEach(emitAgentPointer),
+        Effect.forkIn(parentScope, { startImmediately: true }),
+      ),
+      browserHost.viewerSizes.pipe(
+        Stream.runForEach(updateServerTabViewerSize),
         Effect.forkIn(parentScope, { startImmediately: true }),
       ),
       browserHost.frameRequests.pipe(
@@ -6311,6 +6424,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     openPictureInPicture,
     openDevTools,
     pickElement,
+    readArtifact,
     updateAnnotationVoice,
     prepareWebview,
     reapplyZoom,
@@ -6458,6 +6572,24 @@ export class PreviewArtifactPathOutsideDirectoryError extends Schema.TaggedError
 ) {
   override get message(): string {
     return `Preview artifact path ${this.artifactPath} is outside ${this.artifactDirectory}`;
+  }
+}
+
+export class PreviewArtifactUnavailableError extends Schema.TaggedError<PreviewArtifactUnavailableError>()(
+  "PreviewArtifactUnavailableError",
+  { artifactId: Schema.String },
+) {
+  override get message(): string {
+    return `Preview capture ${this.artifactId} is not a saved capture file`;
+  }
+}
+
+export class PreviewArtifactTooLargeError extends Schema.TaggedError<PreviewArtifactTooLargeError>()(
+  "PreviewArtifactTooLargeError",
+  { artifactId: Schema.String, sizeBytes: Schema.Number, maxBytes: Schema.Number },
+) {
+  override get message(): string {
+    return `Preview capture ${this.artifactId} is ${this.sizeBytes} bytes; the limit is ${this.maxBytes}`;
   }
 }
 
@@ -6663,6 +6795,8 @@ export const PreviewManagerError = Schema.Union([
   PreviewOperationError,
   PreviewArtifactPathOutsideDirectoryError,
   PreviewArtifactImageLoadError,
+  PreviewArtifactUnavailableError,
+  PreviewArtifactTooLargeError,
   PreviewAutomationDevToolsOpenError,
   PreviewAutomationDebuggerAttachedError,
   PreviewAutomationEvaluationError,
@@ -6780,6 +6914,10 @@ export class PreviewManager extends Context.Service<
     ) => Effect.Effect<DesktopPreviewScreenshotArtifact, PreviewManagerError>;
     readonly revealArtifact: (path: string) => Effect.Effect<void, PreviewManagerError>;
     readonly copyArtifactToClipboard: (path: string) => Effect.Effect<void, PreviewManagerError>;
+    readonly readArtifact: (
+      artifactId: string,
+      maxBytes: number,
+    ) => Effect.Effect<Uint8Array, PreviewManagerError>;
     readonly openPictureInPicture: (tabId: string) => Effect.Effect<void, PreviewManagerError>;
     readonly closePictureInPicture: (tabId: string) => Effect.Effect<void, PreviewManagerError>;
     readonly startRecording: (
@@ -6886,7 +7024,6 @@ export const make = Effect.gen(function* PreviewManagerMake() {
   const downloadSessions = new WeakSet<Electron.Session>();
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const runForkDownload = Effect.runForkWith(yield* Effect.context<never>());
   const copyToDownloads = Effect.fn("PreviewManager.copyToDownloads")(function* (
     source: string,
     fileName: string,
@@ -6920,19 +7057,18 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     if (downloadSessions.has(session)) return;
     downloadSessions.add(session);
     session.on("will-download", (_event, item, source) => {
-      // Decided before the server's path is set: placing it consumes the guid.
-      const human = browserHost.humanStartedDownload(source);
-      if (!browserHost.placeDownload(source, item) || !human) return;
-      item.once("done", (_doneEvent, state) => {
-        if (state !== "completed") return;
-        runForkDownload(
-          copyToDownloads(item.getSavePath(), item.getFilename()).pipe(
-            Effect.catch((error) =>
-              Effect.logWarning("preview download copy failed", { cause: error }),
-            ),
-          ),
-        );
-      });
+      browserHost.placeDownload(
+        source,
+        item,
+        browserHost.humanStartedDownload(source)
+          ? (savePath, fileName) =>
+              copyToDownloads(savePath, fileName).pipe(
+                Effect.catch((error) =>
+                  Effect.logWarning("preview download copy failed", { cause: error }),
+                ),
+              )
+          : undefined,
+      );
     });
   };
 
@@ -7069,6 +7205,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     captureScreenshot: operations.captureScreenshot,
     revealArtifact: operations.revealArtifact,
     copyArtifactToClipboard: operations.copyArtifactToClipboard,
+    readArtifact: operations.readArtifact,
     openPictureInPicture: operations.openPictureInPicture,
     closePictureInPicture: operations.closePictureInPicture,
     startRecording: operations.startRecording,

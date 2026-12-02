@@ -1,4 +1,4 @@
-import { msg } from "gt-react";
+import { msg, part, plural } from "gt-react";
 import { m } from "../i18n/messages";
 import { preferredThreadProject } from "@t3tools/client-runtime/preferred-thread-environment";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
@@ -254,10 +254,13 @@ export function createNewThreadHandler(router: AnyRouter) {
           toastManager.add({
             type: "warning",
             title: m(
-              msg(
-                "{count, plural, one {# attachment stayed in the original draft} other {# attachments stayed in the original draft}}",
+              msg`${plural(
                 { count: remainingCount },
-              ),
+                {
+                  one: part`${{ count: remainingCount }} attachment stayed in the original draft`,
+                  other: part`${{ count: remainingCount }} attachments stayed in the original draft`,
+                },
+              )}`,
             ),
             description: m(msg("Return to the original draft or attach the files again.")),
           });

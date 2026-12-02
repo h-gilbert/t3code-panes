@@ -91,6 +91,7 @@ import {
   resolveProactiveTurnDiffAction,
   resolveDraftHeroState,
   resolveExplicitDiffOpenOnActivate,
+  holdWorktreeSetupSnapshot,
   resolveWorktreeSetupProgress,
   isPaintOnlyThreadTimeline,
   peekHeldThreadTimeline,
@@ -2357,20 +2358,27 @@ describe("worktree setup visibility", () => {
     expect(findRecordedWorktreeSetup(activities, ThreadId.make("other"))).toBeNull();
   });
 
+  const startedRun = {
+    startedAt: DateTime.makeUnsafe(now),
+    requestedAt: DateTime.makeUnsafe(now),
+    userMessageId: MessageId.make("first-message"),
+    status: "running",
+  } as const;
+
   it("shows a running setup and drops a clean one once the turn started", () => {
     const visible = (snapshot: WorktreeSetupSnapshot | null, turnStarted: boolean) =>
       resolveVisibleWorktreeSetup({
         live: null,
         recorded: snapshot,
-        runs: turnStarted ? [{ startedAt: DateTime.makeUnsafe(now) }] : [],
-        followUpSent: false,
+        runs: turnStarted ? [startedRun] : [],
+        userMessages: [],
       });
     expect(
       resolveVisibleWorktreeSetup({
         live: base,
         recorded: null,
         runs: [],
-        followUpSent: false,
+        userMessages: [],
       }),
     ).toEqual(base);
     expect(visible(settledDone, false)).toEqual(settledDone);
@@ -2387,8 +2395,13 @@ describe("worktree setup visibility", () => {
       resolveVisibleWorktreeSetup({
         live: null,
         recorded: snapshot,
-        runs: [{ startedAt: DateTime.makeUnsafe(now) }],
-        followUpSent,
+        runs: [startedRun],
+        userMessages: followUpSent
+          ? [
+              { id: startedRun.userMessageId, createdAt: now },
+              { id: "follow-up", createdAt: "2026-12-03T00:00:00.000Z" },
+            ]
+          : [],
       });
     expect(visible(scriptFailed)).toEqual(scriptFailed);
     const failed = { ...settledDone, phase: "failed" as const, error: "git exploded" };
@@ -2409,7 +2422,7 @@ describe("worktree setup visibility", () => {
 
   it("prefers whichever snapshot is newer by sequence", () => {
     const pick = (live: WorktreeSetupSnapshot | null, recorded: WorktreeSetupSnapshot | null) =>
-      resolveVisibleWorktreeSetup({ live, recorded, runs: [], followUpSent: false });
+      resolveVisibleWorktreeSetup({ live, recorded, runs: [], userMessages: [] });
     expect(pick({ ...base, sequence: 3 }, { ...settledDone, sequence: 7 })).toEqual({
       ...settledDone,
       sequence: 7,
@@ -2418,6 +2431,17 @@ describe("worktree setup visibility", () => {
       ...settledDone,
       sequence: 9,
     });
+  });
+
+  it("lets a retried setup replace a failure held after the tracker dropped it", () => {
+    const failed = { ...settledDone, phase: "failed" as const, sequence: 9 };
+    const retry = { ...base, sequence: 0 };
+    const held = holdWorktreeSetupSnapshot({ snapshot: failed, released: false }, null);
+    expect(held?.snapshot).toBe(failed);
+    expect(holdWorktreeSetupSnapshot(held, retry)?.snapshot).toBe(retry);
+    expect(holdWorktreeSetupSnapshot({ snapshot: failed, released: false }, retry)?.snapshot).toBe(
+      failed,
+    );
   });
 });
 

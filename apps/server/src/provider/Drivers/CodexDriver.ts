@@ -338,6 +338,7 @@ export const CodexDriver: ProviderDriver<
         ),
       checkProvider,
       checkUsageLimits,
+      awaitEnrichmentOnRefresh: true,
       enrichSnapshot: ({ settings, snapshot, publishSnapshot }) =>
         resolveMaintenance().pipe(
           Effect.flatMap((maintenanceCapabilities) =>
@@ -363,7 +364,7 @@ export const CodexDriver: ProviderDriver<
     const textGeneration = yield* makeCodexTextGeneration(
       effectiveConfig,
       processEnv,
-      snapshot.getSnapshot.pipe(Effect.map((value) => value.models)),
+      snapshot.getSnapshot,
     );
     if (modelCatalog.changes) {
       yield* modelCatalog.changes.pipe(

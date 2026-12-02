@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, part, plural, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { EnvironmentOption } from "./BranchToolbar.logic";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
@@ -39,7 +39,7 @@ import {
 const ROW =
   "flex min-w-0 items-center gap-2 rounded-md px-2.5 py-2 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 
-const ACTIVITY: Record<SidebarThreadStatus, { label: string; dot: string }> = {
+const ACTIVITY: Record<SidebarThreadStatus, { label: string | Msg; dot: string }> = {
   preparing: { label: msg("Setting up"), dot: "bg-primary" },
   working: { label: msg("Running"), dot: "bg-primary" },
   approval: { label: msg("Needs approval"), dot: "bg-warning" },
@@ -51,12 +51,12 @@ const ACTIVITY: Record<SidebarThreadStatus, { label: string; dot: string }> = {
   connecting: { label: msg("Connecting"), dot: "bg-muted-foreground" },
   reconnecting: { label: msg("Reconnecting"), dot: "bg-warning" },
   offline: { label: msg("Offline"), dot: "bg-muted-foreground/50" },
-  ready: { label: msg("Open", { $context: "thread status" }), dot: "bg-muted-foreground/50" },
+  ready: { label: msg({ context: "thread status" })`Open`, dot: "bg-muted-foreground/50" },
 };
 
 const STATUS_FILTERS = [
   ["all", msg("All")],
-  ["open", msg("Open", { $context: "thread status filter" })],
+  ["open", msg({ context: "thread status filter" })`Open`],
   ["settled", msg("History")],
 ] as const;
 
@@ -201,7 +201,7 @@ export function EmptyWorkspacePane({
               project?.projectKey === selectedProjectKey &&
               "bg-primary/10 text-primary",
           )}
-          aria-label={gt("No project")}
+          aria-label={gt`No project`}
         >
           <MessageSquareDashedIcon className="size-4 shrink-0" aria-hidden />
           <span className="truncate text-xs font-medium">
@@ -236,9 +236,7 @@ export function EmptyWorkspacePane({
       <Button
         variant={iconOnly ? "ghost-muted" : "default"}
         size={iconOnly ? "icon-micro" : "compact"}
-        aria-label={gt("New thread in {projectName}", {
-          projectName: project?.displayName ?? gt("No project"),
-        })}
+        aria-label={gt`New thread in ${{ projectName: project?.displayName ?? gt`No project` }}`}
         {...(project && !project.isScratch ? { onClick: () => onNewThread(project) } : {})}
       >
         <PlusIcon aria-hidden />
@@ -268,7 +266,7 @@ export function EmptyWorkspacePane({
         <TooltipTrigger
           render={<button type="button" />}
           className={cn(ROW, "min-w-0 flex-1")}
-          aria-label={gt("Show threads in {projectName}", { projectName: project.displayName })}
+          aria-label={gt`Show threads in ${{ projectName: project.displayName }}`}
           aria-pressed={!showingScheduled && project.projectKey === selectedProjectKey}
           onClick={() => chooseProject(project)}
         >
@@ -289,7 +287,7 @@ export function EmptyWorkspacePane({
         <DropdownMenu>
           <DropdownMenuTrigger
             render={<Button variant="ghost-muted" size="icon-micro" />}
-            aria-label={gt("Actions for {projectName}", { projectName: project.displayName })}
+            aria-label={gt`Actions for ${{ projectName: project.displayName }}`}
           >
             <MoreHorizontalIcon aria-hidden />
           </DropdownMenuTrigger>
@@ -340,10 +338,7 @@ export function EmptyWorkspacePane({
                 </span>
                 {thread.runningSubagentCount > 0 ? (
                   <span className="truncate">
-                    {gt(
-                      "· {count, plural, one {{count} agent running} other {{count} agents running}}",
-                      { count: thread.runningSubagentCount },
-                    )}
+                    {gt`· ${plural({ count: thread.runningSubagentCount }, { one: part`${{ count: thread.runningSubagentCount }} agent running`, other: part`${{ count: thread.runningSubagentCount }} agents running` })}`}
                   </span>
                 ) : null}
               </span>
@@ -363,10 +358,7 @@ export function EmptyWorkspacePane({
           </TooltipTrigger>
           <TooltipPopup>
             {thread.paneIndex !== null
-              ? gt("Focus {threadTitle} in pane {paneNumber}", {
-                  threadTitle: thread.title,
-                  paneNumber: thread.paneIndex + 1,
-                })
+              ? gt`Focus ${{ threadTitle: thread.title }} in pane ${{ paneNumber: thread.paneIndex + 1 }}`
               : thread.title}
           </TooltipPopup>
         </Tooltip>
@@ -377,7 +369,7 @@ export function EmptyWorkspacePane({
     <div className="@container/thread-browser flex min-h-0 flex-1 overflow-hidden bg-background">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col @lg/thread-browser:flex-row">
         <nav
-          aria-label={gt("Projects")}
+          aria-label={gt`Projects`}
           className="flex shrink-0 flex-col border-b border-border bg-muted/20 @lg/thread-browser:w-48 @lg/thread-browser:min-h-0 @lg/thread-browser:border-b-0 @lg/thread-browser:border-r @3xl/thread-browser:w-56"
         >
           <div className="flex items-center justify-between gap-2 px-3 pt-2 @lg/thread-browser:pt-4">
@@ -389,7 +381,7 @@ export function EmptyWorkspacePane({
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     render={<Button variant="ghost-muted" size="icon-xs" />}
-                    aria-label={gt("Hidden projects ({count})", { count: hideableProjects.length })}
+                    aria-label={gt`Hidden projects (${{ count: hideableProjects.length }})`}
                   >
                     <MoreHorizontalIcon aria-hidden />
                   </DropdownMenuTrigger>
@@ -411,8 +403,8 @@ export function EmptyWorkspacePane({
               <Button
                 variant="ghost-muted"
                 size="icon-xs"
-                aria-label={gt("Add project or directory")}
-                title={gt("Add project or directory")}
+                aria-label={gt`Add project or directory`}
+                title={gt`Add project or directory`}
                 onClick={onAddProject}
               >
                 <FolderPlusIcon aria-hidden />
@@ -423,8 +415,8 @@ export function EmptyWorkspacePane({
             <Input
               size="compact"
               type="search"
-              aria-label={gt("Find project")}
-              placeholder={gt("Find project…")}
+              aria-label={gt`Find project`}
+              placeholder={gt`Find project…`}
               value={projectQuery}
               onChange={(event) => setProjectQuery(event.target.value)}
             />
@@ -476,7 +468,7 @@ export function EmptyWorkspacePane({
             ) : null}
           </div>
         </nav>
-        <section aria-label={gt("Thread browser")} className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <section aria-label={gt`Thread browser`} className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="flex shrink-0 items-center gap-3 px-4 pb-3 pt-4 @lg/thread-browser:px-5">
             <div className="min-w-0 flex-1">
               <h2 className="truncate text-base font-semibold tracking-tight">
@@ -488,14 +480,8 @@ export function EmptyWorkspacePane({
               </h2>
               <p className="mt-0.5 truncate text-xs text-muted-foreground">
                 {crossProject
-                  ? gt(
-                      "{openCount} open · {settledCount} settled across connected projects and machines",
-                      { openCount: scopedOpenCount, settledCount: scopedSettledCount },
-                    )
-                  : gt("{openCount} open · {settledCount} settled", {
-                      openCount: scopedOpenCount,
-                      settledCount: scopedSettledCount,
-                    })}
+                  ? gt`${{ openCount: scopedOpenCount }} open · ${{ settledCount: scopedSettledCount }} settled across connected projects and machines`
+                  : gt`${{ openCount: scopedOpenCount }} open · ${{ settledCount: scopedSettledCount }} settled`}
               </p>
             </div>
             {selected ? newThreadButton(selected) : null}
@@ -505,10 +491,8 @@ export function EmptyWorkspacePane({
               <Input
                 size="compact"
                 type="search"
-                aria-label={gt("Search threads")}
-                placeholder={
-                  crossProject ? gt("Search threads or projects…") : gt("Search threads…")
-                }
+                aria-label={gt`Search threads`}
+                placeholder={crossProject ? gt`Search threads or projects…` : gt`Search threads…`}
                 value={query}
                 onChange={(event) => {
                   setVisibleLimit(100);
@@ -516,11 +500,7 @@ export function EmptyWorkspacePane({
                 }}
               />
             </div>
-            <div
-              className="flex items-center gap-0.5"
-              role="group"
-              aria-label={gt("Thread status")}
-            >
+            <div className="flex items-center gap-0.5" role="group" aria-label={gt`Thread status`}>
               {STATUS_FILTERS.map(([value, label]) => (
                 <Button
                   key={value}
@@ -539,7 +519,7 @@ export function EmptyWorkspacePane({
           </div>
           <div
             className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
-            aria-label={gt("Threads")}
+            aria-label={gt`Threads`}
           >
             {openThreads.length > 0 ? <div>{renderThreads(openThreads)}</div> : null}
             {history.length > 0 ? (
@@ -569,27 +549,27 @@ export function EmptyWorkspacePane({
                 <SearchIcon className="size-5 text-muted-foreground/50" aria-hidden />
                 <p className="text-sm font-medium">
                   {query
-                    ? gt("No matching threads")
+                    ? gt`No matching threads`
                     : filter === "settled"
                       ? showingScheduled
-                        ? gt("No settled scheduled threads yet")
-                        : gt("No settled threads yet")
+                        ? gt`No settled scheduled threads yet`
+                        : gt`No settled threads yet`
                       : filter === "open"
                         ? showingScheduled
-                          ? gt("No open scheduled threads")
-                          : gt("No open threads")
+                          ? gt`No open scheduled threads`
+                          : gt`No open threads`
                         : showingScheduled
-                          ? gt("No scheduled threads yet")
-                          : gt("No threads yet")}
+                          ? gt`No scheduled threads yet`
+                          : gt`No threads yet`}
                 </p>
                 <p className="max-w-64 text-xs leading-5 text-muted-foreground">
                   {query
-                    ? gt("Try another title, project, or machine.")
+                    ? gt`Try another title, project, or machine.`
                     : showingScheduled
-                      ? gt("Threads started by or linked to scheduled tasks appear here.")
+                      ? gt`Threads started by or linked to scheduled tasks appear here.`
                       : selected
-                        ? gt("Start a new thread in this project to get going.")
-                        : gt("Choose a project to start a thread or browse its history.")}
+                        ? gt`Start a new thread in this project to get going.`
+                        : gt`Choose a project to start a thread or browse its history.`}
                 </p>
                 {query ? (
                   <Button size="compact" variant="ghost" onClick={() => setQuery("")}>
@@ -606,9 +586,7 @@ export function EmptyWorkspacePane({
           </div>
           <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border px-4 py-2 text-2xs text-muted-foreground @lg/thread-browser:px-5">
             <span>
-              {gt("{count, plural, one {{count} thread} other {{count} threads}}", {
-                count: visible.length,
-              })}
+              {gt`${plural({ count: visible.length }, { one: part`${{ count: visible.length }} thread`, other: part`${{ count: visible.length }} threads` })}`}
             </span>
             <span className="truncate">
               <T>Select a thread to open it</T>

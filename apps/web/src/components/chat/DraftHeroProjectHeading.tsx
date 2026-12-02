@@ -19,7 +19,7 @@ export function DraftHeroProjectHeading({
     return (
       <h1
         className="w-full text-center font-normal text-lg text-foreground tracking-tight"
-        aria-label={gt("What should we build in {project}?", { project: projectName })}
+        aria-label={gt`What should we build in ${{ project: projectName }}?`}
       >
         <T>
           What should we build in <Var>{children}</Var>?
@@ -40,9 +40,9 @@ function ResponsiveProjectHeading({
   const gt = useGT();
   // One sentence for translators; the layout places the project picker at the placeholder.
   // The flex gap stands in for the space before it; the suffix keeps its own leading space.
-  const [before = "", after = ""] = gt("What should we build in {project}?", {
-    project: PROJECT_SLOT,
-  }).split(PROJECT_SLOT);
+  const [before = "", after = ""] = gt`What should we build in ${{ project: PROJECT_SLOT }}?`.split(
+    PROJECT_SLOT,
+  );
   const buildIn = before.trim();
   const buildInSuffix = after.trimEnd();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -85,7 +85,7 @@ function ResponsiveProjectHeading({
       <h1 className="flex w-full flex-col items-center justify-center gap-2 text-center font-normal text-2xl text-foreground tracking-tight sm:text-3xl lg:group-data-[inline=true]/draft-hero:flex-row">
         <span className="max-w-full lg:group-data-[inline=true]/draft-hero:shrink-0 [@media(max-height:28rem)]:sr-only">
           <span className="lg:group-data-[inline=true]/draft-hero:hidden">
-            {gt("What should we build?")}
+            {gt`What should we build?`}
           </span>
           <span className="hidden lg:group-data-[inline=true]/draft-hero:inline">{buildIn}</span>
         </span>

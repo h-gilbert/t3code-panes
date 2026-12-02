@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it } from "vite-plus/test";
 import {
   browserMiniPlayerSource,
   selectThreadPreviewMiniPlayer,
-  selectThreadPreviewMiniPlayerTabId,
   usePreviewMiniPlayerStore,
 } from "./previewMiniPlayerStore";
 
@@ -205,9 +204,7 @@ describe("device mini players", () => {
       size: null,
       width: null,
     });
-    expect(
-      selectThreadPreviewMiniPlayerTabId(usePreviewMiniPlayerStore.getState().byThreadKey, refA),
-    ).toBeNull();
+    expect(state?.source.kind === "browser" ? state.source.tabId : null).toBeNull();
     store.move(refA, "tab-a", { x: 999, y: 999 });
     expect(
       selectThreadPreviewMiniPlayer(usePreviewMiniPlayerStore.getState().byThreadKey, refA),

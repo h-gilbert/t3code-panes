@@ -7,7 +7,9 @@ import {
   parseKeybindingShortcut,
 } from "@t3tools/shared/keybindings";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import { mFallback, type Msg } from "gt-react";
+
+import type { MessageResolver } from "../../i18n/messages";
 import { resolveShortcutCommand } from "../../keybindings";
 
 import {
@@ -88,7 +90,7 @@ describe("KeybindingsSettings.logic", () => {
   );
   it("groups rows by command area in page order and drops empty groups", () => {
     const groups = groupKeybindingRows(buildKeybindingRows(DEFAULT_RESOLVED_KEYBINDINGS));
-    expect(groups.map((group) => m(group.title))).toEqual([
+    expect(groups.map((group) => mFallback(group.title))).toEqual([
       "Navigation",
       "Threads",
       "Composer",
@@ -149,6 +151,26 @@ describe("KeybindingsSettings.logic", () => {
         (row) => row.command,
       ),
     ).toEqual(["chat.new"]);
+  });
+
+  it("finds a shortcut by its translated source badge", () => {
+    const rows = buildKeybindingRows(
+      compileResolvedKeybindingsConfig([
+        { command: "chat.new", key: "mod+alt+n" },
+        { command: "script.build.run", key: "mod+alt+b" },
+      ]),
+      "Linux x86_64",
+    );
+    const german = { Custom: "Benutzerdefiniert", Project: "Projekt" };
+    const resolve = ((message: string | Msg) => {
+      const source = mFallback(message);
+      return german[source as keyof typeof german] ?? source;
+    }) as MessageResolver;
+    const search = (query: string) =>
+      filterKeybindingRows(rows, query, resolve, "Linux x86_64").map((row) => row.command);
+    expect(search("Benutzerdefiniert")).toEqual(["chat.new"]);
+    expect(search("projekt")).toEqual(["script.build.run"]);
+    expect(search("Custom")).toEqual(["chat.new"]);
   });
 
   it("lists back and forward under Navigation", () => {

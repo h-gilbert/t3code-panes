@@ -194,9 +194,7 @@ export function TimelineMinimap({
           >
             <button
               style={{ height: contentHeight }}
-              aria-label={gt("Jump to message: {text}", {
-                text: activeItem?.userText ?? gt("User message"),
-              })}
+              aria-label={gt`Jump to message: ${{ text: activeItem?.userText ?? gt`User message` }}`}
               className="relative block w-full shrink-0 cursor-pointer bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
               onBlur={() => setActiveIndex(null)}
               onClick={(event) => {
@@ -214,6 +212,13 @@ export function TimelineMinimap({
                 const next = resolvedActiveIndex ?? resolvedCurrentIndex ?? 0;
                 revealIndex(next);
                 setActiveIndex(next);
+              }}
+              onKeyDownCapture={(event) => {
+                if (event.key !== "Escape" || activeItem === null || event.defaultPrevented) return;
+                if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                event.preventDefault();
+                event.stopPropagation();
+                setActiveIndex(null);
               }}
               onKeyDown={(event) => {
                 if (event.key === "ArrowDown") {
@@ -299,7 +304,7 @@ export function TimelineMinimap({
             >
               <span className="dropdown-glass block rounded-xl p-3 text-left text-popover-foreground shadow-xl shadow-black/25">
                 <span className="block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-sm font-medium leading-5">
-                  {activeItem.userText ?? gt("User message")}
+                  {activeItem.userText ?? gt`User message`}
                 </span>
                 {activeItem.assistantText ? (
                   <span
@@ -343,7 +348,7 @@ function TimelineMinimapNavigationButton({
 }) {
   const gt = useGT();
   const previous = direction === "previous";
-  const label = previous ? gt("Previous turn") : gt("Next turn");
+  const label = previous ? gt`Previous turn` : gt`Next turn`;
   const Icon = previous ? ChevronUpIcon : ChevronDownIcon;
 
   return (

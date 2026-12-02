@@ -183,8 +183,8 @@ function BrowserMiniPlayer({ threadRef, tabId }: BrowserProps) {
       if (result._tag === "Failure") {
         toastManager.add({
           type: "error",
-          title: gt("Unable to close the browser"),
-          description: gt("The preview session could not be closed. It may already be gone."),
+          title: gt`Unable to close the browser`,
+          description: gt`The preview session could not be closed. It may already be gone.`,
         });
       }
     });
@@ -383,7 +383,7 @@ function BrowserMiniPlayer({ threadRef, tabId }: BrowserProps) {
   const player = (
     <section
       ref={rootRef}
-      aria-label={compact ? gt("Browser preview") : gt("Floating browser preview")}
+      aria-label={compact ? gt`Browser preview` : gt`Floating browser preview`}
       data-preview-mini-player={tabId}
       data-preview-presentation={maximized ? "fullscreen" : floating ? "window" : "mini"}
       onPointerDownCapture={() => {
@@ -440,7 +440,7 @@ function BrowserMiniPlayer({ threadRef, tabId }: BrowserProps) {
       >
         {Object.keys(previewState.sessions).length > 1 ? (
           <select
-            aria-label={gt("Browser tab")}
+            aria-label={gt`Browser tab`}
             value={tabId}
             className="min-w-0 flex-1 truncate bg-transparent pl-1 text-2xs text-muted-foreground outline-none"
             onPointerDown={(event) => event.stopPropagation()}
@@ -449,22 +449,22 @@ function BrowserMiniPlayer({ threadRef, tabId }: BrowserProps) {
             {Object.values(previewState.sessions).map((session) => (
               <option key={session.tabId} value={session.tabId}>
                 {session.navStatus._tag === "Idle"
-                  ? gt("Browser")
-                  : session.navStatus.title.trim() || session.navStatus.url.trim() || gt("Browser")}
+                  ? gt`Browser`
+                  : session.navStatus.title.trim() || session.navStatus.url.trim() || gt`Browser`}
               </option>
             ))}
           </select>
         ) : (
           <span className="min-w-0 flex-1 truncate pl-1 text-2xs text-muted-foreground">
             {snapshot.navStatus._tag === "Idle"
-              ? gt("Browser")
-              : snapshot.navStatus.title.trim() || snapshot.navStatus.url.trim() || gt("Browser")}
+              ? gt`Browser`
+              : snapshot.navStatus.title.trim() || snapshot.navStatus.url.trim() || gt`Browser`}
           </span>
         )}
         {recording ? (
           <span
             role="status"
-            aria-label={gt("Recording browser preview")}
+            aria-label={gt`Recording browser preview`}
             className="shrink-0 rounded-full bg-error size-2"
           />
         ) : null}
@@ -473,15 +473,13 @@ function BrowserMiniPlayer({ threadRef, tabId }: BrowserProps) {
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label={
-                floating ? gt("Return to small preview") : gt("Open floating browser window")
-              }
+              aria-label={floating ? gt`Return to small preview` : gt`Open floating browser window`}
               onPointerDown={(event) => event.stopPropagation()}
               onClick={toggleFloating}
             />
           }
           side="bottom"
-          label={floating ? gt("Return to small preview") : gt("Open floating browser window")}
+          label={floating ? gt`Return to small preview` : gt`Open floating browser window`}
         >
           <PictureInPicture2 />
         </SharedTooltipTrigger>
@@ -490,7 +488,7 @@ function BrowserMiniPlayer({ threadRef, tabId }: BrowserProps) {
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label={maximized ? gt("Exit full screen") : gt("Expand preview to full screen")}
+              aria-label={maximized ? gt`Exit full screen` : gt`Expand preview to full screen`}
               onPointerDown={(event) => {
                 event.stopPropagation();
                 event.preventDefault();
@@ -499,7 +497,7 @@ function BrowserMiniPlayer({ threadRef, tabId }: BrowserProps) {
             />
           }
           side="bottom"
-          label={maximized ? gt("Exit full screen") : gt("Full screen")}
+          label={maximized ? gt`Exit full screen` : gt`Full screen`}
         >
           {maximized ? <Minimize2Icon /> : <Maximize2Icon />}
         </SharedTooltipTrigger>
@@ -508,13 +506,13 @@ function BrowserMiniPlayer({ threadRef, tabId }: BrowserProps) {
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label={gt("Close browser")}
+              aria-label={gt`Close browser`}
               onPointerDown={(event) => event.stopPropagation()}
               onClick={closeBrowser}
             />
           }
           side="bottom"
-          label={gt("Close browser")}
+          label={gt`Close browser`}
         >
           <XIcon />
         </SharedTooltipTrigger>
@@ -576,8 +574,8 @@ function BrowserMiniPlayer({ threadRef, tabId }: BrowserProps) {
         {compact && !serverTab && !desktopOverlay?.hasWebContents ? (
           <div className="pointer-events-none absolute inset-0 z-[32] flex items-center justify-center bg-muted text-xs text-muted-foreground">
             {desktopOverlay?.hostedElsewhere
-              ? gt("Showing in another window…")
-              : gt("Reconnecting preview…")}
+              ? gt`Showing in another window…`
+              : gt`Reconnecting preview…`}
           </div>
         ) : null}
       </div>

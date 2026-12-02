@@ -195,7 +195,7 @@ function WorkspacePaneThreadTitle({
   );
 
   if (title === null || !showActions || threadHidden) {
-    const displayTitle = title ?? gt("Loading thread…");
+    const displayTitle = title ?? gt`Loading thread…`;
     return (
       <Tooltip>
         <TooltipTrigger
@@ -459,9 +459,7 @@ const WorkspacePaneRunningSubagents = memo(function WorkspacePaneRunningSubagent
     <Button
       size="xs"
       variant="ghost"
-      aria-label={gt("Open running agent: {agentTitle}", {
-        agentTitle: runningSubagents[0]!.title,
-      })}
+      aria-label={gt`Open running agent: ${{ agentTitle: runningSubagents[0]!.title }}`}
       onClick={() => {
         const agent = runningSubagents[0]!;
         openRelated(scopeThreadRef(agent.environmentId, agent.id));
@@ -474,10 +472,7 @@ const WorkspacePaneRunningSubagents = memo(function WorkspacePaneRunningSubagent
     <DropdownMenu>
       <DropdownMenuTrigger
         render={<Button size="xs" variant="ghost" />}
-        aria-label={gt(
-          "{count, plural, one {{count} running agent} other {{count} running agents}}",
-          { count: runningSubagents.length },
-        )}
+        aria-label={gt`{count, plural, one {${{ count: runningSubagents.length }} running agent} other {${{ count: runningSubagents.length }} running agents}}`}
       >
         <T>
           <Var>{runningSubagents.length}</Var> running
@@ -531,10 +526,10 @@ const WorkspacePane = memo(function WorkspacePane({
 }) {
   const gt = useGT();
   const paneNumber = index + 1;
-  const backLabel = gt("Back in pane");
-  const settleLabel = gt("Settle thread and clear pane");
-  const maximizeLabel = maximized ? gt("Restore pane") : gt("Maximize pane");
-  const removeLabel = gt("Remove from pane. Thread keeps running");
+  const backLabel = gt`Back in pane`;
+  const settleLabel = gt`Settle thread and clear pane`;
+  const maximizeLabel = maximized ? gt`Restore pane` : gt`Maximize pane`;
+  const removeLabel = gt`Remove from pane. Thread keeps running`;
   const openRelatedThread = useWorkspacePaneStore((state) => state.openRelatedThread);
   const goBack = useWorkspacePaneStore((state) => state.goBack);
   const canGoBack = useWorkspacePaneStore(
@@ -683,7 +678,7 @@ const WorkspacePane = memo(function WorkspacePane({
         order: index,
         gridRow: index === 0 && leadPaneRowSpan > 1 ? `span ${leadPaneRowSpan}` : undefined,
       }}
-      aria-label={gt("Workspace pane {paneNumber}", { paneNumber })}
+      aria-label={gt`Workspace pane ${{ paneNumber }}`}
       data-workspace-pane={index}
       data-focused={focused ? "true" : "false"}
       onDragOverCapture={(event) => {
@@ -796,7 +791,7 @@ const WorkspacePane = memo(function WorkspacePane({
                   className="flex h-5 min-w-0 max-w-[45%] items-center gap-1 rounded px-1.5 text-left text-2xs text-foreground outline-none hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 />
               }
-              aria-label={gt("Change project for pane {paneNumber}", { paneNumber })}
+              aria-label={gt`Change project for pane ${{ paneNumber }}`}
             >
               {selectedProject ? (
                 <ProjectFavicon project={selectedProject} className="size-3 shrink-0" />
@@ -917,9 +912,7 @@ const WorkspacePane = memo(function WorkspacePane({
                         type="button"
                         tabIndex={-1}
                         className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 hover:bg-muted hover:text-foreground group-data-highlighted:opacity-100 pointer-coarse:opacity-100"
-                        aria-label={gt("Hide {projectName} from this list", {
-                          projectName: project.displayName,
-                        })}
+                        aria-label={gt`Hide ${{ projectName: project.displayName }} from this list`}
                         onClick={(event) => {
                           event.preventDefault();
                           event.stopPropagation();
@@ -1005,7 +998,7 @@ const WorkspacePane = memo(function WorkspacePane({
               size="icon-micro"
               variant="ghost"
               aria-label={settleLabel}
-              title={settleAvailable ? settleLabel : gt("Thread still needs attention")}
+              title={settleAvailable ? settleLabel : gt`Thread still needs attention`}
               disabled={settling || !settleAvailable}
               onClick={() => void finishThread()}
             >
@@ -1151,8 +1144,8 @@ export function ProjectPaneWorkspace({
 }) {
   const gt = useGT();
   const resolveMessage = useMessages();
-  const resetLabel = gt("Reset workspace");
-  const newWindowLabel = gt("Open workspace in new window");
+  const resetLabel = gt`Reset workspace`;
+  const newWindowLabel = gt`Open workspace in new window`;
   const projects = useProjects();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
@@ -1299,14 +1292,14 @@ export function ProjectPaneWorkspace({
           <div className="min-w-0 flex-1" aria-hidden />
           <div
             className="flex items-center gap-1 [-webkit-app-region:no-drag]"
-            aria-label={gt("Workspace layout controls")}
+            aria-label={gt`Workspace layout controls`}
           >
             <div className="relative h-6 w-[4.75rem] shrink-0 text-2xs">
               <span className="pointer-events-none absolute inset-y-0 left-2 flex items-center text-muted-foreground">
                 <T>Panes</T>
               </span>
               <select
-                aria-label={gt("Number of panes")}
+                aria-label={gt`Number of panes`}
                 className="h-6 w-full appearance-none rounded-md border border-border bg-background pr-5 pl-10.5 text-2xs text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 value={String(paneCount)}
                 onChange={(event) =>

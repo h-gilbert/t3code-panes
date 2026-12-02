@@ -7,8 +7,8 @@ vi.mock("gt-react", async (importOriginal) => {
   const gt = await importOriginal<typeof import("gt-react")>();
   return {
     ...gt,
-    useGT: () => (text: string) => text,
-    useMessages: () => gt.decodeMsg,
+    useGT: () => (strings: TemplateStringsArray) => strings.join(""),
+    useMessages: () => gt.mFallback,
   };
 });
 
@@ -35,6 +35,7 @@ vi.mock("~/components/ui/tooltip", () => ({
   TooltipTrigger: ({ render }: { render: ReactNode }) => render,
   TooltipPopup: () => null,
   useTooltipScrollTracker: () => null,
+  useTooltipHoldPositionOnExit: () => false,
 }));
 vi.mock("~/previewMiniPlayerStore", async (importOriginal) => {
   const actual = await importOriginal<typeof import("~/previewMiniPlayerStore")>();
