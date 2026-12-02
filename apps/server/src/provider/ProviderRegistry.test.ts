@@ -4000,7 +4000,6 @@ it.layer(
         yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
         const runtimeServices = yield* Layer.build(
           ProviderRegistry.layer.pipe(
-            Layer.provide(layerUnusedMutator),
             Layer.provide(layerTestHttpClient),
             Layer.provide(layerUnusedMutator),
             Layer.provideMerge(layerInstanceRegistry),
@@ -4247,6 +4246,7 @@ it.layer(
           },
         );
         const layerModelManifest = Layer.succeed(ModelManifest.ModelManifest, {
+          changes: Stream.empty,
           current: Effect.succeed(ModelManifest.BUNDLED_MODEL_MANIFEST),
           refresh: Effect.succeed(ModelManifest.BUNDLED_MODEL_MANIFEST),
           forceRefresh: Effect.succeed(ModelManifest.BUNDLED_MODEL_MANIFEST),
@@ -4257,7 +4257,6 @@ it.layer(
         yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
         const runtimeServices = yield* Layer.build(
           ProviderRegistry.layer.pipe(
-            Layer.provide(layerUnusedMutator),
             Layer.provide(layerTestHttpClient),
             Layer.provide(layerUnusedMutator),
             Layer.provide(layerModelManifest),
@@ -4525,7 +4524,6 @@ it.layer(
         yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
         const runtimeServices = yield* Layer.build(
           ProviderRegistry.layer.pipe(
-            Layer.provide(layerUnusedMutator),
             Layer.provide(layerTestHttpClient),
             Layer.provide(layerUnusedMutator),
             Layer.provideMerge(instanceRegistryLayer),
@@ -4653,7 +4651,6 @@ it.layer(
         yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
         const runtimeServices = yield* Layer.build(
           ProviderRegistry.layer.pipe(
-            Layer.provide(layerUnusedMutator),
             Layer.provide(layerTestHttpClient),
             Layer.provide(layerUnusedMutator),
             Layer.provideMerge(layerInstanceRegistry),
@@ -4782,7 +4779,6 @@ it.layer(
         yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
         const runtimeServices = yield* Layer.build(
           ProviderRegistry.layer.pipe(
-            Layer.provide(layerUnusedMutator),
             Layer.provide(layerTestHttpClient),
             Layer.provide(layerUnusedMutator),
             Layer.provideMerge(layerInstanceRegistry),
@@ -5054,7 +5050,6 @@ it.layer(
         yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
         const runtimeServices = yield* Layer.build(
           ProviderRegistry.layer.pipe(
-            Layer.provide(layerUnusedMutator),
             Layer.provide(layerTestHttpClient),
             Layer.provide(layerUnusedMutator),
             Layer.provideMerge(layerInstanceRegistry),

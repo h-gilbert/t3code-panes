@@ -651,7 +651,7 @@ describe("CodexAdapterV2 process spawning", () => {
 
   it.effect("resolves Windows command shims through the shared spawn policy", () =>
     Effect.gen(function* () {
-      const command = yield* CodexAdapterV2.makeCodexAppServerSpawnCommand({
+      const { command } = yield* CodexAdapterV2.makeCodexAppServerSpawnCommand({
         command: "codex",
         args: ["app-server", "argument with spaces"],
         cwd: "C:\\workspace",
@@ -688,7 +688,7 @@ describe("CodexAdapterV2 process spawning", () => {
 
   it.effect("uses direct execution for native executables", () =>
     Effect.gen(function* () {
-      const command = yield* CodexAdapterV2.makeCodexAppServerSpawnCommand({
+      const { command } = yield* CodexAdapterV2.makeCodexAppServerSpawnCommand({
         command: "codex.exe",
         args: ["app-server"],
       });
@@ -6638,6 +6638,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           undefined,
           undefined,
           undefined,
+          undefined,
           Effect.succeed<ReadonlyArray<ServerProviderModel>>([
             {
               slug: CODEX_TEST_MODEL_SELECTION.model,
@@ -8514,6 +8515,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         const release = yield* Deferred.make<void>();
         const harness = yield* makeCodexReplayHarness(
           transcript,
+          undefined,
           undefined,
           undefined,
           undefined,
