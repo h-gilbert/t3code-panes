@@ -2,14 +2,17 @@ import type { ProviderInteractionMode } from "@t3tools/contracts";
 import type { McpToolExposureMode } from "./mcpSession.ts";
 
 // Codex truncates entries over 4,000 bytes; keep each section self-contained and below that limit.
-export const t3CodeOrchestrationSections = (nativeSubagents = true): ReadonlyArray<string> => [
+export const t3CodeOrchestrationSections = (
+  nativeSubagents = true,
+  nativeSubagentTool?: string,
+): ReadonlyArray<string> => [
   `## T3 Code orchestration
 
 Ordinary coding tasks need no T3 tools.
 
 - ${
     nativeSubagents
-      ? `Subagents: use your native tool only when it supports the selected provider and model and there are no requested or inherited model options. Use \`delegate_task\` for explicitly T3-owned work (including a request to use \`delegate_task\`), another provider's model, model options, background work, or a separate checkout (\`isolation:"worktree"\`). Use Workflow only when asked.`
+      ? `Subagents: use your native tool${nativeSubagentTool ? ` (\`${nativeSubagentTool}\`)` : ""} only when it supports the selected provider and model and there are no requested or inherited model options. Use \`delegate_task\` for explicitly T3-owned work (including a request to use \`delegate_task\`), another provider's model, model options, background work, or a separate checkout (\`isolation:"worktree"\`). Use Workflow only when asked.`
       : `Use \`delegate_task\` for subagents, including when the child uses your provider and model. Set \`isolation:"worktree"\` for a separate checkout. Use Workflow only when asked.`
   }
 - Call \`orchestrator_capabilities\` before the first \`delegate_task\` in a thread to discover live providers and models, including custom ones. Refresh it after an error or a user-named provider change. Put settings in \`target.options\`, including nonempty \`inheritedOptions\` when keeping the parent's provider and model. Check the returned provider, model and options. Never silently downgrade. Report unavailable options and do not switch unasked. Retain each \`taskId\` for follow-up operations. \`childThreadId\` identifies the stored conversation. Never create a child's checkout in the shell or task prompt.
