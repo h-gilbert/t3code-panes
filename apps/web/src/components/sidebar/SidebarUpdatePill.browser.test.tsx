@@ -4,7 +4,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { act, render } from "../../../test/render";
-import { SidebarUpdatePill } from "./SidebarUpdatePill";
+import { SidebarUpdatePill, WorkspaceUpdatePill } from "./SidebarUpdatePill";
 import type { UpdateEverythingRow } from "./updateEverything.logic";
 
 const mocks = vi.hoisted(() => {
@@ -279,5 +279,31 @@ describe("SidebarUpdatePill update everything", () => {
     await expect.element(page.getByText("Remote box")).toBeVisible();
     await expect.element(page.getByRole("table")).not.toBeInTheDocument();
     await expect.element(page.getByRole("button", { name: "Update", exact: true })).toBeDisabled();
+  });
+});
+
+describe("WorkspaceUpdatePill", () => {
+  it("renders the retry update overlay as a full pill without overflowing a square button", async () => {
+    setup({
+      ...nightlyUpdate([]),
+      status: "error",
+      errorContext: "download",
+      message: "Network timeout",
+      canRetry: true,
+    });
+    await using screen = await render(<WorkspaceUpdatePill />);
+
+    const button = screen.getByRole("button");
+    const label = screen.getByText("Retry update", { exact: true });
+    await expect.element(label).toBeVisible();
+
+    const buttonRect = button.element().getBoundingClientRect();
+    const labelRect = label.element().getBoundingClientRect();
+    expect(buttonRect.width).toBeGreaterThan(buttonRect.height);
+    expect(labelRect.left).toBeGreaterThanOrEqual(buttonRect.left);
+    expect(labelRect.right).toBeLessThanOrEqual(buttonRect.right);
+    expect(labelRect.top).toBeGreaterThanOrEqual(buttonRect.top);
+    expect(labelRect.bottom).toBeLessThanOrEqual(buttonRect.bottom);
+    expect(labelRect.height).toBeLessThan(24);
   });
 });
