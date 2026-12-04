@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 
-import { EnvironmentId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { EnvironmentId, NonBlankString, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import {
   PREVIEW_VIEWPORT_MAX_AREA,
   PreviewRenderedViewportSize,
@@ -536,7 +536,10 @@ export type PreviewAutomationTypeInput = typeof PreviewAutomationTypeInput.Type;
 
 export const PreviewAutomationPressInput = Schema.Struct({
   ...PreviewAutomationTabTargetFields,
-  key: Schema.String.check(Schema.isTrimmed()).check(Schema.isNonEmpty()).annotateKey({
+  key: Schema.Union([
+    Schema.Literal(" "),
+    Schema.String.check(Schema.isTrimmed()).check(Schema.isNonEmpty()),
+  ]).annotateKey({
     description:
       "Keyboard key name such as Enter, Escape, Tab, ArrowDown, Backspace, or a single character.",
   }),
@@ -668,7 +671,7 @@ export const PreviewAutomationWaitForInput = Schema.Struct({
     description:
       "Locator that must match an element, such as aria-ref=<ref> from the latest snapshot or role=button[name='Send'].",
   }),
-  text: Schema.optional(TrimmedNonEmptyString).annotateKey({
+  text: Schema.optional(NonBlankString).annotateKey({
     description: "Case-sensitive substring that must appear in visible document text.",
   }),
   urlIncludes: Schema.optional(TrimmedNonEmptyString).annotateKey({

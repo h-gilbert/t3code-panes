@@ -1196,7 +1196,6 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
       expect((yield* republished)?.usageLimits).toEqual(failed);
     }),
   );
-
   it.effect(
     "populates auth.email on check and session start and clears it across account changes",
     () =>

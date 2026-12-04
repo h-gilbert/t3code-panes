@@ -90,7 +90,9 @@ it("shows the titled preview inside and outside search results from a collapsed 
   await act(() => document.dispatchEvent(pointer("pointermove", bounds.x + 30, bounds.y + 10)));
   await vi.waitFor(() => expect(dragPreview()?.textContent).toContain(second.title));
   await act(() =>
-    document.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", bubbles: true })),
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { code: "Escape", key: "Escape", bubbles: true }),
+    ),
   );
   await vi.waitFor(() => expect(dragPreview()).toBeNull());
 });

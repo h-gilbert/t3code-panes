@@ -298,8 +298,8 @@ export function createNewThreadHandler(router: AnyRouter) {
           currentRouteTarget?.kind === "draft" ? currentRouteTarget.draftId : null,
         destinationDraftId,
       });
-    const applyDefaultModel = (targetDraftId: DraftId) => {
-      if (hasExplicitComposerModelSelection(getComposerDraft(targetDraftId))) return;
+    const applyDefaultModel = (targetDraftId: DraftId, forceReset = false) => {
+      if (!forceReset && hasExplicitComposerModelSelection(getComposerDraft(targetDraftId))) return;
       applyStickyState(targetDraftId);
       const selection = resolveModelSelectionOverride(targetDraftId);
       if (selection) setModelSelection(targetDraftId, selection, { replaceOptions: true });
@@ -434,7 +434,7 @@ export function createNewThreadHandler(router: AnyRouter) {
             ...(carryInteractionMode ? { interactionMode: carryInteractionMode } : {}),
           });
         }
-        applyDefaultModel(emptyStoredDraftThread.draftId);
+        applyDefaultModel(emptyStoredDraftThread.draftId, !isDraftAlreadyOpen);
         // The workspace context must also ride along here: when projectRef
         // targets a different physical member of the logical project,
         // createDraftThreadState treats the remap as a project change and
