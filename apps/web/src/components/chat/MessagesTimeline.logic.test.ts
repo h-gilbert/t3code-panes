@@ -3380,20 +3380,20 @@ describe("v2 run and attempt history", () => {
         proposedPlan: { id: "plan-1", runId, planMarkdown: "# Plan", status: "active" },
       } as never;
       for (const work of [subagent, render, sent, proposedPlan, tool("work-1", 5)]) {
-        // The fork keeps the first assistant message outside the normal turn fold, while zen and
-        // hideAll fold it and any later intermediate reply before real work folds everywhere.
+        // The fork keeps the first assistant message outside turn folds (showAll/hideAll), while
+        // zen hides it and any later intermediate reply before real work folds in all modes.
+        const withEarlierAssistant = [
+          message("user-1", "user", "Review the diff", 0),
+          message("assistant-first", "assistant", "Starting the review.", 1),
+          message("assistant-plan", "assistant", plan, 2),
+          work,
+          message("assistant-final", "assistant", "Both reviewers approved.", 8),
+        ];
         expect(rowIds(turn(work))).toContain("assistant-plan");
-        expect(
-          rowIds([
-            message("user-1", "user", "Review the diff", 0),
-            message("assistant-first", "assistant", "Starting the review.", 1),
-            message("assistant-plan", "assistant", plan, 2),
-            work,
-            message("assistant-final", "assistant", "Both reviewers approved.", 8),
-          ]),
-        ).not.toContain("assistant-plan");
+        expect(rowIds(turn(work), "hideAll")).toContain("assistant-plan");
+        expect(rowIds(withEarlierAssistant)).not.toContain("assistant-plan");
+        expect(rowIds(withEarlierAssistant, "hideAll")).not.toContain("assistant-plan");
         expect(rowIds(turn(work), "zen")).not.toContain("assistant-plan");
-        expect(rowIds(turn(work), "hideAll")).not.toContain("assistant-plan");
       }
     });
   });

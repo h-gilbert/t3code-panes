@@ -11,6 +11,10 @@ const device = vi.hoisted(() => ({
   ids: 0,
 }));
 
+vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
+vi.mock("../../state/server", () => ({
+  serverEnvironment: { configValueAtom: () => null },
+}));
 vi.mock("expo-secure-store", () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 0,
   getItem: (key: string) => device.secureStore.get(key) ?? null,

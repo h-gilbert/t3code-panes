@@ -169,7 +169,7 @@ describe("DesktopUpdates", () => {
           assert.deepEqual(harness.feedUrls(), [
             { provider: "generic", url: "http://localhost:4141" },
           ]);
-          assert.equal(harness.listenerCount(), 6);
+          assert.equal(harness.listenerCount(), 7);
           assert.equal(harness.checkCount(), 0);
 
           yield* TestClock.adjust(Duration.millis(15_000));
