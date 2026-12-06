@@ -116,6 +116,25 @@ describe("resolveFleetTargetVersion", () => {
     expect(resolveFleetTargetVersion(offered, "0.1.15")).toBe(offered);
     expect(resolveFleetTargetVersion(offered, null)).toBe(offered);
   });
+
+  it("never promotes a fork release target to a stock npm stable version", () => {
+    const forkTarget = "0.1.13-panes.1796517844312";
+    expect(resolveFleetTargetVersion(forkTarget, "0.1.13")).toBe(forkTarget);
+    expect(resolveFleetTargetVersion(forkTarget, "0.1.14")).toBe(forkTarget);
+
+    const { targets, skipped } = collectServerUpdateTargets(
+      [
+        machine("fred-server", "0.1.13-panes.1796345560805", "boot-service"),
+        machine("Jeff", "0.1.13-panes.1796345560805", "desktop-managed"),
+      ],
+      resolveFleetTargetVersion(forkTarget, "0.1.13"),
+    );
+    expect(targets.map((target) => [target.serverLabel, target.targetVersion])).toEqual([
+      ["fred-server", forkTarget],
+      ["Jeff", forkTarget],
+    ]);
+    expect(skipped).toEqual([]);
+  });
 });
 
 describe("collectServerUpdateTargets", () => {

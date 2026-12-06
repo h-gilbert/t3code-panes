@@ -80,12 +80,14 @@ export interface SkippedMachine {
 const UPDATE_ON_THAT_MACHINE = msg("update T3 Code on that machine");
 
 /** The registry can know a release this app's own check has not found yet. Only a newer release on
- * the app's track raises the version servers move to. */
+ * the app's track raises the version servers move to; fork releases never follow stock npm. */
 export function resolveFleetTargetVersion(
   appTarget: string,
   registryVersion: string | null,
 ): string {
   return registryVersion !== null &&
+    !isForkReleaseVersion(appTarget) &&
+    !isForkReleaseVersion(registryVersion) &&
     cliReleaseChannelOf(registryVersion) === cliReleaseChannelOf(appTarget) &&
     compareSemverVersions(registryVersion, appTarget) > 0
     ? registryVersion
@@ -147,15 +149,21 @@ export function collectServerUpdateTargets(
     }
     const serverVersion = config.environment.serverVersion;
     const serverChannel = cliReleaseChannelOf(serverVersion);
+    if (isForkReleaseVersion(serverVersion) !== isForkReleaseVersion(targetVersion)) {
+      skip(
+        resolve(
+          isForkReleaseVersion(serverVersion)
+            ? msg("updates from the fork release feed")
+            : msg`on the ${{ channel: serverChannel }} channel`,
+        ),
+      );
+      continue;
+    }
     // A desktop app installs its own track's newest release. Nightly builds run ahead of Stable, so a
     // Nightly host behind a Stable target has something newer; a Stable host may not.
     if (
-      isForkReleaseVersion(serverVersion) !== isForkReleaseVersion(targetVersion) ||
-      (serverChannel !== cliReleaseChannelOf(targetVersion) &&
-        (selfUpdate !== "desktop-managed" ||
-          serverChannel === "stable" ||
-          isForkReleaseVersion(serverVersion) ||
-          isForkReleaseVersion(targetVersion)))
+      serverChannel !== cliReleaseChannelOf(targetVersion) &&
+      (selfUpdate !== "desktop-managed" || serverChannel === "stable")
     ) {
       skip(resolve(msg`on the ${{ channel: serverChannel }} channel`));
       continue;
