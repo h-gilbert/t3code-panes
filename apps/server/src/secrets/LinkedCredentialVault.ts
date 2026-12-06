@@ -43,8 +43,13 @@ const make = Effect.gen(function* () {
   const client = yield* PeerMcpClient.PeerMcpClient;
   return LinkedCredentialVault.of({
     host: Effect.gen(function* () {
-      const selected = (yield* settings.getSettings).browserHostEnvironmentId;
-      if (selected === null || selected === (yield* environment.getEnvironmentId)) {
+      const current = yield* settings.getSettings;
+      const selected = current.browserHostEnvironmentId;
+      if (
+        selected === null ||
+        selected === (yield* environment.getEnvironmentId) ||
+        current.browserHostPartitionIsolation === "environment"
+      ) {
         return Option.none();
       }
       // Without a link to the browser host, this environment keeps its own vault.

@@ -9,6 +9,7 @@ import {
   peekPairingTokenFromUrl,
   stripPairingTokenFromUrl,
   submitServerAuthCredential,
+  submitServerPasswordLogin,
 } from "../../environments/primary";
 import { readHostedPairingRequest } from "../../hostedPairing";
 import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
@@ -42,6 +43,12 @@ export function PairingRouteSurface({
   const gt = useGT();
   const messages = useMessages();
   const [autoPairToken] = useState(peekPairingTokenFromUrl);
+  const supportsPasswordLogin = auth.bootstrapMethods.includes("password-login");
+  const [authMode, setAuthMode] = useState<"password" | "token">(() =>
+    supportsPasswordLogin && !autoPairToken ? "password" : "token",
+  );
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [credential, setCredential] = useState(autoPairToken ?? "");
   const [errorMessage, setErrorMessage] = useState(initialErrorMessage ?? "");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -68,8 +75,33 @@ export function PairingRouteSurface({
     });
   };
 
+  const submitPassword = async () => {
+    setIsSubmitting(true);
+    setErrorMessage("");
+
+    const submitError = await submitServerPasswordLogin(username, password).then(
+      () => null,
+      (error) => errorMessageFromUnknown(error),
+    );
+
+    setIsSubmitting(false);
+
+    if (submitError) {
+      setErrorMessage(submitError);
+      return;
+    }
+
+    startTransition(() => {
+      onAuthenticated();
+    });
+  };
+
   const handleSubmit = async (event?: React.SubmitEvent<HTMLFormElement>) => {
     event?.preventDefault();
+    if (authMode === "password") {
+      await submitPassword();
+      return;
+    }
     await submitCredential(credential);
   };
 
@@ -91,28 +123,68 @@ export function PairingRouteSurface({
   return (
     <StandalonePage>
       <StandalonePageHeader
-        title={gt`Pair with this environment`}
+        title={
+          authMode === "password" ? gt`Sign in to this profile` : gt`Pair with this environment`
+        }
         description={describeAuthGate(auth.bootstrapMethods, messages)}
       />
 
       <form className="mt-6 space-y-4" onSubmit={(event) => void handleSubmit(event)}>
-        <div className="space-y-2">
-          <label className="text-sm font-medium" htmlFor="pairing-token">
-            <T>Pairing token</T>
-          </label>
-          <Input
-            id="pairing-token"
-            autoCapitalize="none"
-            autoComplete="off"
-            autoCorrect="off"
-            disabled={isSubmitting}
-            nativeInput
-            onChange={(event) => setCredential(event.currentTarget.value)}
-            placeholder={gt`Paste a one-time token or pairing secret`}
-            spellCheck={false}
-            value={credential}
-          />
-        </div>
+        {authMode === "password" ? (
+          <>
+            <div className="space-y-2">
+              <label className="text-sm font-medium" htmlFor="profile-username">
+                <T>Username</T>
+              </label>
+              <Input
+                id="profile-username"
+                autoCapitalize="none"
+                autoComplete="username"
+                autoCorrect="off"
+                disabled={isSubmitting}
+                nativeInput
+                onChange={(event) => setUsername(event.currentTarget.value)}
+                placeholder={gt`Enter your username`}
+                spellCheck={false}
+                value={username}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-sm font-medium" htmlFor="profile-password">
+                <T>Password</T>
+              </label>
+              <Input
+                id="profile-password"
+                autoComplete="current-password"
+                disabled={isSubmitting}
+                nativeInput
+                onChange={(event) => setPassword(event.currentTarget.value)}
+                placeholder={gt`Enter your password`}
+                type="password"
+                value={password}
+              />
+            </div>
+          </>
+        ) : (
+          <div className="space-y-2">
+            <label className="text-sm font-medium" htmlFor="pairing-token">
+              <T>Pairing token</T>
+            </label>
+            <Input
+              id="pairing-token"
+              autoCapitalize="none"
+              autoComplete="off"
+              autoCorrect="off"
+              disabled={isSubmitting}
+              nativeInput
+              onChange={(event) => setCredential(event.currentTarget.value)}
+              placeholder={gt`Paste a one-time token or pairing secret`}
+              spellCheck={false}
+              value={credential}
+            />
+          </div>
+        )}
 
         {errorMessage ? (
           <Alert variant="error">
@@ -122,12 +194,37 @@ export function PairingRouteSurface({
 
         <div className="flex flex-wrap gap-2">
           <Button disabled={isSubmitting} size="sm" type="submit">
-            {isSubmitting ? gt`Pairing...` : gt`Continue`}
+            {authMode === "password"
+              ? isSubmitting
+                ? gt`Signing in...`
+                : gt`Sign in`
+              : isSubmitting
+                ? gt`Pairing...`
+                : gt`Continue`}
           </Button>
+          {supportsPasswordLogin ? (
+            <Button
+              disabled={isSubmitting}
+              onClick={() => {
+                setErrorMessage("");
+                setAuthMode((mode) => (mode === "password" ? "token" : "password"));
+              }}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              {authMode === "password" ? (
+                <T>Use pairing token instead</T>
+              ) : (
+                <T>Sign in with password</T>
+              )}
+            </Button>
+          ) : null}
           <Button
             disabled={isSubmitting}
             onClick={() => window.location.reload()}
             size="sm"
+            type="button"
             variant="outline"
           >
             <T>Reload app</T>
@@ -308,6 +405,11 @@ function describeAuthGate(
   bootstrapMethods: ReadonlyArray<string>,
   resolve: MessageResolver,
 ): string {
+  if (bootstrapMethods.includes("password-login")) {
+    return resolve(
+      msg("Sign in with your profile username and password, or enter a one-time pairing token."),
+    );
+  }
   if (bootstrapMethods.includes("desktop-bootstrap")) {
     return resolve(
       msg("This environment expects a trusted pairing credential before the app can connect."),

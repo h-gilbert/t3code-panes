@@ -36,6 +36,7 @@ export type SettingsPath =
   | "/settings/worktrees"
   | "/settings/connections"
   | "/settings/access"
+  | "/settings/profiles"
   | "/settings/secrets"
   | "/settings/maintenance"
   | "/settings/labs"
@@ -114,6 +115,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/worktrees": msg("Worktrees"),
   "/settings/connections": msg("Environments"),
   "/settings/access": msg("Sharing & access"),
+  "/settings/profiles": msg("Profiles"),
   "/settings/secrets": msg("Secrets"),
   "/settings/maintenance": msg("Maintenance"),
   "/settings/labs": msg("Labs"),
@@ -127,6 +129,7 @@ export const SETTINGS_NAV_LABELS: Readonly<Record<SettingsPath, string | Msg>> =
   ...SETTINGS_SECTION_LABELS,
   "/settings/source-control": msg({ context: "settings navigation item" })`Source control & issues`,
   "/settings/access": msg({ context: "settings navigation item" })`Sharing & access`,
+  "/settings/profiles": msg({ context: "settings navigation item" })`Profiles`,
 };
 
 type SettingsNavGroup = {
@@ -166,7 +169,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   },
   {
     heading: msg("Connections"),
-    paths: ["/settings/connections", "/settings/access", "/settings/secrets"],
+    paths: ["/settings/connections", "/settings/access", "/settings/profiles", "/settings/secrets"],
   },
   {
     heading: msg("More"),
@@ -1516,6 +1519,15 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "profiles",
+    title: msg("Collaborator profiles"),
+    to: "/settings/profiles",
+    targetId: "profiles",
+    searchTerms: [
+      msg("profiles collaborator user login password repos shared browser isolated partition"),
+    ],
+  },
+  {
     id: "connections-environment",
     title: msg("This machine"),
     to: "/settings/access",
@@ -1608,6 +1620,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/worktrees": "project-defaults",
   "/settings/connections": "connections",
   "/settings/access": "connections",
+  "/settings/profiles": "connections",
   "/settings/secrets": null,
   "/settings/scheduled-tasks": null,
   "/settings/maintenance": null,

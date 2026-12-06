@@ -34,6 +34,7 @@ const PrimaryEnvironmentRequestOperation = Schema.Literals([
   "list-client-sessions",
   "revoke-client-session",
   "revoke-other-client-sessions",
+  "exchange-password-login",
 ]);
 type PrimaryEnvironmentRequestOperation = typeof PrimaryEnvironmentRequestOperation.Type;
 
@@ -220,6 +221,35 @@ function readEnvironmentHttpErrorStatus(error: EnvironmentHttpCommonErrorType): 
   }
 }
 
+async function exchangePasswordLogin(
+  username: string,
+  password: string,
+): Promise<AuthBrowserSessionResult> {
+  return retryTransientBootstrap(async () => {
+    try {
+      return await runPrimaryHttp(
+        PrimaryEnvironmentHttpClient.pipe(
+          Effect.flatMap((client) =>
+            client.auth.passwordLogin({ payload: { username, password } }),
+          ),
+        ),
+      );
+    } catch (error) {
+      const status = readHttpApiStatus(error);
+      if (status === 400 || status === 401 || status === 403) {
+        throw new PrimaryEnvironmentPairingCredentialRejectedError({
+          providedLength: username.length + password.length,
+          cause: error,
+        });
+      }
+      throw PrimaryEnvironmentRequestError.fromCause({
+        operation: "exchange-password-login",
+        cause: error,
+      });
+    }
+  });
+}
+
 async function exchangeBootstrapCredential(credential: string): Promise<AuthBrowserSessionResult> {
   return retryTransientBootstrap(async () => {
     try {
@@ -350,6 +380,23 @@ export async function submitServerAuthCredential(credential: string): Promise<vo
 
   resolvedAuthenticatedGateState = null;
   await exchangeBootstrapCredential(trimmedCredential);
+  await waitForAuthenticatedSessionAfterBootstrap();
+  resolvedAuthenticatedGateState = { status: "authenticated" };
+  bootstrapPromise = null;
+  explicitPairingRequested = false;
+  stripPairingTokenFromUrl();
+}
+
+export async function submitServerPasswordLogin(username: string, password: string): Promise<void> {
+  const trimmedUsername = username.trim();
+  if (!trimmedUsername || !password) {
+    throw new PrimaryEnvironmentPairingCredentialRequiredError({
+      providedLength: trimmedUsername.length + password.length,
+    });
+  }
+
+  resolvedAuthenticatedGateState = null;
+  await exchangePasswordLogin(trimmedUsername, password);
   await waitForAuthenticatedSessionAfterBootstrap();
   resolvedAuthenticatedGateState = { status: "authenticated" };
   bootstrapPromise = null;

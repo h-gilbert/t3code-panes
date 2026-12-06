@@ -378,6 +378,51 @@ export const layer = HttpApiBuilder.group(
         ),
       )
       .handle(
+        "passwordLogin",
+        Effect.fn("environment.auth.passwordLogin")(
+          function* (args) {
+            yield* annotateEnvironmentRequest(args.endpoint.name);
+            const request = yield* HttpServerRequest.HttpServerRequest;
+            const previousCredential = EnvironmentAuth.selectRequestCredential(
+              request,
+              sessions.cookieName,
+              sessions.legacyCookieName,
+            );
+            const result = yield* serverAuth.loginWithPassword(
+              args.payload.username,
+              args.payload.password,
+              deriveAuthClientMetadata({ request }),
+              previousCredential &&
+                EnvironmentAuth.isBrowserCookieCredential(previousCredential.source)
+                ? previousCredential.token
+                : undefined,
+            );
+            const cookieName = result.cookieName ?? sessions.cookieName;
+            const sessionCookies = yield* Effect.fromResult(
+              Cookies.set(Cookies.empty, cookieName, result.sessionToken, {
+                ...sessionCookieOptions(request),
+                expires: DateTime.toDate(result.response.expiresAt),
+              }),
+            ).pipe(Effect.catch(() => failEnvironmentInternal("browser_session_cookie_failed")));
+
+            yield* HttpEffect.appendPreResponseHandler((_request, response) =>
+              Effect.succeed(HttpServerResponse.mergeCookies(response, sessionCookies)),
+            );
+            yield* appendCredentialResponseHeaders;
+            return result.response;
+          },
+          Effect.catchIf(EnvironmentAuth.isServerAuthCredentialError, (error) =>
+            failEnvironmentAuthInvalid(
+              EnvironmentAuth.serverAuthCredentialReason(error),
+              EnvironmentAuth.serverAuthDpopFailureReason(error),
+            ),
+          ),
+          Effect.catchIf(EnvironmentAuth.isServerAuthInternalError, (error) =>
+            failEnvironmentInternal("browser_session_issuance_failed", error),
+          ),
+        ),
+      )
+      .handle(
         "token",
         Effect.fn("environment.auth.token")(
           function* (args) {

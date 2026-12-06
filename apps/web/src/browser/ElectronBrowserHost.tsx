@@ -3,6 +3,10 @@
 import { useServerConfigs } from "~/state/entities";
 import { serverEnvironment } from "~/state/server";
 
+import {
+  ManagedProfileBrowserHosts,
+  useHasManagedDesktopProfiles,
+} from "./ManagedProfileBrowserHosts";
 import { RemoteBrowserHosts } from "./RemoteBrowserHosts";
 
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -165,14 +169,16 @@ function BrowserCaptureHostDemand({
   readonly previewByThreadKey: Record<string, ThreadPreviewState>;
 }) {
   const configs = useServerConfigs();
+  const hasManagedDesktopProfiles = useHasManagedDesktopProfiles(primaryEnvironmentId);
   const lastSyncRef = useRef<{ ensure: boolean; keepAlive: boolean } | null>(null);
   const needsRemoteHost =
     primaryEnvironmentId !== null &&
-    [...configs].some(
-      ([id, config]) =>
-        id !== primaryEnvironmentId &&
-        config.settings.browserHostEnvironmentId === primaryEnvironmentId,
-    );
+    (hasManagedDesktopProfiles ||
+      [...configs].some(
+        ([id, config]) =>
+          id !== primaryEnvironmentId &&
+          config.settings.browserHostEnvironmentId === primaryEnvironmentId,
+      ));
   const needsLocalServerTab =
     primaryEnvironmentId !== null &&
     Object.entries(previewByThreadKey).some(([threadKey, previewState]) => {
@@ -241,7 +247,10 @@ export function ElectronBrowserHost() {
           previewByThreadKey={previewByThreadKey}
         />
       ) : (
-        <RemoteBrowserHosts />
+        <>
+          <RemoteBrowserHosts />
+          <ManagedProfileBrowserHosts />
+        </>
       )}
       {sessions.map(({ threadRef, snapshot, runtimeTabId, pictureInPicture, zoomFactor }) => {
         const url = snapshot.navStatus._tag === "Idle" ? null : snapshot.navStatus.url;

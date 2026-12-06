@@ -43,6 +43,28 @@ export interface CodexRuntimeInfo {
   readonly model: string;
   readonly modelName?: string | undefined;
   readonly reasoningEffort?: string | undefined;
+  readonly profileInstructions?: string | undefined;
+}
+
+const CODEX_PROFILE_CHUNK_MAX_BYTES = 3_600;
+
+function splitUtf8Chunks(text: string, maxBytes: number): ReadonlyArray<string> {
+  const chunks: Array<string> = [];
+  let current = "";
+  let currentBytes = 0;
+  for (const ch of text) {
+    const chBytes = Buffer.byteLength(ch, "utf8");
+    if (currentBytes + chBytes > maxBytes && current.length > 0) {
+      chunks.push(current);
+      current = ch;
+      currentBytes = chBytes;
+    } else {
+      current += ch;
+      currentBytes += chBytes;
+    }
+  }
+  if (current.length > 0) chunks.push(current);
+  return chunks;
 }
 
 /** Keep this outside collaboration mode; model-catalog mode text overrides client developer_instructions. */
@@ -52,6 +74,19 @@ export function buildCodexAdditionalContext(
 ): Record<string, V2TurnStartParams__AdditionalContextEntry> {
   const availability = normalizeAvailability(toolsAvailable);
   const tools = toolInstructions(availability);
+  const { profileInstructions, ...runtimeWithoutProfile } = runtime;
+  const trimmedProfile = profileInstructions?.trim() ?? "";
+  const profileEntries = trimmedProfile
+    ? Object.fromEntries(
+        splitUtf8Chunks(
+          `<profile_instructions>\n${trimmedProfile}\n</profile_instructions>`,
+          CODEX_PROFILE_CHUNK_MAX_BYTES,
+        ).map((chunk, index) => [
+          `t3_code_profile_${String(index + 1).padStart(2, "0")}`,
+          { kind: "application" as const, value: chunk },
+        ]),
+      )
+    : {};
   // Split values to fit per-entry caps; number keys because Codex emits them in key order.
   return {
     ...Object.fromEntries(
@@ -62,9 +97,10 @@ export function buildCodexAdditionalContext(
         ],
       ),
     ),
+    ...profileEntries,
     t3_code_runtime: {
       kind: "application",
-      value: buildRuntimeInstructions({ harness: "Codex", ...runtime }),
+      value: buildRuntimeInstructions({ harness: "Codex", ...runtimeWithoutProfile }),
     },
     ...(tools ? { t3_code_tools: { kind: "application", value: tools } } : {}),
   };

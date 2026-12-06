@@ -85,6 +85,10 @@ export const ManagedPolicyLimits = Schema.Struct({
   previewTunnel: Schema.optionalKey(Schema.Boolean),
   /** `false` turns a project's `worktreeLayout` commands off: none runs, approved or not. */
   worktreeLayoutCommands: Schema.optionalKey(Schema.Boolean),
+  /** `true` prevents users from adding or deleting projects in this environment. */
+  projectsLocked: Schema.optionalKey(Schema.Boolean),
+  /** `false` hides and disables managed child profile administration on this environment. */
+  profiles: Schema.optionalKey(Schema.Boolean),
   providers: Schema.optionalKey(ManagedProviderLimits),
   updates: Schema.optionalKey(ManagedUpdatesPolicy),
 });
@@ -101,6 +105,8 @@ export const ManagedPolicySummaryLimits = Schema.Struct({
   browserCookieImport: Schema.optionalKey(Schema.Boolean),
   previewTunnel: Schema.optionalKey(Schema.Boolean),
   worktreeLayoutCommands: Schema.optionalKey(Schema.Boolean),
+  projectsLocked: Schema.optionalKey(Schema.Boolean),
+  profiles: Schema.optionalKey(Schema.Boolean),
   providers: Schema.optionalKey(
     Schema.Struct({
       /** Absent means every driver is allowed. */
@@ -217,6 +223,7 @@ const CAPABILITY_LABELS = {
   browserCookieImport: "importing browser cookies",
   previewTunnel: "opening this machine's local servers on other devices",
   worktreeLayoutCommands: "project worktree layout commands",
+  profiles: "managing profiles",
 } as const;
 
 /** Why a capability is unavailable on an environment with `summary`, or undefined when allowed. */
@@ -258,5 +265,12 @@ export function isManagedDriverAllowed(
 export function managedUpdatesDenial(summary: ManagedPolicySummary | undefined) {
   return summary?.limits?.updates?.mode === "off"
     ? managedUpdatesMessage(summary.organization)
+    : undefined;
+}
+
+/** Why project creation/removal is unavailable on an environment with `summary`, or undefined. */
+export function managedProjectsLockedDenial(summary: ManagedPolicySummary | undefined) {
+  return summary?.limits?.projectsLocked === true
+    ? `${summary.organization} manages the projects available in this profile.`
     : undefined;
 }

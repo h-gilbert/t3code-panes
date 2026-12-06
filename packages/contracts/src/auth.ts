@@ -18,7 +18,11 @@ export const ServerAuthPolicy = Schema.Literals([
 ]);
 export type ServerAuthPolicy = typeof ServerAuthPolicy.Type;
 
-export const ServerAuthBootstrapMethod = Schema.Literals(["desktop-bootstrap", "one-time-token"]);
+export const ServerAuthBootstrapMethod = Schema.Literals([
+  "desktop-bootstrap",
+  "one-time-token",
+  "password-login",
+]);
 export type ServerAuthBootstrapMethod = typeof ServerAuthBootstrapMethod.Type;
 
 export const ServerAuthSessionMethod = Schema.Literals([
@@ -197,6 +201,12 @@ export const AuthBrowserSessionRequest = Schema.Struct({
   credential: TrimmedNonEmptyString,
 });
 export type AuthBrowserSessionRequest = typeof AuthBrowserSessionRequest.Type;
+
+export const AuthPasswordLoginRequest = Schema.Struct({
+  username: TrimmedNonEmptyString.check(Schema.isMaxLength(64)),
+  password: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
+});
+export type AuthPasswordLoginRequest = typeof AuthPasswordLoginRequest.Type;
 
 export const AuthBrowserSessionResult = Schema.Struct({
   authenticated: Schema.Literal(true),

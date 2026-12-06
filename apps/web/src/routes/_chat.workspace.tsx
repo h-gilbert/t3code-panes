@@ -29,6 +29,7 @@ import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime"
 import { canSettle, effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
+  AuthAccessReadScope,
   isListedThreadLineage,
   type EnvironmentId,
   type ScopedProjectRef,
@@ -113,6 +114,9 @@ import { usePrimaryEnvironmentId } from "../state/environments";
 import { environmentPresentations } from "../state/presentation";
 import { environmentAtomList, environmentIdsKey } from "../state/environmentAtomList";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "../state/server";
+import { profilesEnvironment } from "../state/profiles";
+import { useEnvironmentQuery } from "../state/query";
+import { useEnvironmentScope } from "../state/session";
 import { useClientSettings } from "../hooks/useSettings";
 import { useDesktopFullscreen } from "../hooks/useDesktopFullscreen";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
@@ -149,8 +153,11 @@ import { resolveWorkspaceDraftThreadRef } from "../workspacePaneTitle";
 import {
   buildWorkspaceThreadPickerItems,
   createWorkspaceRunningSubagentsAtomFamily,
+  isProfileOnlyWorkspaceProject,
+  resolveWorkspaceProfileEnvironments,
   type WorkspaceRunningSubagent,
   type WorkspaceThreadPickerItem,
+  type WorkspaceThreadPickerProfile,
 } from "../workspacePaneThreadPicker";
 import { cn } from "~/lib/utils";
 import { newDraftId, newThreadId } from "../lib/utils";
@@ -505,6 +512,7 @@ const WorkspacePane = memo(function WorkspacePane({
   paneTarget,
   projectKey,
   projects,
+  profileEnvironments,
   focused,
   maximized,
   rearrangeable,
@@ -517,6 +525,7 @@ const WorkspacePane = memo(function WorkspacePane({
   readonly paneTarget: WorkspacePaneTarget | null;
   readonly projectKey: string | null;
   readonly projects: readonly SidebarProjectSnapshot[];
+  readonly profileEnvironments: readonly WorkspaceThreadPickerProfile[];
   readonly focused: boolean;
   readonly maximized: boolean;
   readonly rearrangeable: boolean;
@@ -550,10 +559,13 @@ const WorkspacePane = memo(function WorkspacePane({
   const setPickerProjectHidden = useWorkspacePaneStore((state) => state.setPickerProjectHidden);
   const handleNewThread = useNewThreadHandler();
   const { openScratchProject } = useScratchProject();
+  const profileEnvironmentIds = new Set(
+    profileEnvironments.map((profile) => profile.environmentId),
+  );
   const scratchEnvironments = useLogicalProjectEnvironments(
     projects.find((project) => project.isScratch) ?? null,
     true,
-  );
+  ).filter((environment) => !profileEnvironmentIds.has(environment.environmentId));
   const [pendingProjectRef, setPendingProjectRef] = useState<ScopedProjectRef | null>(null);
   const [settling, setSettling] = useState(false);
   const [draggingPane, setDraggingPane] = useState(false);
@@ -597,8 +609,10 @@ const WorkspacePane = memo(function WorkspacePane({
     projects.find((project) => project.projectKey === projectKey) ?? null)();
   const [menuProjects, hiddenMenuProjects] = (() => {
     const hiddenKeys = new Set(hiddenPickerProjectKeys);
-    // Archived projects stay out of the pane menu, as they do in the sidebar.
-    const pickable = pickableProjectGroups(projects);
+    // Archived and collaborator-profile-only projects stay out of the main project menu.
+    const pickable = pickableProjectGroups(projects).filter(
+      (project) => !isProfileOnlyWorkspaceProject(project, profileEnvironmentIds),
+    );
     return [
       pickable.filter((project) => project.isScratch || !hiddenKeys.has(project.projectKey)),
       pickable.filter((project) => !project.isScratch && hiddenKeys.has(project.projectKey)),
@@ -636,7 +650,9 @@ const WorkspacePane = memo(function WorkspacePane({
   );
   const openExistingThread = useStableCallback((thread: WorkspaceThreadPickerItem) => {
     draftRequestVersionRef.current += 1;
-    if (thread.paneIndex === null) setPaneProject(workspaceKey, index, thread.projectKey);
+    if (thread.paneIndex === null && !profileEnvironmentIds.has(thread.threadRef.environmentId)) {
+      setPaneProject(workspaceKey, index, thread.projectKey);
+    }
     assignThread(workspaceKey, thread.threadRef, index);
   });
   const handleClearPane = useStableCallback(() => {
@@ -1053,6 +1069,7 @@ const WorkspacePane = memo(function WorkspacePane({
               projectGroups={projects}
               projects={menuProjects}
               hiddenProjects={hiddenMenuProjects}
+              profiles={profileEnvironments}
               onShowAll={() => setPaneProject(workspaceKey, index, null)}
               onHideProject={(project) => {
                 setPickerProjectHidden(project.projectKey, true);
@@ -1122,13 +1139,17 @@ function WorkspacePaneThreadBrowser({
       }
     }
   });
+  const environmentLabels = new Map(
+    environments.map((environment) => [environment.environmentId, environment.label]),
+  );
+  for (const profile of props.profiles ?? []) {
+    environmentLabels.set(profile.environmentId, profile.label);
+  }
   const availableThreads = buildWorkspaceThreadPickerItems({
     threads,
     projects: projectGroups,
     paneTargets: panes.slice(0, paneCount),
-    environmentLabels: new Map(
-      environments.map((environment) => [environment.environmentId, environment.label]),
-    ),
+    environmentLabels,
     settledThreadKeys,
     scheduledThreadKeys,
   });
@@ -1148,6 +1169,25 @@ export function ProjectPaneWorkspace({
   const newWindowLabel = gt`Open workspace in new window`;
   const projects = useProjects();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const serverConfigs = useServerConfigs();
+  const environmentIdentities = useEnvironmentIdentities();
+  const canReadProfiles = useEnvironmentScope(primaryEnvironmentId, AuthAccessReadScope);
+  const primaryProfilesDisabled =
+    primaryEnvironmentId !== null &&
+    serverConfigs.get(primaryEnvironmentId)?.managedPolicy?.limits?.profiles === false;
+  const managedProfilesQuery = useEnvironmentQuery(
+    primaryEnvironmentId !== null && canReadProfiles && !primaryProfilesDisabled
+      ? profilesEnvironment.list({ environmentId: primaryEnvironmentId, input: {} })
+      : null,
+  );
+  const profileEnvironments = resolveWorkspaceProfileEnvironments({
+    primaryEnvironmentId,
+    managedProfiles: managedProfilesQuery.data?.profiles ?? [],
+    serverConfigs,
+    environmentLabels: new Map(
+      environmentIdentities.map((environment) => [environment.environmentId, environment.label]),
+    ),
+  });
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const { isMacosDesktop, isWindowFullscreen } = useDesktopFullscreen();
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
@@ -1388,6 +1428,7 @@ export function ProjectPaneWorkspace({
                 settings: projectGroupingSettings,
               })}
               projects={projectGroups}
+              profileEnvironments={profileEnvironments}
               focused={active && focusedPaneIndex === index}
               maximized={maximizedPaneIndex === index}
               rearrangeable={maximizedPaneIndex === null && paneCount > 1}

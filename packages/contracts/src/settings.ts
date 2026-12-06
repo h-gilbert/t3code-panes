@@ -38,6 +38,7 @@ import { ModelSelection } from "./modelSelection.ts";
 import { ProjectScript, type ProjectMutation } from "./project.ts";
 import { DEFAULT_RUNTIME_MODE, RuntimeMode } from "./providerPolicy.ts";
 import { BrowserProfile, BrowserProfileId, DEFAULT_BROWSER_PROFILE_ID } from "./browserProfile.ts";
+import { BrowserHostPartitionIsolation } from "./profiles.ts";
 import {
   BrowserRecordingFrameRate,
   DEFAULT_BROWSER_RECORDING_FRAME_RATE,
@@ -1442,6 +1443,14 @@ export const ServerSettings = Schema.Struct({
   browserHostEnvironmentId: Schema.NullOr(TrimmedNonEmptyString).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
+  /** `"host"` shares the desktop host's partitions/logins; `"environment"` isolates to this environment. */
+  browserHostPartitionIsolation: BrowserHostPartitionIsolation.pipe(
+    Schema.withDecodingDefault(Effect.succeed("host" as const)),
+  ),
+  /** Additional profile-scoped instructions prepended to agent turns across providers. */
+  profileInstructions: TrimmedString.check(Schema.isMaxLength(16_000)).pipe(
+    Schema.withDecodingDefault(Effect.succeed("")),
+  ),
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   providerModelPreferences: Schema.NullOr(ProviderModelPreferences).pipe(
@@ -1907,6 +1916,8 @@ const ModelSelectionPatch = Schema.Struct({
 
 export const ServerSettingsPatch = Schema.Struct({
   browserHostEnvironmentId: Schema.optionalKey(Schema.NullOr(TrimmedNonEmptyString)),
+  browserHostPartitionIsolation: Schema.optionalKey(BrowserHostPartitionIsolation),
+  profileInstructions: Schema.optionalKey(TrimmedString.check(Schema.isMaxLength(16_000))),
   setModelFavorites: Schema.optionalKey(
     Schema.Array(Schema.Struct({ ...ModelFavorite.fields, favorite: Schema.Boolean })),
   ),

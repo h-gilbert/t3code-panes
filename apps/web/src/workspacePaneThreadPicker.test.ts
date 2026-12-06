@@ -5,7 +5,9 @@ import {
   ProjectId,
   ThreadId,
   type OrchestrationV2Subagent,
+  type ProfileSummary,
   ProviderInstanceId,
+  type ServerConfig,
 } from "@t3tools/contracts";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -15,7 +17,9 @@ import {
   countRunningWorkspaceSubagents,
   createWorkspaceRunningSubagentsAtomFamily,
   filterWorkspaceThreadPickerItems,
+  isProfileOnlyWorkspaceProject,
   mergeWorkspaceRunningSubagents,
+  resolveWorkspaceProfileEnvironments,
   runningWorkspaceSubagentsByParent,
   type WorkspaceThreadPickerProject,
 } from "./workspacePaneThreadPicker";
@@ -208,6 +212,161 @@ describe("workspace pane thread picker", () => {
         query: "fred project a",
       }).map((item) => item.threadRef.threadId),
     ).toEqual(["settled-sched"]);
+  });
+
+  it("isolates collaborator profile threads from regular and scheduled views", () => {
+    const emileEnvId = EnvironmentId.make("emile-env");
+    const items = buildWorkspaceThreadPickerItems({
+      threads: [
+        thread("admin-open", projectA),
+        thread("admin-sched", projectA, { scheduled: true }),
+        { ...thread("emile-open", projectA), environmentId: emileEnvId },
+        { ...thread("emile-sched", projectB, { scheduled: true }), environmentId: emileEnvId },
+        { ...thread("emile-settled", projectB), environmentId: emileEnvId },
+      ],
+      projects: [
+        {
+          ...projects[0]!,
+          memberProjectRefs: [
+            ...projects[0]!.memberProjectRefs,
+            { environmentId: emileEnvId, projectId: projectA },
+          ],
+        },
+        {
+          ...projects[1]!,
+          memberProjectRefs: [
+            ...projects[1]!.memberProjectRefs,
+            { environmentId: emileEnvId, projectId: projectB },
+          ],
+        },
+      ],
+      paneTargets: [],
+      settledThreadKeys: new Set([`${emileEnvId}:emile-settled`]),
+      environmentLabels: new Map([
+        [environmentId, "Jeff"],
+        [emileEnvId, "Emile"],
+      ]),
+    });
+    const excluded = new Set<EnvironmentId>([emileEnvId]);
+
+    expect(
+      filterWorkspaceThreadPickerItems(items, {
+        projectKey: null,
+        status: "all",
+        query: "",
+        excludedEnvironmentIds: excluded,
+      }).map((item) => item.threadRef.threadId),
+    ).toEqual(["admin-open"]);
+    expect(
+      filterWorkspaceThreadPickerItems(items, {
+        projectKey: null,
+        scheduled: true,
+        status: "all",
+        query: "",
+        excludedEnvironmentIds: excluded,
+      }).map((item) => item.threadRef.threadId),
+    ).toEqual(["admin-sched"]);
+    expect(
+      filterWorkspaceThreadPickerItems(items, {
+        projectKey: "group-a",
+        status: "all",
+        query: "",
+        excludedEnvironmentIds: excluded,
+      }).map((item) => item.threadRef.threadId),
+    ).toEqual(["admin-open"]);
+    expect(
+      filterWorkspaceThreadPickerItems(items, {
+        projectKey: null,
+        profileEnvironmentId: emileEnvId,
+        excludedEnvironmentIds: excluded,
+        status: "all",
+        query: "",
+      }).map((item) => [item.threadRef.threadId, item.status]),
+    ).toEqual([
+      ["emile-open", "open"],
+      ["emile-sched", "open"],
+      ["emile-settled", "settled"],
+    ]);
+    expect(
+      filterWorkspaceThreadPickerItems(items, {
+        projectKey: null,
+        profileEnvironmentId: emileEnvId,
+        excludedEnvironmentIds: excluded,
+        status: "settled",
+        query: "project b",
+      }).map((item) => item.threadRef.threadId),
+    ).toEqual(["emile-settled"]);
+  });
+
+  it("resolves connected collaborator profile environments and detects profile-only projects", () => {
+    const emileEnvId = EnvironmentId.make("emile-env");
+    const extraProfileEnvId = EnvironmentId.make("extra-profile-env");
+    const fredEnvId = EnvironmentId.make("fred-env");
+    const serverConfigs = new Map<EnvironmentId, ServerConfig>([
+      [
+        environmentId,
+        { environment: { label: "Jeff" }, managedPolicy: undefined } as unknown as ServerConfig,
+      ],
+      [
+        fredEnvId,
+        { environment: { label: "Fred" }, managedPolicy: undefined } as unknown as ServerConfig,
+      ],
+      [
+        emileEnvId,
+        {
+          environment: { label: "TRAIND (Jeff)" },
+          managedPolicy: { limits: { profiles: false } },
+        } as unknown as ServerConfig,
+      ],
+      [
+        extraProfileEnvId,
+        {
+          environment: { label: "Guest Profile" },
+          managedPolicy: { limits: { profiles: false } },
+        } as unknown as ServerConfig,
+      ],
+    ]);
+    const managedProfiles = [
+      {
+        config: { id: "emile", label: "Emile" },
+        environmentId: emileEnvId,
+      } as unknown as ProfileSummary,
+      {
+        config: { id: "disconnected", label: "Offline" },
+        environmentId: EnvironmentId.make("offline-env"),
+      } as unknown as ProfileSummary,
+    ];
+
+    expect(
+      resolveWorkspaceProfileEnvironments({
+        primaryEnvironmentId: environmentId,
+        managedProfiles,
+        serverConfigs,
+        environmentLabels: new Map([[extraProfileEnvId, "Alex"]]),
+      }),
+    ).toEqual([
+      { environmentId: emileEnvId, label: "Emile" },
+      { environmentId: extraProfileEnvId, label: "Alex" },
+    ]);
+
+    const profileIds = new Set<EnvironmentId>([emileEnvId]);
+    expect(
+      isProfileOnlyWorkspaceProject(
+        { memberProjectRefs: [{ environmentId: emileEnvId, projectId: projectA }] },
+        profileIds,
+      ),
+    ).toBe(true);
+    expect(
+      isProfileOnlyWorkspaceProject(
+        {
+          memberProjectRefs: [
+            { environmentId, projectId: projectA },
+            { environmentId: emileEnvId, projectId: projectA },
+          ],
+        },
+        profileIds,
+      ),
+    ).toBe(false);
   });
 });
 

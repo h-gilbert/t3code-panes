@@ -44,6 +44,7 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerConfig from "../config.ts";
 import * as EnvironmentAuthPolicy from "./EnvironmentAuthPolicy.ts";
 import * as PairingGrantStore from "./PairingGrantStore.ts";
+import * as PasswordAuthStore from "./PasswordAuthStore.ts";
 import * as ServerSecretStore from "./ServerSecretStore.ts";
 import * as SessionStore from "./SessionStore.ts";
 import { REUSABLE_DEV_SESSION_EXPIRES_AT, resolveReusableDevAuth } from "./ReusableDevAuth.ts";
@@ -519,6 +520,20 @@ export class EnvironmentAuth extends Context.Service<
       },
       ServerAuthInvalidCredentialError | ServerAuthInternalError
     >;
+    readonly loginWithPassword: (
+      username: string,
+      password: string,
+      requestMetadata: AuthClientMetadata,
+      previousSessionToken?: string,
+    ) => Effect.Effect<
+      {
+        readonly response: AuthBrowserSessionResult;
+        readonly sessionToken: string;
+        readonly cookieName?: string;
+        readonly expireNormalCookie?: boolean;
+      },
+      ServerAuthInvalidCredentialError | ServerAuthInternalError
+    >;
     readonly exchangeBootstrapCredentialForAccessToken: (
       credential: string,
       requestedScopes: ReadonlyArray<AuthEnvironmentScope> | undefined,
@@ -932,13 +947,29 @@ export const make = Effect.gen(function* () {
     );
   };
 
-  const getSessionState: EnvironmentAuth["Service"]["getSessionState"] = (request) =>
-    authenticateRequest(request).pipe(
+  const readEffectiveDescriptor = Effect.fn("EnvironmentAuth.readEffectiveDescriptor")(
+    function* (): Effect.fn.Return<ServerAuthDescriptor> {
+      const record = yield* PasswordAuthStore.readPasswordAuthRecord(config.secretsDir);
+      if (record === undefined || descriptor.bootstrapMethods.includes("password-login")) {
+        return descriptor;
+      }
+      return {
+        ...descriptor,
+        bootstrapMethods: [...descriptor.bootstrapMethods, "password-login"],
+      };
+    },
+  );
+
+  const getSessionState: EnvironmentAuth["Service"]["getSessionState"] = Effect.fn(
+    "EnvironmentAuth.getSessionState",
+  )(function* (request) {
+    const effectiveDescriptor = yield* readEffectiveDescriptor();
+    return yield* authenticateRequest(request).pipe(
       Effect.map(
         (session) =>
           ({
             authenticated: true,
-            auth: descriptor,
+            auth: effectiveDescriptor,
             ...authScopeResponse(session.scopes),
             sessionMethod: session.method,
             sessionId: session.sessionId,
@@ -948,11 +979,11 @@ export const make = Effect.gen(function* () {
       Effect.catchIf(isServerAuthCredentialError, () =>
         Effect.succeed({
           authenticated: false,
-          auth: descriptor,
+          auth: effectiveDescriptor,
         } satisfies AuthSessionState),
       ),
-      Effect.withSpan("EnvironmentAuth.getSessionState"),
     );
+  });
 
   // T3 Connect credential issuance, DPoP exchanges and device revocation take turns. Two mints
   // at once would open two requests with one code, and a revoke landing between an exchange
@@ -1027,6 +1058,54 @@ export const make = Effect.gen(function* () {
           client: {
             ...requestMetadata,
             ...(grant.label ? { label: grant.label } : {}),
+          },
+        })
+        .pipe(Effect.mapError((cause) => new ServerAuthAuthenticatedSessionIssueError({ cause }))),
+    );
+    return {
+      response: {
+        authenticated: true,
+        ...authScopeResponse(session.scopes),
+        sessionMethod: session.method,
+        expiresAt: DateTime.toUtc(session.expiresAt),
+      } satisfies AuthBrowserSessionResult,
+      sessionToken: session.token,
+    } satisfies BootstrapExchangeResult;
+  });
+
+  const loginWithPassword: EnvironmentAuth["Service"]["loginWithPassword"] = Effect.fn(
+    "EnvironmentAuth.loginWithPassword",
+  )(function* (username, password, requestMetadata, previousSessionToken) {
+    const record = yield* PasswordAuthStore.readPasswordAuthRecord(config.secretsDir);
+    if (
+      record === undefined ||
+      !PasswordAuthStore.verifyPasswordCredential(record, username, password)
+    ) {
+      return yield* new ServerAuthInvalidCredentialError({
+        diagnostic: "Invalid username or password.",
+      });
+    }
+    const revocationsAtStart = yield* Ref.get(otherSessionRevocations);
+    const previousSession =
+      previousSessionToken === undefined
+        ? undefined
+        : yield* sessions.verify(previousSessionToken).pipe(
+            Effect.catchIf(SessionStore.isSessionCredentialInvalidError, () => Effect.void),
+            Effect.mapError((cause) => new ServerAuthSessionCredentialValidationError({ cause })),
+          );
+    const session = yield* issueUnlessOthersRevokedSince(
+      revocationsAtStart,
+      sessions
+        .issue({
+          method: "browser-session-cookie",
+          subject: `password:${PasswordAuthStore.normalizeLoginUsername(record.username)}`,
+          scopes: [...AuthStandardClientScopes],
+          ...(previousSession?.method === "browser-session-cookie"
+            ? { replaceSessionId: previousSession.sessionId }
+            : {}),
+          client: {
+            ...requestMetadata,
+            label: requestMetadata.label ?? record.username,
           },
         })
         .pipe(Effect.mapError((cause) => new ServerAuthAuthenticatedSessionIssueError({ cause }))),
@@ -1768,11 +1847,10 @@ export const make = Effect.gen(function* () {
   });
 
   return EnvironmentAuth.of({
-    getDescriptor: Effect.fn("EnvironmentAuth.getDescriptor")(function () {
-      return Effect.succeed(descriptor);
-    }),
+    getDescriptor: readEffectiveDescriptor,
     getSessionState,
     createBrowserSession,
+    loginWithPassword,
     exchangeBootstrapCredentialForAccessToken,
     renewAccessToken,
     createPairingLink,

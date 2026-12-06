@@ -115,6 +115,9 @@ import * as McpSessionRegistry from "./mcp/McpSessionRegistry.ts";
 import * as PreviewAutomationBroker from "./mcp/PreviewAutomationBroker.ts";
 import * as DeviceService from "./device/DeviceService.ts";
 import * as DeviceHubProxy from "./device/DeviceHubProxy.ts";
+import { syncManagedProfileProjects } from "./profiles/ProfileProjectsSync.ts";
+import * as ProfileStore from "./profiles/ProfileStore.ts";
+import * as ProfileSupervisor from "./profiles/ProfileSupervisor.ts";
 import * as PreviewManager from "./preview/Manager.ts";
 import * as PortScanner from "./preview/PortScanner.ts";
 import * as PreviewTunnel from "./preview/PreviewTunnel.ts";
@@ -921,6 +924,13 @@ const layerRuntimeDependencies = layerRuntimeCoreDependencies.pipe(
   Layer.provideMerge(ExternalLauncher.layer),
   Layer.provideMerge(RemoteOpenTargets.layer),
   Layer.provideMerge(DirectEndpoints.layer.pipe(Layer.provide(layerServerEnvironment))),
+  Layer.provideMerge(
+    ProfileSupervisor.layer.pipe(
+      Layer.provide(ProfileStore.layer),
+      Layer.provide(ManagedPolicy.layer),
+      Layer.provide(layerServerEnvironment),
+    ),
+  ),
   Layer.provideMerge(ServerLifecycleEvents.layer),
   // GitVcsDriver.layer is memoized and some of its build sites live outside this file, so the
   // fetch interval goes in context here, before the first build captures it.
@@ -1080,6 +1090,20 @@ const layerMakeServer = Layer.unwrap(
         yield* startup.awaitCommandReady.pipe(
           Effect.andThen(receiver.announceServerReady),
           Effect.ignore,
+          Effect.forkScoped,
+        );
+      }),
+    );
+    const layerProfileProjectsSync = Layer.effectDiscard(
+      Effect.gen(function* () {
+        const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
+        yield* startup.awaitCommandReady.pipe(
+          Effect.andThen(syncManagedProfileProjects()),
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Failed to synchronize managed profile projects on startup.", {
+              cause,
+            }),
+          ),
           Effect.forkScoped,
         );
       }),
@@ -1488,6 +1512,7 @@ const layerMakeServer = Layer.unwrap(
       layerRoutes,
       layerHttpListening,
       layerDesktopReadySignal,
+      layerProfileProjectsSync,
       layerRuntimeState.pipe(Layer.provide(layerLauncher)),
       layerTailscaleServe,
       layerCloudDesiredLinkReconcile,

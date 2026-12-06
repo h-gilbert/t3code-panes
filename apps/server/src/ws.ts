@@ -2,7 +2,9 @@ import * as DesktopBrowserChannel from "./preview/DesktopBrowserChannel.ts";
 import {
   AgentToolsListError,
   GitCommandError,
+  managedProjectsLockedDenial,
   OrchestrationDispatchCommandError,
+  ProfileRpcError,
 } from "@t3tools/contracts";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- A synchronous digest inside the pure provider mapping.
 import * as NodeCrypto from "node:crypto";
@@ -147,6 +149,7 @@ import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
 import * as FeedbackStore from "./feedback/FeedbackStore.ts";
 import * as GuestShareService from "./guest/GuestShareService.ts";
+import * as ProfileSupervisor from "./profiles/ProfileSupervisor.ts";
 import {
   bufferShellLiveStream,
   coalesceShellApplicationEvents,
@@ -1549,6 +1552,19 @@ export const layerWsRpc = (
       const secretRequests = yield* SecretRequests.SecretRequests;
       const feedbackStore = yield* FeedbackStore.FeedbackStore;
       const guestShares = yield* GuestShareService.GuestShareService;
+      const profileSupervisor = yield* Effect.serviceOption(ProfileSupervisor.ProfileSupervisor);
+      const runProfileOp = <A>(
+        run: (
+          supervisor: ProfileSupervisor.ProfileSupervisor["Service"],
+        ) => Effect.Effect<A, ProfileSupervisor.ProfileOperationError>,
+      ): Effect.Effect<A, ProfileRpcError> =>
+        Option.isNone(profileSupervisor)
+          ? Effect.fail(
+              new ProfileRpcError({ message: "Profiles are unavailable on this server." }),
+            )
+          : run(profileSupervisor.value).pipe(
+              Effect.mapError((cause) => new ProfileRpcError({ message: cause.message })),
+            );
       const pullRequests = yield* PullRequestService.PullRequestService;
       const issues = yield* IssueService.IssueService;
       const threadIssues = yield* ThreadIssueService.ThreadIssueService;
@@ -2088,6 +2104,15 @@ export const layerWsRpc = (
       );
 
       const mutateProject = Effect.fn("ws.projects.mutate")(function* (mutation: ProjectMutation) {
+        if (mutation.type === "project.create" || mutation.type === "project.delete") {
+          const lockedReason = managedProjectsLockedDenial(serverSettings.managedPolicy);
+          if (lockedReason !== undefined) {
+            return yield* new ProjectService.ProjectInvalidError({
+              commandType: mutation.type,
+              detail: lockedReason,
+            });
+          }
+        }
         return yield* mutateProjectWithClone(projectService, projectCloneTracker, mutation);
       });
 
@@ -2519,6 +2544,30 @@ export const layerWsRpc = (
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(guestShares.create(input)),
           ),
+        [WS_METHODS.profilesList]: () =>
+          runProfileOp((supervisor) =>
+            supervisor.list.pipe(Effect.map((profiles) => ({ profiles }))),
+          ),
+        [WS_METHODS.profilesCreate]: (input) =>
+          runProfileOp((supervisor) => supervisor.create(input)),
+        [WS_METHODS.profilesAdopt]: (input) =>
+          runProfileOp((supervisor) => supervisor.adopt(input)),
+        [WS_METHODS.profilesUpdate]: (input) =>
+          runProfileOp((supervisor) => supervisor.update(input.id, input.patch)),
+        [WS_METHODS.profilesDelete]: (input) =>
+          runProfileOp((supervisor) => supervisor.remove(input)),
+        [WS_METHODS.profilesStart]: (input) =>
+          runProfileOp((supervisor) => supervisor.start(input.id)),
+        [WS_METHODS.profilesStop]: (input) =>
+          runProfileOp((supervisor) => supervisor.stop(input.id)),
+        [WS_METHODS.profilesRestart]: (input) =>
+          runProfileOp((supervisor) => supervisor.restart(input.id)),
+        [WS_METHODS.profilesSetPassword]: (input) =>
+          runProfileOp((supervisor) => supervisor.setPassword(input)),
+        [WS_METHODS.profilesCreatePairingLink]: (input) =>
+          runProfileOp((supervisor) => supervisor.createPairingLink(input.id)),
+        [WS_METHODS.profilesGetBrowserHostSession]: (input) =>
+          runProfileOp((supervisor) => supervisor.getBrowserHostSession(input.id)),
         [WS_METHODS.credentialsList]: () =>
           secretRequests.listCredentials().pipe(Effect.map((credentials) => ({ credentials }))),
         [WS_METHODS.credentialsRemove]: (input) => secretRequests.removeCredential(input.id),
@@ -3210,14 +3259,19 @@ export const layerWsRpc = (
               (cause) => new OrchestrationDispatchCommandError({ message: cause.message, cause }),
             ),
           ),
-        [WS_METHODS.projectsCreateNew]: (input) =>
-          managedFolders
+        [WS_METHODS.projectsCreateNew]: (input) => {
+          const lockedReason = managedProjectsLockedDenial(serverSettings.managedPolicy);
+          if (lockedReason !== undefined) {
+            return Effect.fail(new OrchestrationDispatchCommandError({ message: lockedReason }));
+          }
+          return managedFolders
             .createNamedProject(input)
             .pipe(
               Effect.mapError(
                 (cause) => new OrchestrationDispatchCommandError({ message: cause.message, cause }),
               ),
-            ),
+            );
+        },
         [WS_METHODS.threadsMoveWorkspace]: (input) =>
           threadWorkspace
             .moveWorkspace(input)
@@ -3226,14 +3280,19 @@ export const layerWsRpc = (
                 (cause) => new OrchestrationDispatchCommandError({ message: cause.message, cause }),
               ),
             ),
-        [WS_METHODS.projectsCreateFromThread]: (input) =>
-          threadWorkspace
+        [WS_METHODS.projectsCreateFromThread]: (input) => {
+          const lockedReason = managedProjectsLockedDenial(serverSettings.managedPolicy);
+          if (lockedReason !== undefined) {
+            return Effect.fail(new OrchestrationDispatchCommandError({ message: lockedReason }));
+          }
+          return threadWorkspace
             .promote(input)
             .pipe(
               Effect.mapError(
                 (cause) => new OrchestrationDispatchCommandError({ message: cause.message, cause }),
               ),
-            ),
+            );
+        },
         [WS_METHODS.projectCloneCancel]: (input) =>
           projectCloneTracker.cancel(input.projectId).pipe(Effect.map((applied) => ({ applied }))),
         [WS_METHODS.projectCloneRetry]: (input) =>

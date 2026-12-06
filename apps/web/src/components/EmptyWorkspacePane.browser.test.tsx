@@ -141,4 +141,79 @@ describe("EmptyWorkspacePane", () => {
       .element(screen.getByText("STAMP Weekly Search & AI Visibility Review"))
       .not.toBeInTheDocument();
   });
+
+  it("keeps collaborator profile threads in a dedicated Profiles section separate from admin lists", async () => {
+    const emileEnvId = EnvironmentId.make("emile-env");
+    const onSelectThread = vi.fn();
+    const emileOpenThread: WorkspaceThreadPickerItem = {
+      threadRef: scopeThreadRef(emileEnvId, ThreadId.make("emile-open")),
+      title: "Emile mobile fix",
+      projectKey: "traind",
+      projectName: "TRAIND",
+      status: "open",
+      scheduled: false,
+      runningSubagentCount: 0,
+      paneIndex: null,
+      environmentLabel: "Emile",
+      updatedAt: "2026-11-22T07:55:00.000Z",
+      activity: "working",
+    };
+    const emileSettledThread: WorkspaceThreadPickerItem = {
+      threadRef: scopeThreadRef(emileEnvId, ThreadId.make("emile-settled")),
+      title: "Emile onboarding PR",
+      projectKey: "traind",
+      projectName: "TRAIND",
+      status: "settled",
+      scheduled: true,
+      runningSubagentCount: 0,
+      paneIndex: null,
+      environmentLabel: "Emile",
+      updatedAt: "2026-11-21T19:00:00.000Z",
+      activity: "ready",
+    };
+
+    // router: false -- EmptyWorkspacePane only uses callback props and has no router hooks.
+    await using screen = await render(
+      <EmptyWorkspacePane
+        projects={projects}
+        hiddenProjects={[]}
+        profiles={[{ environmentId: emileEnvId, label: "Emile" }]}
+        selectedProjectKey={null}
+        threads={[...threads, emileOpenThread, emileSettledThread]}
+        onSelectProject={vi.fn()}
+        onShowAll={vi.fn()}
+        onHideProject={vi.fn()}
+        onAddProject={vi.fn()}
+        scratchEnvironments={[]}
+        onNewThread={vi.fn()}
+        onSelectThread={onSelectThread}
+      />,
+      { router: false },
+    );
+
+    const allButton = screen.getByRole("button", { name: /All threads/ });
+    const scheduledButton = screen.getByRole("button", { name: /Scheduled/ });
+    const traindButton = screen.getByRole("button", { name: "Show threads in TRAIND" });
+    const emileButton = screen.getByRole("button", { name: /Emile/ });
+
+    // Emile's threads do not leak into All threads, Scheduled, or TRAIND project counts.
+    await expect.element(allButton).toHaveTextContent("All threads1");
+    await expect.element(scheduledButton).toHaveTextContent("Scheduled1");
+    await expect.element(traindButton).toHaveTextContent("TRAIND0");
+    await expect.element(emileButton).toHaveTextContent("Emile1");
+    await expect.element(screen.getByText("Emile mobile fix")).not.toBeInTheDocument();
+
+    await userEvent.click(emileButton);
+
+    await expect.element(screen.getByRole("heading", { name: "Emile" })).toBeVisible();
+    await expect
+      .element(screen.getByText("1 open · 1 settled in collaborator profile"))
+      .toBeVisible();
+    await expect.element(screen.getByText("Emile mobile fix")).toBeVisible();
+    await expect.element(screen.getByText("Emile onboarding PR")).toBeVisible();
+    await expect.element(screen.getByText("Ship checkout redesign")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByText("Emile mobile fix"));
+    expect(onSelectThread).toHaveBeenCalledWith(emileOpenThread);
+  });
 });

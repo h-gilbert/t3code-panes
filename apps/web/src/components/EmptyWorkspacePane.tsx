@@ -12,12 +12,14 @@ import {
   MoreHorizontalIcon,
   PlusIcon,
   SearchIcon,
+  UserIcon,
 } from "lucide-react";
 import type { SidebarProjectSnapshot } from "../sidebarProjectGrouping";
 import type { SidebarThreadStatus } from "./Sidebar.logic";
 import {
   filterWorkspaceThreadPickerItems,
   type WorkspaceThreadPickerItem,
+  type WorkspaceThreadPickerProfile,
 } from "../workspacePaneThreadPicker";
 import { formatRelativeTimeLabel } from "../timestampFormat";
 import { useNowMinute } from "../hooks/useNowMinute";
@@ -63,6 +65,7 @@ const STATUS_FILTERS = [
 export function EmptyWorkspacePane({
   projects,
   hiddenProjects,
+  profiles = [],
   selectedProjectKey,
   threads,
   onSelectProject,
@@ -75,6 +78,7 @@ export function EmptyWorkspacePane({
 }: {
   readonly projects: readonly SidebarProjectSnapshot[];
   readonly hiddenProjects: readonly SidebarProjectSnapshot[];
+  readonly profiles?: readonly WorkspaceThreadPickerProfile[];
   readonly selectedProjectKey: string | null;
   readonly threads: readonly WorkspaceThreadPickerItem[];
   readonly onSelectProject: (project: SidebarProjectSnapshot) => void;
@@ -95,22 +99,40 @@ export function EmptyWorkspacePane({
   const [visibleLimit, setVisibleLimit] = useState(100);
   const [filter, setFilter] = useState<"all" | "open" | "settled">("all");
   const [showingScheduled, setShowingScheduled] = useState(false);
+  const [selectedProfileId, setSelectedProfileId] = useState<EnvironmentId | null>(null);
   const [prevSelectedProjectKey, setPrevSelectedProjectKey] = useState(selectedProjectKey);
   if (prevSelectedProjectKey !== selectedProjectKey) {
     setPrevSelectedProjectKey(selectedProjectKey);
-    if (selectedProjectKey !== null) setShowingScheduled(false);
+    if (selectedProjectKey !== null) {
+      setShowingScheduled(false);
+      setSelectedProfileId(null);
+    }
   }
   const now = useNowMinute();
-  const selected = showingScheduled
-    ? undefined
-    : [...projects, ...hiddenProjects].find((project) => project.projectKey === selectedProjectKey);
-  const allProjects = !showingScheduled && selected === undefined;
-  const crossProject = showingScheduled || allProjects;
+  const activeProfile =
+    profiles.find((profile) => profile.environmentId === selectedProfileId) ?? null;
+  const profileEnvironmentIds = new Set(profiles.map((profile) => profile.environmentId));
+  const selected =
+    showingScheduled || activeProfile !== null
+      ? undefined
+      : [...projects, ...hiddenProjects].find(
+          (project) => project.projectKey === selectedProjectKey,
+        );
+  const allProjects = !showingScheduled && activeProfile === null && selected === undefined;
+  const crossProject = showingScheduled || activeProfile !== null || allProjects;
   const openCountByProject = new Map<string, number>();
+  const openCountByProfile = new Map<EnvironmentId, number>();
   let openCount = 0;
   let scheduledOpenCount = 0;
   for (const thread of threads) {
     if (thread.status !== "open") continue;
+    if (profileEnvironmentIds.has(thread.threadRef.environmentId)) {
+      openCountByProfile.set(
+        thread.threadRef.environmentId,
+        (openCountByProfile.get(thread.threadRef.environmentId) ?? 0) + 1,
+      );
+      continue;
+    }
     if (thread.scheduled) {
       scheduledOpenCount++;
       continue;
@@ -128,15 +150,20 @@ export function EmptyWorkspacePane({
         .includes(projectQuery.trim().toLowerCase()),
   );
   const scoped = threads.filter((thread) =>
-    showingScheduled
-      ? thread.scheduled
-      : !thread.scheduled && (allProjects || thread.projectKey === selectedProjectKey),
+    activeProfile !== null
+      ? thread.threadRef.environmentId === activeProfile.environmentId
+      : !profileEnvironmentIds.has(thread.threadRef.environmentId) &&
+        (showingScheduled
+          ? thread.scheduled
+          : !thread.scheduled && (allProjects || thread.projectKey === selectedProjectKey)),
   );
   const scopedOpenCount = scoped.filter((thread) => thread.status === "open").length;
   const scopedSettledCount = scoped.filter((thread) => thread.status === "settled").length;
   const visible = filterWorkspaceThreadPickerItems(threads, {
     projectKey: allProjects ? null : selectedProjectKey,
     scheduled: showingScheduled,
+    profileEnvironmentId: activeProfile?.environmentId ?? null,
+    excludedEnvironmentIds: profileEnvironmentIds,
     status: filter,
     query,
   });
@@ -152,6 +179,7 @@ export function EmptyWorkspacePane({
     setQuery("");
     setFilter("all");
     setShowingScheduled(false);
+    setSelectedProfileId(null);
     onSelectProject(project);
   };
   const showAll = () => {
@@ -159,6 +187,7 @@ export function EmptyWorkspacePane({
     setQuery("");
     setFilter("all");
     setShowingScheduled(false);
+    setSelectedProfileId(null);
     onShowAll();
   };
   const showScheduled = () => {
@@ -166,6 +195,15 @@ export function EmptyWorkspacePane({
     setQuery("");
     setFilter("all");
     setShowingScheduled(true);
+    setSelectedProfileId(null);
+    onShowAll();
+  };
+  const showProfile = (profile: WorkspaceThreadPickerProfile) => {
+    setVisibleLimit(100);
+    setQuery("");
+    setFilter("all");
+    setShowingScheduled(false);
+    setSelectedProfileId(profile.environmentId);
     onShowAll();
   };
   const scratchEnvironmentItems = (project: SidebarProjectSnapshot | null) => (
@@ -198,6 +236,7 @@ export function EmptyWorkspacePane({
             ROW,
             "min-w-0 flex-1",
             !showingScheduled &&
+              activeProfile === null &&
               project?.projectKey === selectedProjectKey &&
               "bg-primary/10 text-primary",
           )}
@@ -258,6 +297,7 @@ export function EmptyWorkspacePane({
       className={cn(
         "group flex shrink-0 items-center rounded-md @lg/thread-browser:w-full",
         !showingScheduled &&
+          activeProfile === null &&
           project.projectKey === selectedProjectKey &&
           "bg-primary/10 text-primary",
       )}
@@ -267,7 +307,9 @@ export function EmptyWorkspacePane({
           render={<button type="button" />}
           className={cn(ROW, "min-w-0 flex-1")}
           aria-label={gt`Show threads in ${{ projectName: project.displayName }}`}
-          aria-pressed={!showingScheduled && project.projectKey === selectedProjectKey}
+          aria-pressed={
+            !showingScheduled && activeProfile === null && project.projectKey === selectedProjectKey
+          }
           onClick={() => chooseProject(project)}
         >
           <ProjectFavicon project={project} className="size-4 shrink-0" />
@@ -458,6 +500,40 @@ export function EmptyWorkspacePane({
             </button>
             {renderScratchProject(scratchProject ?? null)}
           </div>
+          {profiles.length > 0 ? (
+            <>
+              <div className="hidden mx-4 border-t border-border @lg/thread-browser:block" />
+              <div className="flex shrink-0 flex-wrap gap-1 px-2 py-2 @lg/thread-browser:flex-col @lg/thread-browser:flex-nowrap">
+                <span className="hidden px-2.5 pb-0.5 text-2xs font-medium uppercase tracking-wide text-muted-foreground @lg/thread-browser:block">
+                  <T>Profiles</T>
+                </span>
+                {profiles.map((profile) => {
+                  const isSelectedProfile = activeProfile?.environmentId === profile.environmentId;
+                  return (
+                    <button
+                      key={profile.environmentId}
+                      type="button"
+                      className={cn(
+                        ROW,
+                        "shrink-0 @lg/thread-browser:w-full",
+                        isSelectedProfile && "bg-primary/10 text-primary",
+                      )}
+                      aria-pressed={isSelectedProfile}
+                      onClick={() => showProfile(profile)}
+                    >
+                      <UserIcon className="size-3.5 shrink-0" aria-hidden />
+                      <span className="truncate text-xs font-medium @lg/thread-browser:flex-1">
+                        {profile.label}
+                      </span>
+                      <span className="text-2xs tabular-nums text-muted-foreground">
+                        {openCountByProfile.get(profile.environmentId) ?? 0}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          ) : null}
           <div className="hidden mx-4 border-t border-border @lg/thread-browser:block" />
           <div className="flex gap-1 overflow-x-auto px-2 py-2 @lg/thread-browser:min-h-0 @lg/thread-browser:flex-1 @lg/thread-browser:flex-col @lg/thread-browser:overflow-y-auto @lg/thread-browser:overflow-x-hidden">
             {matchingProjects.map(renderProject)}
@@ -472,16 +548,20 @@ export function EmptyWorkspacePane({
           <div className="flex shrink-0 items-center gap-3 px-4 pb-3 pt-4 @lg/thread-browser:px-5">
             <div className="min-w-0 flex-1">
               <h2 className="truncate text-base font-semibold tracking-tight">
-                {showingScheduled ? (
+                {activeProfile ? (
+                  activeProfile.label
+                ) : showingScheduled ? (
                   <T>Scheduled</T>
                 ) : (
                   (selected?.displayName ?? <T>All threads</T>)
                 )}
               </h2>
               <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                {crossProject
-                  ? gt`${{ openCount: scopedOpenCount }} open · ${{ settledCount: scopedSettledCount }} settled across connected projects and machines`
-                  : gt`${{ openCount: scopedOpenCount }} open · ${{ settledCount: scopedSettledCount }} settled`}
+                {activeProfile
+                  ? gt`${{ openCount: scopedOpenCount }} open · ${{ settledCount: scopedSettledCount }} settled in collaborator profile`
+                  : crossProject
+                    ? gt`${{ openCount: scopedOpenCount }} open · ${{ settledCount: scopedSettledCount }} settled across connected projects and machines`
+                    : gt`${{ openCount: scopedOpenCount }} open · ${{ settledCount: scopedSettledCount }} settled`}
               </p>
             </div>
             {selected ? newThreadButton(selected) : null}
@@ -551,25 +631,33 @@ export function EmptyWorkspacePane({
                   {query
                     ? gt`No matching threads`
                     : filter === "settled"
-                      ? showingScheduled
-                        ? gt`No settled scheduled threads yet`
-                        : gt`No settled threads yet`
-                      : filter === "open"
-                        ? showingScheduled
-                          ? gt`No open scheduled threads`
-                          : gt`No open threads`
+                      ? activeProfile
+                        ? gt`No settled profile threads yet`
                         : showingScheduled
-                          ? gt`No scheduled threads yet`
-                          : gt`No threads yet`}
+                          ? gt`No settled scheduled threads yet`
+                          : gt`No settled threads yet`
+                      : filter === "open"
+                        ? activeProfile
+                          ? gt`No open profile threads`
+                          : showingScheduled
+                            ? gt`No open scheduled threads`
+                            : gt`No open threads`
+                        : activeProfile
+                          ? gt`No profile threads yet`
+                          : showingScheduled
+                            ? gt`No scheduled threads yet`
+                            : gt`No threads yet`}
                 </p>
                 <p className="max-w-64 text-xs leading-5 text-muted-foreground">
                   {query
                     ? gt`Try another title, project, or machine.`
-                    : showingScheduled
-                      ? gt`Threads started by or linked to scheduled tasks appear here.`
-                      : selected
-                        ? gt`Start a new thread in this project to get going.`
-                        : gt`Choose a project to start a thread or browse its history.`}
+                    : activeProfile
+                      ? gt`Threads from this collaborator profile appear here.`
+                      : showingScheduled
+                        ? gt`Threads started by or linked to scheduled tasks appear here.`
+                        : selected
+                          ? gt`Start a new thread in this project to get going.`
+                          : gt`Choose a project to start a thread or browse its history.`}
                 </p>
                 {query ? (
                   <Button size="compact" variant="ghost" onClick={() => setQuery("")}>

@@ -231,3 +231,30 @@ of the turn, including when the thread is offscreen. Deliver at most one per too
 boundary, and hold delivery during pending approval or input. The server owns the
 durable queue; Stop returns messages, attachments and context to the composer,
 keeping attachment overflow held. Queue edits retain the original model selection.
+
+## Collaborator profiles
+
+- A host server can manage isolated child T3 Code environments ("Profiles") under
+  `Settings → Profiles` (`apps/server/src/profiles/`, `apps/web/src/components/settings/ProfilesSettings.tsx`),
+  including adopting an existing state directory (such as `~/.t3-traind-emile`) without deleting
+  its data. Child profiles run the host's own bundled `t3 serve` binary and stop/restart with the
+  host so updates stay in sync.
+- Each child profile receives a generated `<stateDir>/profile-policy.json` (loaded by
+  `ManagedPolicy` only when no system MDM policy applies) and `<stateDir>/profile-projects.json`
+  (reconciled on startup by `ProfileProjectsSync`), enforcing locked project lists
+  (`limits.projectsLocked`), disallowed nested profiles (`limits.profiles: false`), provider
+  allow-lists, runtime mode ceilings, and cross-provider `profileInstructions` delivered via
+  `buildRuntimeInstructions` / `CodexDeveloperInstructions`.
+- Child profiles support direct per-profile username/password login (`PasswordAuthStore` +
+  `POST /api/auth/password-login`, advertised as `"password-login"` in `bootstrapMethods`)
+  alongside pairing links and optional T3 Connect linking.
+- When `browserHostPartitionIsolation` is `"environment"`, the desktop browser host
+  (`HostedBrowserWebview`, `ManagedProfileBrowserHosts`, and `LinkedCredentialVault`) isolates the
+  profile's Electron partition, cookies, and saved logins strictly to the profile's own
+  `environmentId` rather than sharing the host desktop's partition or vault, keeping profile tabs
+  inside the hidden `DesktopBrowserCaptureHost`. When the admin also connects a profile into their
+  own workspace (via `Settings → Profiles`), `ManagedProfileBrowserHosts` yields its host lease to
+  `RemoteBrowserHosts` so there are never competing `previewDesktopHostConnect` leases.
+- Connected collaborator profiles appear in a dedicated **Profiles** section in `EmptyWorkspacePane`
+  (one row per collaborator) rather than mixing their threads or profile-only projects into the
+  admin's `All threads`, `Scheduled`, `No project`, or `Projects` lists.

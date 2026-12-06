@@ -39,6 +39,7 @@ import {
 import { BrowserDeviceToolbar } from "./BrowserDeviceToolbar";
 import { BrowserViewportResizeHandles } from "./BrowserViewportResizeHandles";
 import { acquireDesktopTab, type AcquiredDesktopTab, withDesktopTab } from "./desktopTabLifetime";
+import { resolveHostedBrowserPartitionEnvironmentId } from "./hostedBrowserPartition";
 import { resolveHostedBrowserWebviewWrapperStyle } from "./hostedBrowserWebviewStyle";
 import { usePreviewWebviewConfig } from "./previewWebviewConfigState";
 import { useBrowserLayoutZoomFactor, useWindowSize } from "./useBrowserLayoutZoomFactor";
@@ -102,16 +103,23 @@ export function HostedBrowserWebview(props: {
     threadRef.environmentId,
     (settings) => settings.browserHostEnvironmentId,
   );
+  const partitionIsolation = useEnvironmentSettings(
+    threadRef.environmentId,
+    (settings) => settings.browserHostPartitionIsolation,
+  );
   const remoteHosted =
     primaryEnvironmentId !== null &&
     serverDriven &&
     hostEnvironmentId === primaryEnvironmentId &&
     threadRef.environmentId !== primaryEnvironmentId;
-  const config = usePreviewWebviewConfig(
-    remoteHosted ? primaryEnvironmentId! : threadRef.environmentId,
-    profileId,
-    browserScope,
-  );
+  const partitionEnvironmentId = resolveHostedBrowserPartitionEnvironmentId({
+    threadEnvironmentId: threadRef.environmentId,
+    primaryEnvironmentId,
+    serverDriven,
+    hostEnvironmentId,
+    partitionIsolation,
+  });
+  const config = usePreviewWebviewConfig(partitionEnvironmentId, profileId, browserScope);
   const [initialSrc] = useState(() => initialUrl ?? "about:blank");
   const tabLeaseRef = useRef<AcquiredDesktopTab | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);

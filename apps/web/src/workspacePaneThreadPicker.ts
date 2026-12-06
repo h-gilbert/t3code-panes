@@ -6,7 +6,12 @@ import {
 } from "@t3tools/client-runtime/environment";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { OrchestrationV2Subagent, ScopedThreadRef } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  OrchestrationV2Subagent,
+  ProfileSummary,
+  ScopedThreadRef,
+} from "@t3tools/contracts";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as Equal from "effect/Equal";
 import { Atom } from "effect/reactivity";
@@ -25,6 +30,72 @@ export interface WorkspaceThreadPickerProject {
   readonly projectKey: string;
   readonly displayName: string;
   readonly memberProjectRefs: readonly ReturnType<typeof scopeProjectRef>[];
+}
+
+export interface WorkspaceThreadPickerProfile {
+  readonly environmentId: EnvironmentId;
+  readonly label: string;
+}
+
+/**
+ * Resolves connected collaborator profile environments for the pane browser's separate Profiles
+ * section, combining host-managed profiles with any connected remote whose managed policy marks it
+ * as a profile environment.
+ */
+export function resolveWorkspaceProfileEnvironments(input: {
+  readonly primaryEnvironmentId: EnvironmentId | null;
+  readonly managedProfiles: readonly ProfileSummary[];
+  readonly serverConfigs: ReadonlyMap<
+    EnvironmentId,
+    {
+      readonly environment: { readonly label: string };
+      readonly managedPolicy?:
+        | { readonly limits?: { readonly profiles?: boolean | undefined } | undefined }
+        | undefined;
+    }
+  >;
+  readonly environmentLabels?: ReadonlyMap<EnvironmentId, string>;
+}): readonly WorkspaceThreadPickerProfile[] {
+  const byEnvironmentId = new Map<EnvironmentId, WorkspaceThreadPickerProfile>();
+  for (const profile of input.managedProfiles) {
+    const environmentId = profile.environmentId;
+    if (
+      environmentId === null ||
+      environmentId === input.primaryEnvironmentId ||
+      !input.serverConfigs.has(environmentId)
+    ) {
+      continue;
+    }
+    byEnvironmentId.set(environmentId, {
+      environmentId,
+      label: profile.config.label,
+    });
+  }
+  const extra: WorkspaceThreadPickerProfile[] = [];
+  for (const [environmentId, config] of input.serverConfigs) {
+    if (environmentId === input.primaryEnvironmentId || byEnvironmentId.has(environmentId)) {
+      continue;
+    }
+    if (config.managedPolicy?.limits?.profiles === false) {
+      extra.push({
+        environmentId,
+        label: input.environmentLabels?.get(environmentId) ?? config.environment.label,
+      });
+    }
+  }
+  extra.sort((left, right) => left.label.localeCompare(right.label));
+  return [...byEnvironmentId.values(), ...extra];
+}
+
+export function isProfileOnlyWorkspaceProject(
+  project: Pick<WorkspaceThreadPickerProject, "memberProjectRefs">,
+  profileEnvironmentIds: ReadonlySet<EnvironmentId>,
+): boolean {
+  return (
+    profileEnvironmentIds.size > 0 &&
+    project.memberProjectRefs.length > 0 &&
+    project.memberProjectRefs.every((ref) => profileEnvironmentIds.has(ref.environmentId))
+  );
 }
 
 export interface WorkspaceThreadPickerItem {
@@ -183,14 +254,22 @@ export function filterWorkspaceThreadPickerItems(
     readonly status: "all" | "open" | "settled";
     readonly query: string;
     readonly scheduled?: boolean;
+    readonly profileEnvironmentId?: EnvironmentId | null;
+    readonly excludedEnvironmentIds?: ReadonlySet<EnvironmentId>;
   },
 ) {
+  const wantProfileId = filter.profileEnvironmentId ?? null;
   const wantScheduled = filter.scheduled ?? false;
   const terms = filter.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return items.filter((item) => {
-    if (item.scheduled !== wantScheduled) return false;
-    if (!wantScheduled && filter.projectKey !== null && item.projectKey !== filter.projectKey)
-      return false;
+    if (wantProfileId !== null) {
+      if (item.threadRef.environmentId !== wantProfileId) return false;
+    } else {
+      if (filter.excludedEnvironmentIds?.has(item.threadRef.environmentId)) return false;
+      if (item.scheduled !== wantScheduled) return false;
+      if (!wantScheduled && filter.projectKey !== null && item.projectKey !== filter.projectKey)
+        return false;
+    }
     if (filter.status !== "all" && item.status !== filter.status) return false;
     const text = `${item.title} ${item.projectName} ${item.environmentLabel}`.toLowerCase();
     return terms.every((term) => text.includes(term));

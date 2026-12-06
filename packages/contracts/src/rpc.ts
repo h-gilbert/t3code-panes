@@ -244,6 +244,19 @@ import {
   GuestShareCreateInput,
   GuestShareCreateResult,
 } from "./guestShare.ts";
+import {
+  ProfileAdoptInput,
+  ProfileBrowserHostSessionResult,
+  ProfileCreateInput,
+  ProfileCreatePairingLinkResult,
+  ProfileDeleteInput,
+  ProfileIdInput,
+  ProfileRpcError,
+  ProfileSetPasswordInput,
+  ProfileSummary,
+  ProfileUpdateInput,
+  ProfilesListResult,
+} from "./profiles.ts";
 import { PullRequestReviewGuideResult } from "./pullRequestReviewGuide.ts";
 import {
   PullRequestActionInput,
@@ -695,6 +708,17 @@ export const WS_METHODS = {
   credentialsRemove: "credentials.remove",
   agentFeedbackAnswerRequest: "agentFeedback.answerRequest",
   guestShareCreate: "guestShare.create",
+  profilesList: "profiles.list",
+  profilesCreate: "profiles.create",
+  profilesAdopt: "profiles.adopt",
+  profilesUpdate: "profiles.update",
+  profilesDelete: "profiles.delete",
+  profilesStart: "profiles.start",
+  profilesStop: "profiles.stop",
+  profilesRestart: "profiles.restart",
+  profilesSetPassword: "profiles.setPassword",
+  profilesCreatePairingLink: "profiles.createPairingLink",
+  profilesGetBrowserHostSession: "profiles.getBrowserHostSession",
   scheduledTasksListWebhookDeliveries: "scheduledTasks.listWebhookDeliveries",
   scheduledTasksGetWebhookDelivery: "scheduledTasks.getWebhookDelivery",
 
@@ -2577,6 +2601,61 @@ const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   error: Schema.Union([GuestShareCreateError, EnvironmentAuthorizationError]),
 });
 
+const WsProfilesListRpc = Rpc.make(WS_METHODS.profilesList, {
+  payload: Schema.Struct({}),
+  success: ProfilesListResult,
+  error: Schema.Union([ProfileRpcError, EnvironmentAuthorizationError]),
+});
+const WsProfilesCreateRpc = Rpc.make(WS_METHODS.profilesCreate, {
+  payload: ProfileCreateInput,
+  success: ProfileSummary,
+  error: Schema.Union([ProfileRpcError, EnvironmentAuthorizationError]),
+});
+const WsProfilesAdoptRpc = Rpc.make(WS_METHODS.profilesAdopt, {
+  payload: ProfileAdoptInput,
+  success: ProfileSummary,
+  error: Schema.Union([ProfileRpcError, EnvironmentAuthorizationError]),
+});
+const WsProfilesUpdateRpc = Rpc.make(WS_METHODS.profilesUpdate, {
+  payload: ProfileUpdateInput,
+  success: ProfileSummary,
+  error: Schema.Union([ProfileRpcError, EnvironmentAuthorizationError]),
+});
+const WsProfilesDeleteRpc = Rpc.make(WS_METHODS.profilesDelete, {
+  payload: ProfileDeleteInput,
+  error: Schema.Union([ProfileRpcError, EnvironmentAuthorizationError]),
+});
+const WsProfilesStartRpc = Rpc.make(WS_METHODS.profilesStart, {
+  payload: ProfileIdInput,
+  success: ProfileSummary,
+  error: Schema.Union([ProfileRpcError, EnvironmentAuthorizationError]),
+});
+const WsProfilesStopRpc = Rpc.make(WS_METHODS.profilesStop, {
+  payload: ProfileIdInput,
+  success: ProfileSummary,
+  error: Schema.Union([ProfileRpcError, EnvironmentAuthorizationError]),
+});
+const WsProfilesRestartRpc = Rpc.make(WS_METHODS.profilesRestart, {
+  payload: ProfileIdInput,
+  success: ProfileSummary,
+  error: Schema.Union([ProfileRpcError, EnvironmentAuthorizationError]),
+});
+const WsProfilesSetPasswordRpc = Rpc.make(WS_METHODS.profilesSetPassword, {
+  payload: ProfileSetPasswordInput,
+  success: ProfileSummary,
+  error: Schema.Union([ProfileRpcError, EnvironmentAuthorizationError]),
+});
+const WsProfilesCreatePairingLinkRpc = Rpc.make(WS_METHODS.profilesCreatePairingLink, {
+  payload: ProfileIdInput,
+  success: ProfileCreatePairingLinkResult,
+  error: Schema.Union([ProfileRpcError, EnvironmentAuthorizationError]),
+});
+const WsProfilesGetBrowserHostSessionRpc = Rpc.make(WS_METHODS.profilesGetBrowserHostSession, {
+  payload: ProfileIdInput,
+  success: ProfileBrowserHostSessionResult,
+  error: Schema.Union([ProfileRpcError, EnvironmentAuthorizationError]),
+});
+
 const WsCredentialsListRpc = Rpc.make(WS_METHODS.credentialsList, {
   payload: Schema.Struct({}),
   success: CredentialsListResult,
@@ -2905,4 +2984,15 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2SubscribeThreadRpc,
   WsOrchestrationV2SubscribeCommandOutputRpc,
   WsOrchestrationV2SubscribePromptSuggestionRpc,
+  WsProfilesListRpc,
+  WsProfilesCreateRpc,
+  WsProfilesAdoptRpc,
+  WsProfilesUpdateRpc,
+  WsProfilesDeleteRpc,
+  WsProfilesStartRpc,
+  WsProfilesStopRpc,
+  WsProfilesRestartRpc,
+  WsProfilesSetPasswordRpc,
+  WsProfilesCreatePairingLinkRpc,
+  WsProfilesGetBrowserHostSessionRpc,
 ).middleware(RpcScopeAuthorization);

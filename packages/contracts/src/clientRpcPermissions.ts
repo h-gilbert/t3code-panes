@@ -102,6 +102,16 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [ORCHESTRATION_V2_WS_METHODS.forceStopThread]: AuthOrchestrationOperateScope,
   // A guest link hands thread access to someone outside, like a pairing link.
   [WS_METHODS.guestShareCreate]: AuthAccessWriteScope,
+  [WS_METHODS.profilesCreate]: AuthAccessWriteScope,
+  [WS_METHODS.profilesAdopt]: AuthAccessWriteScope,
+  [WS_METHODS.profilesUpdate]: AuthAccessWriteScope,
+  [WS_METHODS.profilesDelete]: AuthAccessWriteScope,
+  [WS_METHODS.profilesStart]: AuthAccessWriteScope,
+  [WS_METHODS.profilesStop]: AuthAccessWriteScope,
+  [WS_METHODS.profilesRestart]: AuthAccessWriteScope,
+  [WS_METHODS.profilesSetPassword]: AuthAccessWriteScope,
+  [WS_METHODS.profilesCreatePairingLink]: AuthAccessWriteScope,
+  [WS_METHODS.profilesGetBrowserHostSession]: AuthPreviewOperateScope,
   [WS_METHODS.peerLinksLink]: AuthAccessWriteScope,
   [WS_METHODS.peerLinksUnlink]: AuthAccessWriteScope,
   // A link lets every agent here reach the other environment: Settings' bar.

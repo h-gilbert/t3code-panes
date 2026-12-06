@@ -25,6 +25,8 @@ import {
   readManagedPolicyFile,
 } from "@t3tools/shared/managedPolicyFile";
 
+import * as Path from "effect/Path";
+import * as ServerConfig from "../config.ts";
 import { telemetryChannel } from "../config.ts";
 import * as ManagedLimits from "./managedLimits.ts";
 import * as ManagedProviders from "./managedProviders.ts";
@@ -64,13 +66,20 @@ export const loadedPolicy = Effect.fn("ManagedPolicy.loadedPolicy")(function* (
   };
 });
 
+export const PROFILE_POLICY_FILE_NAME = "profile-policy.json";
+
 /**
  * The organization whose policy switches `capability` off, or undefined when it is allowed.
  * Only an explicit `false` restricts.
  */
 export function deniedBy(
   policy: Pick<ManagedPolicy["Service"], "document">,
-  capability: "webhookTasks" | "telemetry" | "previewTunnel" | "worktreeLayoutCommands",
+  capability:
+    | "webhookTasks"
+    | "telemetry"
+    | "previewTunnel"
+    | "worktreeLayoutCommands"
+    | "profiles",
 ): string | undefined {
   return policy.document?.limits?.[capability] === false ? policy.document.organization : undefined;
 }
@@ -137,6 +146,8 @@ function summarizeLimits(
     browserCookieImport,
     previewTunnel,
     worktreeLayoutCommands,
+    projectsLocked,
+    profiles,
     providers,
     updates,
   } = document.limits ?? {};
@@ -150,6 +161,8 @@ function summarizeLimits(
     ...(browserCookieImport === undefined ? {} : { browserCookieImport }),
     ...(previewTunnel === undefined ? {} : { previewTunnel }),
     ...(worktreeLayoutCommands === undefined ? {} : { worktreeLayoutCommands }),
+    ...(projectsLocked === undefined ? {} : { projectsLocked }),
+    ...(profiles === undefined ? {} : { profiles }),
     ...(providers?.allowedDrivers === undefined && Object.keys(lockedInstanceFields).length === 0
       ? {}
       : {
@@ -186,6 +199,8 @@ const make = Effect.gen(function* () {
         )
       : Option.none<string>();
   const platform = yield* HostProcess.Platform;
+  const serverConfig = yield* Effect.serviceOption(ServerConfig.ServerConfig);
+  const pathService = yield* Path.Path;
   const policy = yield* Option.match(devPath, {
     onSome: load,
     onNone: () =>
@@ -193,9 +208,20 @@ const make = Effect.gen(function* () {
         ...ManagedProviders.knownDriverLabels().map(({ driver }) => driver),
         "grok",
       ]).pipe(
-        Effect.flatMap((found) =>
-          fromDocument(found?.source ?? managedPolicyPath(platform), found?.document),
-        ),
+        Effect.flatMap((found) => {
+          // A system-wide MDM policy always takes precedence over a per-profile policy file.
+          if (found !== undefined) {
+            return fromDocument(found.source, found.document);
+          }
+          if (Option.isSome(serverConfig)) {
+            const profilePolicyPath = pathService.join(
+              serverConfig.value.stateDir,
+              PROFILE_POLICY_FILE_NAME,
+            );
+            return load(profilePolicyPath);
+          }
+          return fromDocument(managedPolicyPath(platform), undefined);
+        }),
       ),
   });
   const path = policy.path;
