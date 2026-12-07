@@ -1082,6 +1082,7 @@ const WorkspacePane = memo(function WorkspacePane({
               onAddProject={openProjectPicker}
               scratchEnvironments={scratchEnvironments}
               onNewThread={startNewThread}
+              onNewProfileThread={openFreshDraft}
               onSelectThread={openExistingThread}
             />
           )}
@@ -1187,6 +1188,7 @@ export function ProjectPaneWorkspace({
     environmentLabels: new Map(
       environmentIdentities.map((environment) => [environment.environmentId, environment.label]),
     ),
+    projects,
   });
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const { isMacosDesktop, isWindowFullscreen } = useDesktopFullscreen();

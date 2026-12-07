@@ -6788,6 +6788,7 @@
   "048e601dc65cb033": "Open",
   "297f415036fbc412": "Historial",
   "7e31e7a5d97b6126": ["Nuevo hilo en ", ["projectName"]],
+  "b3df9a2fffe70033": ["New thread for ", ["profileLabel"]],
   "161d25b3e605e4c5": ["Mostrar hilos en ", ["projectName"]],
   "3d2983e031d7407d": ["Acciones para ", ["projectName"]],
   "6e7aa74f7cb37266": [
@@ -6853,6 +6854,7 @@
   "a744a11621d9e9df": "Browse threads",
   "5f2692444e27843b": "New thread on",
   "aed763efb0a6d555": "Nuevo hilo",
+  "ca3f0c787be9d29e": "Start thread in",
   "1c074ba133cbec28": "Ocultar proyecto de esta lista",
   "946196e49bad6204": "Finalizado",
   "228b07b02b920a48": [
@@ -21602,6 +21604,7 @@
   "c7a96a282279387e": "actualiza T3 Code en ese equipo",
   "4a537961b4c9ed6d": "sin conexión",
   "b65827a0bb2842d9": "requiere una actualización manual",
+  "2f357a6d7bfc0222": "updates from the fork release feed",
   "034c3b83bc55849a": ["en el canal ", ["channel"]],
   "9e1ce5b0b20181ef": "desactivado",
   "f484d07028f10b3b": "aún cargando",
@@ -21651,7 +21654,6 @@
   ],
   "95e8a42009e3e264": "Esta app no puede cambiar: su servidor no está conectado, así que no se puede comprobar su base de datos.",
   "87bfe43f232120be": ["ejecuta `", ["command"], "` allí"],
-  "2f357a6d7bfc0222": "updates from the fork release feed",
   "57b3e781016d3dff": "ejecuta una compilación preliminar",
   "c046472a4d7893f5": "cambia el canal de actualizaciones en ese equipo",
   "a939bb5278f574b8": "cambia la app de Mac en ese Mac",

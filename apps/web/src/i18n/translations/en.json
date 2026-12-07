@@ -6654,6 +6654,7 @@
   "048e601dc65cb033": "Open",
   "297f415036fbc412": "History",
   "7e31e7a5d97b6126": ["New thread in ", ["projectName"]],
+  "b3df9a2fffe70033": ["New thread for ", ["profileLabel"]],
   "161d25b3e605e4c5": ["Show threads in ", ["projectName"]],
   "3d2983e031d7407d": ["Actions for ", ["projectName"]],
   "6e7aa74f7cb37266": [
@@ -6719,6 +6720,7 @@
   "a744a11621d9e9df": "Browse threads",
   "5f2692444e27843b": "New thread on",
   "aed763efb0a6d555": "New thread",
+  "ca3f0c787be9d29e": "Start thread in",
   "1c074ba133cbec28": "Hide project from this list",
   "946196e49bad6204": "Settled",
   "228b07b02b920a48": [
@@ -21338,6 +21340,7 @@
   "c7a96a282279387e": "update T3 Code on that machine",
   "4a537961b4c9ed6d": "not connected",
   "b65827a0bb2842d9": "needs a manual update",
+  "2f357a6d7bfc0222": "updates from the fork release feed",
   "034c3b83bc55849a": ["on the ", ["channel"], " channel"],
   "9e1ce5b0b20181ef": "turned off",
   "f484d07028f10b3b": "still loading",
@@ -21384,7 +21387,6 @@
   ],
   "95e8a42009e3e264": "This app cannot switch: its server is not connected, so its database cannot be checked.",
   "87bfe43f232120be": ["run `", ["command"], "` there"],
-  "2f357a6d7bfc0222": "updates from the fork release feed",
   "57b3e781016d3dff": "runs a preview build",
   "c046472a4d7893f5": "change the update track on that machine",
   "a939bb5278f574b8": "switch the Mac app on that Mac",

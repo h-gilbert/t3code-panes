@@ -6836,6 +6836,7 @@
   "048e601dc65cb033": "Open",
   "297f415036fbc412": "Historique",
   "7e31e7a5d97b6126": ["Nouveau fil dans ", ["projectName"]],
+  "b3df9a2fffe70033": ["New thread for ", ["profileLabel"]],
   "161d25b3e605e4c5": ["Afficher les fils dans ", ["projectName"]],
   "3d2983e031d7407d": ["Actions pour ", ["projectName"]],
   "6e7aa74f7cb37266": [
@@ -6901,6 +6902,7 @@
   "a744a11621d9e9df": "Browse threads",
   "5f2692444e27843b": "New thread on",
   "aed763efb0a6d555": "Nouveau fil",
+  "ca3f0c787be9d29e": "Start thread in",
   "1c074ba133cbec28": "Masquer le projet de cette liste",
   "946196e49bad6204": "Terminé",
   "228b07b02b920a48": [
@@ -21720,6 +21722,7 @@
   "c7a96a282279387e": "mettez à jour T3 Code sur cette machine",
   "4a537961b4c9ed6d": "non connecté",
   "b65827a0bb2842d9": "nécessite une mise à jour manuelle",
+  "2f357a6d7bfc0222": "updates from the fork release feed",
   "034c3b83bc55849a": ["sur le canal ", ["channel"]],
   "9e1ce5b0b20181ef": "désactivé",
   "f484d07028f10b3b": "chargement en cours",
@@ -21769,7 +21772,6 @@
   ],
   "95e8a42009e3e264": "Cette app ne peut pas basculer : son serveur n’est pas connecté, sa base de données ne peut donc pas être vérifiée.",
   "87bfe43f232120be": ["lancez `", ["command"], "` sur cette machine"],
-  "2f357a6d7bfc0222": "updates from the fork release feed",
   "57b3e781016d3dff": "exécute un build preview",
   "c046472a4d7893f5": "changez le canal de mise à jour sur cette machine",
   "a939bb5278f574b8": "changez l’app Mac sur ce Mac",

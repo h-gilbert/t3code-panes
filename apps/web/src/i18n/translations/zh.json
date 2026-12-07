@@ -6164,6 +6164,7 @@
   "048e601dc65cb033": "Open",
   "297f415036fbc412": "历史",
   "7e31e7a5d97b6126": ["在 ", ["projectName"], " 中新建对话"],
+  "b3df9a2fffe70033": ["New thread for ", ["profileLabel"]],
   "161d25b3e605e4c5": ["显示 ", ["projectName"], " 中的对话"],
   "3d2983e031d7407d": [["projectName"], " 的操作"],
   "6e7aa74f7cb37266": [
@@ -6230,6 +6231,7 @@
   "a744a11621d9e9df": "Browse threads",
   "5f2692444e27843b": "New thread on",
   "aed763efb0a6d555": "新建会话",
+  "ca3f0c787be9d29e": "Start thread in",
   "1c074ba133cbec28": "从此列表中隐藏项目",
   "946196e49bad6204": "已归档",
   "228b07b02b920a48": [
@@ -20229,6 +20231,7 @@
   "c7a96a282279387e": "请在该机器上更新 T3 Code",
   "4a537961b4c9ed6d": "未连接",
   "b65827a0bb2842d9": "需要手动更新",
+  "2f357a6d7bfc0222": "updates from the fork release feed",
   "034c3b83bc55849a": ["使用 ", ["channel"], " 通道"],
   "9e1ce5b0b20181ef": "已关闭",
   "f484d07028f10b3b": "仍在加载",
@@ -20270,7 +20273,6 @@
   ],
   "95e8a42009e3e264": "此应用无法切换：其服务器未连接，因此无法检查其数据库。",
   "87bfe43f232120be": ["在那里运行 `", ["command"], "`"],
-  "2f357a6d7bfc0222": "updates from the fork release feed",
   "57b3e781016d3dff": "运行的是预览版",
   "c046472a4d7893f5": "请在该机器上更改更新通道",
   "a939bb5278f574b8": "需要在那台 Mac 上切换 Mac 应用",

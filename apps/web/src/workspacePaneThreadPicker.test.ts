@@ -337,15 +337,60 @@ describe("workspace pane thread picker", () => {
       } as unknown as ProfileSummary,
     ];
 
+    const emileScratchId = ProjectId.make("emile-scratch");
     expect(
       resolveWorkspaceProfileEnvironments({
         primaryEnvironmentId: environmentId,
         managedProfiles,
         serverConfigs,
         environmentLabels: new Map([[extraProfileEnvId, "Alex"]]),
+        projects: [
+          {
+            id: emileScratchId,
+            environmentId: emileEnvId,
+            title: "No project",
+            workspaceRoot: "/home/user/.t3-emile/scratch",
+            isScratch: true,
+          },
+          {
+            id: projectB,
+            environmentId: emileEnvId,
+            title: "TRAIND",
+            workspaceRoot: "/workspace/traind",
+          },
+          {
+            id: projectA,
+            environmentId: emileEnvId,
+            title: "Clocktower",
+            workspaceRoot: "/workspace/clocktower",
+          },
+        ],
       }),
     ).toEqual([
-      { environmentId: emileEnvId, label: "Emile" },
+      {
+        environmentId: emileEnvId,
+        label: "Emile",
+        projects: [
+          {
+            projectRef: { environmentId: emileEnvId, projectId: projectA },
+            title: "Clocktower",
+            workspaceRoot: "/workspace/clocktower",
+            isScratch: false,
+          },
+          {
+            projectRef: { environmentId: emileEnvId, projectId: projectB },
+            title: "TRAIND",
+            workspaceRoot: "/workspace/traind",
+            isScratch: false,
+          },
+          {
+            projectRef: { environmentId: emileEnvId, projectId: emileScratchId },
+            title: "No project",
+            workspaceRoot: "/home/user/.t3-emile/scratch",
+            isScratch: true,
+          },
+        ],
+      },
       { environmentId: extraProfileEnvId, label: "Alex" },
     ]);
 

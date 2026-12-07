@@ -21,12 +21,16 @@ import {
   type ProfileUpdatePatch,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { buildTailscaleHttpsBaseUrl, readTailscaleStatus } from "@t3tools/tailscale";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
@@ -124,6 +128,8 @@ function buildChildEnv(
   delete env.T3CODE_MODE;
   delete env.T3CODE_TRACE_FILE;
   delete env.T3CODE_BOOTSTRAP_FD;
+  delete env.T3CODE_TAILSCALE_SERVE;
+  delete env.T3CODE_TAILSCALE_SERVE_PORT;
   delete env.T3CODE_DEV_AUTH_TOKEN;
   delete env.T3CODE_DESKTOP_BOOTSTRAP_TOKEN;
   delete env.T3CODE_DESKTOP_BOOTSTRAP_SECRET;
@@ -404,9 +410,25 @@ const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const platform = yield* HostProcess.Platform;
+  const spawnerOption = yield* Effect.serviceOption(ChildProcessSpawner.ChildProcessSpawner);
   const lifecycleLock = yield* Semaphore.make(1);
   const children = new Map<ProfileId, ManagedChildProcess>();
   const selfCli = resolveSelfCliCommand();
+
+  const resolveTailscaleHttpsUrl = (port: number): Effect.Effect<string | null> => {
+    if (Option.isNone(spawnerOption)) return Effect.succeed(null);
+    return readTailscaleStatus.pipe(
+      Effect.map((status) =>
+        status.magicDnsName !== null
+          ? buildTailscaleHttpsBaseUrl({ magicDnsName: status.magicDnsName, servePort: port })
+          : null,
+      ),
+      Effect.timeoutOption(Duration.seconds(2)),
+      Effect.map((value) => (Option.isSome(value) ? value.value : null)),
+      Effect.orElseSucceed(() => null),
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawnerOption.value),
+    );
+  };
 
   const ensureAllowed = (operation: string): Effect.Effect<void, ProfileSupervisorError> => {
     const deniedOrg = ManagedPolicy.deniedBy(managedPolicy, "profiles");
@@ -509,6 +531,15 @@ const make = Effect.gen(function* () {
       }
     }
 
+    const tailscaleHttpsUrl =
+      profile.networkMode === "tailscale-lan"
+        ? yield* resolveTailscaleHttpsUrl(profile.port)
+        : null;
+    const rawNetworkUrls =
+      profile.networkMode === "tailscale-lan" ? collectNetworkUrls(profile.port) : [];
+    const networkUrls =
+      tailscaleHttpsUrl !== null ? [tailscaleHttpsUrl, ...rawNetworkUrls] : rawNetworkUrls;
+
     return {
       config: profile,
       status,
@@ -516,7 +547,7 @@ const make = Effect.gen(function* () {
       pid,
       serverVersion: runtimeInfo?.serverVersion ?? null,
       loopbackUrl: `http://127.0.0.1:${profile.port}`,
-      networkUrls: profile.networkMode === "tailscale-lan" ? collectNetworkUrls(profile.port) : [],
+      networkUrls,
       passwordUsername: passwordRecord?.username ?? null,
       githubAccount: parseGithubUserFromHostsYaml(ghHostsRaw),
       connectLinked,
@@ -556,6 +587,9 @@ const make = Effect.gen(function* () {
       "--host",
       hostBind,
       "--no-browser",
+      ...(profile.networkMode === "tailscale-lan"
+        ? ["--tailscale-serve", "--tailscale-serve-port", String(profile.port)]
+        : []),
       ...(config.devUrl ? ["--dev-url", config.devUrl.href] : []),
     ];
 

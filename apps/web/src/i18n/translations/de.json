@@ -6862,6 +6862,7 @@
   "048e601dc65cb033": "Open",
   "297f415036fbc412": "Verlauf",
   "7e31e7a5d97b6126": ["Neuer Thread in ", ["projectName"]],
+  "b3df9a2fffe70033": ["New thread for ", ["profileLabel"]],
   "161d25b3e605e4c5": ["Threads in ", ["projectName"], " anzeigen"],
   "3d2983e031d7407d": ["Aktionen für ", ["projectName"]],
   "6e7aa74f7cb37266": [
@@ -6927,6 +6928,7 @@
   "a744a11621d9e9df": "Browse threads",
   "5f2692444e27843b": "New thread on",
   "aed763efb0a6d555": "Neuer Thread",
+  "ca3f0c787be9d29e": "Start thread in",
   "1c074ba133cbec28": "Projekt aus dieser Liste ausblenden",
   "946196e49bad6204": "Erledigt",
   "228b07b02b920a48": [
@@ -21682,6 +21684,7 @@
   "c7a96a282279387e": "T3 Code auf diesem Rechner aktualisieren",
   "4a537961b4c9ed6d": "nicht verbunden",
   "b65827a0bb2842d9": "erfordert manuelles Update",
+  "2f357a6d7bfc0222": "updates from the fork release feed",
   "034c3b83bc55849a": ["im Kanal ", ["channel"]],
   "9e1ce5b0b20181ef": "ausgeschaltet",
   "f484d07028f10b3b": "lädt noch",
@@ -21731,7 +21734,6 @@
   ],
   "95e8a42009e3e264": "Diese App kann nicht wechseln: ihr Server ist nicht verbunden, daher kann ihre Datenbank nicht geprüft werden.",
   "87bfe43f232120be": ["führe dort `", ["command"], "` aus"],
-  "2f357a6d7bfc0222": "updates from the fork release feed",
   "57b3e781016d3dff": "verwendet einen Vorschau-Build",
   "c046472a4d7893f5": "Update-Kanal auf diesem Rechner ändern",
   "a939bb5278f574b8": "stelle die Mac-App auf diesem Mac um",

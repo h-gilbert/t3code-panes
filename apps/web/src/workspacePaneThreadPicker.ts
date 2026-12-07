@@ -10,6 +10,8 @@ import type {
   EnvironmentId,
   OrchestrationV2Subagent,
   ProfileSummary,
+  ProjectId,
+  ScopedProjectRef,
   ScopedThreadRef,
 } from "@t3tools/contracts";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
@@ -32,9 +34,17 @@ export interface WorkspaceThreadPickerProject {
   readonly memberProjectRefs: readonly ReturnType<typeof scopeProjectRef>[];
 }
 
+export interface WorkspaceThreadPickerProfileProject {
+  readonly projectRef: ScopedProjectRef;
+  readonly title: string;
+  readonly workspaceRoot: string;
+  readonly isScratch: boolean;
+}
+
 export interface WorkspaceThreadPickerProfile {
   readonly environmentId: EnvironmentId;
   readonly label: string;
+  readonly projects?: readonly WorkspaceThreadPickerProfileProject[];
 }
 
 /**
@@ -55,7 +65,33 @@ export function resolveWorkspaceProfileEnvironments(input: {
     }
   >;
   readonly environmentLabels?: ReadonlyMap<EnvironmentId, string>;
+  readonly projects?: readonly {
+    readonly id: ProjectId;
+    readonly environmentId: EnvironmentId;
+    readonly title: string;
+    readonly workspaceRoot: string;
+    readonly isScratch?: boolean | undefined;
+    readonly archivedAt?: string | null | undefined;
+  }[];
 }): readonly WorkspaceThreadPickerProfile[] {
+  const projectsByEnvironment = new Map<EnvironmentId, WorkspaceThreadPickerProfileProject[]>();
+  for (const project of input.projects ?? []) {
+    if (project.archivedAt != null) continue;
+    const list = projectsByEnvironment.get(project.environmentId) ?? [];
+    list.push({
+      projectRef: scopeProjectRef(project.environmentId, project.id),
+      title: project.title,
+      workspaceRoot: project.workspaceRoot,
+      isScratch: project.isScratch === true,
+    });
+    projectsByEnvironment.set(project.environmentId, list);
+  }
+  const sortProjects = (environmentId: EnvironmentId) =>
+    (projectsByEnvironment.get(environmentId) ?? []).toSorted((left, right) => {
+      if (left.isScratch !== right.isScratch) return left.isScratch ? 1 : -1;
+      return left.title.localeCompare(right.title);
+    });
+
   const byEnvironmentId = new Map<EnvironmentId, WorkspaceThreadPickerProfile>();
   for (const profile of input.managedProfiles) {
     const environmentId = profile.environmentId;
@@ -66,9 +102,11 @@ export function resolveWorkspaceProfileEnvironments(input: {
     ) {
       continue;
     }
+    const profileProjects = sortProjects(environmentId);
     byEnvironmentId.set(environmentId, {
       environmentId,
       label: profile.config.label,
+      ...(profileProjects.length > 0 ? { projects: profileProjects } : {}),
     });
   }
   const extra: WorkspaceThreadPickerProfile[] = [];
@@ -77,9 +115,11 @@ export function resolveWorkspaceProfileEnvironments(input: {
       continue;
     }
     if (config.managedPolicy?.limits?.profiles === false) {
+      const profileProjects = sortProjects(environmentId);
       extra.push({
         environmentId,
         label: input.environmentLabels?.get(environmentId) ?? config.environment.label,
+        ...(profileProjects.length > 0 ? { projects: profileProjects } : {}),
       });
     }
   }

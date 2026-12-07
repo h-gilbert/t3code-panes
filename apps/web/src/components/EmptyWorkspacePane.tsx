@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { msg, part, plural, T, useGT, useMessages, Var, type Msg } from "gt-react";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, ScopedProjectRef } from "@t3tools/contracts";
 import type { EnvironmentOption } from "./BranchToolbar.logic";
 import { EnvironmentMachineIcon } from "./EnvironmentMachineIcon";
 import {
   CalendarClockIcon,
   CircleCheckIcon,
+  FolderIcon,
   MessageSquareDashedIcon,
   FolderPlusIcon,
   LayersIcon,
@@ -73,6 +74,7 @@ export function EmptyWorkspacePane({
   onHideProject,
   onAddProject,
   onNewThread,
+  onNewProfileThread,
   scratchEnvironments,
   onSelectThread,
 }: {
@@ -90,6 +92,7 @@ export function EmptyWorkspacePane({
     project: SidebarProjectSnapshot | null,
     environmentId?: EnvironmentId,
   ) => void;
+  readonly onNewProfileThread?: (projectRef: ScopedProjectRef) => void;
   readonly onSelectThread: (thread: WorkspaceThreadPickerItem) => void;
 }) {
   const gt = useGT();
@@ -289,6 +292,59 @@ export function EmptyWorkspacePane({
       </DropdownMenu>
     ) : (
       button
+    );
+  };
+  const newProfileThreadButton = (profile: WorkspaceThreadPickerProfile, iconOnly = false) => {
+    const profileProjects = profile.projects ?? [];
+    if (!onNewProfileThread || profileProjects.length === 0) return null;
+    if (profileProjects.length === 1) {
+      const onlyProject = profileProjects[0]!;
+      return (
+        <Button
+          variant={iconOnly ? "ghost-muted" : "default"}
+          size={iconOnly ? "icon-micro" : "compact"}
+          aria-label={gt`New thread for ${{ profileLabel: profile.label }}`}
+          onClick={() => onNewProfileThread(onlyProject.projectRef)}
+        >
+          <PlusIcon aria-hidden />
+          {iconOnly ? null : <T>New thread</T>}
+        </Button>
+      );
+    }
+    const triggerButton = (
+      <Button
+        variant={iconOnly ? "ghost-muted" : "default"}
+        size={iconOnly ? "icon-micro" : "compact"}
+        aria-label={gt`New thread for ${{ profileLabel: profile.label }}`}
+      >
+        <PlusIcon aria-hidden />
+        {iconOnly ? null : <T>New thread</T>}
+      </Button>
+    );
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger render={triggerButton} />
+        <DropdownMenuContent align={iconOnly ? "start" : "end"}>
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>
+              <T>Start thread in</T>
+            </DropdownMenuLabel>
+            {profileProjects.map((project) => (
+              <DropdownMenuItem
+                key={`${project.projectRef.environmentId}:${project.projectRef.projectId}`}
+                onClick={() => onNewProfileThread(project.projectRef)}
+              >
+                {project.isScratch ? (
+                  <MessageSquareDashedIcon className="size-4 shrink-0" aria-hidden />
+                ) : (
+                  <FolderIcon className="size-4 shrink-0" aria-hidden />
+                )}
+                <span className="truncate">{project.title}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
     );
   };
   const renderProject = (project: SidebarProjectSnapshot) => (
@@ -510,25 +566,29 @@ export function EmptyWorkspacePane({
                 {profiles.map((profile) => {
                   const isSelectedProfile = activeProfile?.environmentId === profile.environmentId;
                   return (
-                    <button
+                    <div
                       key={profile.environmentId}
-                      type="button"
                       className={cn(
-                        ROW,
-                        "shrink-0 @lg/thread-browser:w-full",
+                        "group flex shrink-0 items-center rounded-md @lg/thread-browser:w-full",
                         isSelectedProfile && "bg-primary/10 text-primary",
                       )}
-                      aria-pressed={isSelectedProfile}
-                      onClick={() => showProfile(profile)}
                     >
-                      <UserIcon className="size-3.5 shrink-0" aria-hidden />
-                      <span className="truncate text-xs font-medium @lg/thread-browser:flex-1">
-                        {profile.label}
-                      </span>
-                      <span className="text-2xs tabular-nums text-muted-foreground">
-                        {openCountByProfile.get(profile.environmentId) ?? 0}
-                      </span>
-                    </button>
+                      <button
+                        type="button"
+                        className={cn(ROW, "min-w-0 flex-1")}
+                        aria-pressed={isSelectedProfile}
+                        onClick={() => showProfile(profile)}
+                      >
+                        <UserIcon className="size-3.5 shrink-0" aria-hidden />
+                        <span className="truncate text-xs font-medium @lg/thread-browser:flex-1">
+                          {profile.label}
+                        </span>
+                        <span className="text-2xs tabular-nums text-muted-foreground">
+                          {openCountByProfile.get(profile.environmentId) ?? 0}
+                        </span>
+                      </button>
+                      {newProfileThreadButton(profile, true)}
+                    </div>
                   );
                 })}
               </div>
@@ -564,7 +624,11 @@ export function EmptyWorkspacePane({
                     : gt`${{ openCount: scopedOpenCount }} open · ${{ settledCount: scopedSettledCount }} settled`}
               </p>
             </div>
-            {selected ? newThreadButton(selected) : null}
+            {selected
+              ? newThreadButton(selected)
+              : activeProfile
+                ? newProfileThreadButton(activeProfile)
+                : null}
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 pb-3 @lg/thread-browser:px-5">
             <div className="min-w-32 flex-1">

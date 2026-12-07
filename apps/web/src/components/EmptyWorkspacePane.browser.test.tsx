@@ -144,7 +144,10 @@ describe("EmptyWorkspacePane", () => {
 
   it("keeps collaborator profile threads in a dedicated Profiles section separate from admin lists", async () => {
     const emileEnvId = EnvironmentId.make("emile-env");
+    const emileTraindRef = scopeProjectRef(emileEnvId, traindId);
+    const emileClocktowerRef = scopeProjectRef(emileEnvId, clocktowerId);
     const onSelectThread = vi.fn();
+    const onNewProfileThread = vi.fn();
     const emileOpenThread: WorkspaceThreadPickerItem = {
       threadRef: scopeThreadRef(emileEnvId, ThreadId.make("emile-open")),
       title: "Emile mobile fix",
@@ -177,7 +180,26 @@ describe("EmptyWorkspacePane", () => {
       <EmptyWorkspacePane
         projects={projects}
         hiddenProjects={[]}
-        profiles={[{ environmentId: emileEnvId, label: "Emile" }]}
+        profiles={[
+          {
+            environmentId: emileEnvId,
+            label: "Emile",
+            projects: [
+              {
+                projectRef: emileClocktowerRef,
+                title: "Clocktower",
+                workspaceRoot: "/workspace/clocktower",
+                isScratch: false,
+              },
+              {
+                projectRef: emileTraindRef,
+                title: "TRAIND",
+                workspaceRoot: "/workspace/traind",
+                isScratch: false,
+              },
+            ],
+          },
+        ]}
         selectedProjectKey={null}
         threads={[...threads, emileOpenThread, emileSettledThread]}
         onSelectProject={vi.fn()}
@@ -186,6 +208,7 @@ describe("EmptyWorkspacePane", () => {
         onAddProject={vi.fn()}
         scratchEnvironments={[]}
         onNewThread={vi.fn()}
+        onNewProfileThread={onNewProfileThread}
         onSelectThread={onSelectThread}
       />,
       { router: false },
@@ -194,7 +217,7 @@ describe("EmptyWorkspacePane", () => {
     const allButton = screen.getByRole("button", { name: /All threads/ });
     const scheduledButton = screen.getByRole("button", { name: /Scheduled/ });
     const traindButton = screen.getByRole("button", { name: "Show threads in TRAIND" });
-    const emileButton = screen.getByRole("button", { name: /Emile/ });
+    const emileButton = screen.getByRole("button", { name: /^Emile/ });
 
     // Emile's threads do not leak into All threads, Scheduled, or TRAIND project counts.
     await expect.element(allButton).toHaveTextContent("All threads1");
@@ -215,5 +238,10 @@ describe("EmptyWorkspacePane", () => {
 
     await userEvent.click(screen.getByText("Emile mobile fix"));
     expect(onSelectThread).toHaveBeenCalledWith(emileOpenThread);
+
+    // Header "+ New thread" opens Emile's project picker and starts a thread directly on his profile.
+    await userEvent.click(screen.getByRole("button", { name: "New thread for Emile" }).nth(1));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Clocktower" }));
+    expect(onNewProfileThread).toHaveBeenCalledWith(emileClocktowerRef);
   });
 });
