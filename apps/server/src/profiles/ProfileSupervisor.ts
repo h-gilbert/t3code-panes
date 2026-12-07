@@ -119,6 +119,11 @@ function buildChildEnv(
   isElectron: boolean,
 ): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = { ...process.env };
+  delete env.T3CODE_PORT;
+  delete env.T3CODE_HOST;
+  delete env.T3CODE_MODE;
+  delete env.T3CODE_TRACE_FILE;
+  delete env.T3CODE_BOOTSTRAP_FD;
   delete env.T3CODE_DEV_AUTH_TOKEN;
   delete env.T3CODE_DESKTOP_BOOTSTRAP_TOKEN;
   delete env.T3CODE_DESKTOP_BOOTSTRAP_SECRET;
@@ -461,9 +466,11 @@ const make = Effect.gen(function* () {
       Effect.promise(() => readTextIfPresent(path.join(stateDir, "server-runtime.json"))),
       PasswordAuthStore.readPasswordAuthRecord(secretsDir),
       Effect.promise(() => readTextIfPresent(path.join(ghConfigDir, "hosts.yml"))),
-      Effect.promise(() => readTextIfPresent(path.join(secretsDir, CLOUD_LINKED_USER_ID))),
-      Effect.promise(() => readTextIfPresent(path.join(secretsDir, CLOUD_LINK_REVOKED))),
-      Effect.promise(() => readTextIfPresent(path.join(secretsDir, CLOUD_ENDPOINT_RUNTIME_CONFIG))),
+      Effect.promise(() => readTextIfPresent(path.join(secretsDir, `${CLOUD_LINKED_USER_ID}.bin`))),
+      Effect.promise(() => readTextIfPresent(path.join(secretsDir, `${CLOUD_LINK_REVOKED}.bin`))),
+      Effect.promise(() =>
+        readTextIfPresent(path.join(secretsDir, `${CLOUD_ENDPOINT_RUNTIME_CONFIG}.bin`)),
+      ),
     ]);
 
     const runtimeDecoded = runtimeRaw ? decodeChildServerRuntime(runtimeRaw) : undefined;
@@ -549,7 +556,6 @@ const make = Effect.gen(function* () {
       "--host",
       hostBind,
       "--no-browser",
-      ...(config.staticDir ? ["--static-dir", config.staticDir] : []),
       ...(config.devUrl ? ["--dev-url", config.devUrl.href] : []),
     ];
 
