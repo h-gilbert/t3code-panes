@@ -276,7 +276,11 @@ function createManagedProfileBrowserHostProgram(input: {
         Layer.provide(Socket.layerWebSocketConstructorGlobal),
         Layer.provide(RpcSerialization.layerJson),
       );
-      const client = yield* RpcClient.make(WsRpcGroup).pipe(Effect.provide(protocolLayer));
+      // Bind the socket protocol's scope to this `Effect.scoped` lifetime so the
+      // WebSocket stays open for `hostStream` and `eventsStream` instead of closing
+      // immediately after `RpcClient.make` returns.
+      const protocolContext = yield* Layer.build(protocolLayer);
+      const client = yield* RpcClient.make(WsRpcGroup).pipe(Effect.provide(protocolContext));
 
       const transferFailed = yield* Deferred.make<never, ManagedProfileBrowserHostError>();
       const runFork = Effect.runForkWith(yield* Effect.context<never>());
