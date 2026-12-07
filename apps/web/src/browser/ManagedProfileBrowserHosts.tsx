@@ -5,6 +5,8 @@ import {
   AuthPreviewOperateScope,
   type DesktopPreviewColorScheme,
   type EnvironmentId,
+  ORCHESTRATION_PROTOCOL_QUERY_PARAM,
+  ORCHESTRATION_PROTOCOL_VERSION,
   type PreviewSessionSnapshot,
   type ProfileId,
   type ProfileSummary,
@@ -12,6 +14,7 @@ import {
   WS_METHODS,
   WsRpcGroup,
 } from "@t3tools/contracts";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -65,10 +68,11 @@ interface ManagedProfileHostedTab {
   readonly height: number;
 }
 
-function toWebSocketUrl(httpBaseUrl: string, ticket: string): string {
+export function buildManagedProfileRpcSocketUrl(httpBaseUrl: string, ticket: string): string {
   const url = new URL("/ws", httpBaseUrl);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-  url.searchParams.set("ticket", ticket);
+  url.searchParams.set("wsTicket", ticket);
+  url.searchParams.set(ORCHESTRATION_PROTOCOL_QUERY_PARAM, String(ORCHESTRATION_PROTOCOL_VERSION));
   return url.href;
 }
 
@@ -90,7 +94,7 @@ async function fetchLoopbackRpcTicket(httpBaseUrl: string, accessToken: string):
   return body.ticket;
 }
 
-function snapshotToManagedTab(
+export function snapshotToManagedTab(
   environmentId: EnvironmentId,
   serverEpoch: string,
   snapshot: PreviewSessionSnapshot,
@@ -266,7 +270,7 @@ function createManagedProfileBrowserHostProgram(input: {
         try: () => fetchLoopbackRpcTicket(session.httpBaseUrl, session.accessToken),
         catch: (cause) => new ManagedProfileBrowserHostError({ stage: "ws-ticket", cause }),
       });
-      const wsUrl = toWebSocketUrl(session.httpBaseUrl, ticket);
+      const wsUrl = buildManagedProfileRpcSocketUrl(session.httpBaseUrl, ticket);
       const protocolLayer = RpcClient.layerProtocolSocket().pipe(
         Layer.provide(Socket.layerWebSocket(wsUrl)),
         Layer.provide(Socket.layerWebSocketConstructorGlobal),
@@ -274,9 +278,24 @@ function createManagedProfileBrowserHostProgram(input: {
       );
       const client = yield* RpcClient.make(WsRpcGroup).pipe(Effect.provide(protocolLayer));
 
+      const transferFailed = yield* Deferred.make<never, ManagedProfileBrowserHostError>();
+      const runFork = Effect.runForkWith(yield* Effect.context<never>());
       let connected = false;
+      const unsubscribeError = bridge.onRemoteHostError?.((failedEnvironmentId) => {
+        if (failedEnvironmentId !== profileEnvironmentId || !connected) return;
+        runFork(
+          Deferred.fail(
+            transferFailed,
+            new ManagedProfileBrowserHostError({
+              stage: "remote-host-transfer",
+              cause: new Error("Browser host HTTP transfer failed."),
+            }),
+          ),
+        );
+      });
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
+          unsubscribeError?.();
           if (connected) {
             connected = false;
             void bridge.disconnectRemoteHost?.(profileEnvironmentId).catch(() => {});
@@ -341,7 +360,9 @@ function createManagedProfileBrowserHostProgram(input: {
         }),
       );
 
-      yield* Effect.all([hostStream, eventsStream], { concurrency: "unbounded" });
+      yield* Effect.all([hostStream, eventsStream], { concurrency: "unbounded" }).pipe(
+        Effect.raceFirst(Deferred.await(transferFailed)),
+      );
     }),
   ).pipe(Effect.retry(Schedule.spaced("3 seconds")));
 }
@@ -408,6 +429,7 @@ function ManagedProfileBrowserHostConnection({
 function ManagedProfileIsolatedWebview({ tab }: { readonly tab: ManagedProfileHostedTab }) {
   // Always derive Electron partition & credentials strictly from `tab.environmentId` (never the host).
   const config = usePreviewWebviewConfig(tab.environmentId, tab.profileId, tab.browserScope);
+  const [initialSrc] = useState(() => tab.initialUrl);
   const webviewRef = useRef<ElectronWebview | null>(null);
   const leaseRef = useRef<AcquiredDesktopTab | null>(null);
 
@@ -455,10 +477,12 @@ function ManagedProfileIsolatedWebview({ tab }: { readonly tab: ManagedProfileHo
         })
         .catch(() => {});
     };
+    webview.addEventListener("did-attach", register);
     webview.addEventListener("dom-ready", register);
     register();
     return () => {
       disposed = true;
+      webview.removeEventListener("did-attach", register);
       webview.removeEventListener("dom-ready", register);
     };
   }, [config, tab.colorScheme, tab.runtimeTabId, tab.zoomFactor]);
@@ -475,14 +499,14 @@ function ManagedProfileIsolatedWebview({ tab }: { readonly tab: ManagedProfileHo
         height: tab.height,
         zIndex: -1,
         pointerEvents: "none",
-        opacity: 0.01,
       }}
     >
       <webview
         ref={(node) => {
           webviewRef.current = node as ElectronWebview | null;
         }}
-        src={tab.initialUrl}
+        {...({ allowpopups: "true" } as unknown as { readonly allowpopups?: boolean })}
+        src={initialSrc}
         partition={config.partition}
         preload={config.preloadUrl ?? undefined}
         webpreferences={config.webPreferences}
