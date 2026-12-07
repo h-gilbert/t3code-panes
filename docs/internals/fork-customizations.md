@@ -258,3 +258,7 @@ keeping attachment overflow held. Queue edits retain the original model selectio
 - Connected collaborator profiles appear in a dedicated **Profiles** section in `EmptyWorkspacePane`
   (one row per collaborator) rather than mixing their threads or profile-only projects into the
   admin's `All threads`, `Scheduled`, `No project`, or `Projects` lists.
+- Agents with full access can also inspect and manage collaborator profiles from chat via
+  `t3_profiles_list`, `t3_profile_manage`, and `t3_profile_configure`
+  (`apps/server/src/mcp/toolkits/profiles/`), including across linked environments via
+  `environmentId` and using `request_secret` (`passwordSecretRef`) for password logins.
