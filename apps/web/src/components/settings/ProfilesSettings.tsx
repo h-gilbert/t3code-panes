@@ -1,8 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
+import { useSearch } from "@tanstack/react-router";
 import {
   AuthAccessReadScope,
   AuthAccessWriteScope,
-  type EnvironmentId,
+  EnvironmentId,
+  resolveEnvironmentMachineKind,
   type ProfileBrowserMode,
   type ProfileNetworkMode,
   type ProfileProjectAssignment,
@@ -30,7 +32,7 @@ import {
   UnplugIcon,
   UsersIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { usePreviewWebviewConfig } from "~/browser/previewWebviewConfigState";
 import { requestConfirmDialog } from "~/confirmDialog";
@@ -44,6 +46,7 @@ import { useEnvironmentQuery } from "~/state/query";
 import { useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 
+import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { Alert, AlertDescription } from "../ui/alert";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -62,7 +65,8 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
-import { useSettingsScope } from "./SettingsScopeContext";
+import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
+import { useAccessEnvironment } from "./useAccessEnvironment";
 
 const CONFIGURABLE_DRIVERS: ReadonlyArray<{
   readonly driver: ProviderDriverKind;
@@ -114,12 +118,101 @@ function errorMessageFromResult(error: unknown, fallback: string): string {
 
 export function ProfilesSettings() {
   const gt = useGT();
-  const { environment } = useSettingsScope();
+  const linkedEnvironmentId = useSearch({
+    strict: false,
+    select: (search) =>
+      typeof search.machine === "string" ? EnvironmentId.make(search.machine) : null,
+  });
+  const [selectedEnvironmentId, setSelectedEnvironmentId] = useState(linkedEnvironmentId);
+  const { candidates: allCandidates, environment: resolvedEnvironment } =
+    useAccessEnvironment(selectedEnvironmentId);
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const candidates = allCandidates.filter(
+    (candidate) =>
+      candidate.environmentId === primaryEnvironmentId ||
+      candidate.environmentId === selectedEnvironmentId ||
+      candidate.serverConfig?.managedPolicy?.limits?.profiles !== false,
+  );
+  const targetEnvironmentId = (candidates.find(
+    (candidate) => candidate.environmentId === selectedEnvironmentId,
+  )?.environmentId ??
+    candidates.find((candidate) => candidate.environmentId === resolvedEnvironment?.environmentId)
+      ?.environmentId ??
+    candidates[0]?.environmentId ??
+    primaryEnvironmentId) as EnvironmentId | null;
+
+  const environmentPicker =
+    candidates.length > 1 && targetEnvironmentId !== null ? (
+      <div className="flex min-w-0 items-center gap-1.5 px-3 text-sm text-muted-foreground sm:px-4">
+        <span className="shrink-0">
+          <T>Showing profiles for</T>
+        </span>
+        <Select
+          value={targetEnvironmentId}
+          onValueChange={(next) => {
+            if (next !== null) setSelectedEnvironmentId(next);
+          }}
+        >
+          <SelectTrigger size="sm" className="w-auto max-w-72" aria-label={gt`Environment`}>
+            <SelectValue>
+              {(value: EnvironmentId) => {
+                const environment = candidates.find(
+                  (candidate) => candidate.environmentId === value,
+                );
+                return environment ? settingsScopeEnvironmentLabel(environment, candidates) : null;
+              }}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectPopup alignItemWithTrigger={false}>
+            {candidates.map((environment) => (
+              <SelectItem
+                hideIndicator
+                key={environment.environmentId}
+                value={environment.environmentId}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <EnvironmentMachineIcon
+                    aria-hidden
+                    kind={resolveEnvironmentMachineKind(environment.serverConfig)}
+                    className="size-3.5 shrink-0"
+                  />
+                  <span className="min-w-0 truncate">
+                    {settingsScopeEnvironmentLabel(environment, candidates)}
+                  </span>
+                  {environment.connection.phase !== "connected" ? (
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      <T>Offline</T>
+                    </span>
+                  ) : null}
+                </span>
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
+      </div>
+    ) : null;
+
+  // Keyed so dialogs, selection, and feedback never carry over across machines.
+  return (
+    <ProfilesSettingsContent
+      key={targetEnvironmentId ?? "none"}
+      targetEnvironmentId={targetEnvironmentId}
+      environmentPicker={environmentPicker}
+    />
+  );
+}
+
+function ProfilesSettingsContent({
+  targetEnvironmentId,
+  environmentPicker,
+}: {
+  readonly targetEnvironmentId: EnvironmentId | null;
+  readonly environmentPicker: ReactNode;
+}) {
+  const gt = useGT();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const { environments } = useEnvironments();
   const serverConfigs = useServerConfigs();
-  const targetEnvironmentId = (environment?.environmentId ??
-    primaryEnvironmentId) as EnvironmentId | null;
   const connectedWorkspaceEnvironmentIds = new Set(
     environments
       .filter((entry) => entry.environmentId !== primaryEnvironmentId)
@@ -213,6 +306,7 @@ export function ProfilesSettings() {
   if (targetEnvironmentId === null) {
     return (
       <SettingsPageContainer>
+        {environmentPicker}
         <p className="text-sm text-muted-foreground">
           <T>Connect an environment to manage collaborator profiles.</T>
         </p>
@@ -223,6 +317,7 @@ export function ProfilesSettings() {
   if (profilesDisabledByPolicy) {
     return (
       <SettingsPageContainer>
+        {environmentPicker}
         <Alert>
           <AlertDescription>
             <T>Profile management is disabled inside a managed profile environment.</T>
@@ -235,6 +330,7 @@ export function ProfilesSettings() {
   if (!canRead) {
     return (
       <SettingsPageContainer>
+        {environmentPicker}
         <Alert>
           <AlertDescription>
             <T>Your current session does not have permission to view profiles on this host.</T>
@@ -385,6 +481,7 @@ export function ProfilesSettings() {
 
   return (
     <SettingsPageContainer>
+      {environmentPicker}
       <div className="space-y-6">
         <SettingsSection
           id="profiles"
