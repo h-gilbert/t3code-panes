@@ -413,6 +413,88 @@ describe("workspace pane thread picker", () => {
       ),
     ).toBe(false);
   });
+
+  it("keeps a collaborator's own remote profile in the main workspace when they have no other projects or remotes", () => {
+    const localMacEnvId = EnvironmentId.make("emile-local-mac");
+    const remoteProfileEnvId = EnvironmentId.make("emile-jeff-profile");
+    const serverConfigs = new Map<EnvironmentId, ServerConfig>([
+      [
+        localMacEnvId,
+        {
+          environment: { label: "Emile's Mac" },
+          managedPolicy: undefined,
+        } as unknown as ServerConfig,
+      ],
+      [
+        remoteProfileEnvId,
+        {
+          environment: { label: "TRAIND (Jeff)" },
+          managedPolicy: { limits: { profiles: false } },
+        } as unknown as ServerConfig,
+      ],
+    ]);
+
+    // Collaborator with an empty local Mac (or only local scratch) sees their remote profile normally.
+    expect(
+      resolveWorkspaceProfileEnvironments({
+        primaryEnvironmentId: localMacEnvId,
+        managedProfiles: [],
+        serverConfigs,
+        projects: [
+          {
+            id: ProjectId.make("local-scratch"),
+            environmentId: localMacEnvId,
+            title: "No project",
+            workspaceRoot: "/Users/emile/.t3/scratch",
+            isScratch: true,
+          },
+          {
+            id: projectA,
+            environmentId: remoteProfileEnvId,
+            title: "TRAIND",
+            workspaceRoot: "/workspace/traind",
+          },
+        ],
+      }),
+    ).toEqual([]);
+
+    // Admin on another Mac that has its own local project still sees the collaborator separated.
+    expect(
+      resolveWorkspaceProfileEnvironments({
+        primaryEnvironmentId: localMacEnvId,
+        managedProfiles: [],
+        serverConfigs,
+        environmentLabels: new Map([[remoteProfileEnvId, "Emile"]]),
+        projects: [
+          {
+            id: projectB,
+            environmentId: localMacEnvId,
+            title: "My Local Project",
+            workspaceRoot: "/Users/admin/local",
+          },
+          {
+            id: projectA,
+            environmentId: remoteProfileEnvId,
+            title: "TRAIND",
+            workspaceRoot: "/workspace/traind",
+          },
+        ],
+      }),
+    ).toEqual([
+      {
+        environmentId: remoteProfileEnvId,
+        label: "Emile",
+        projects: [
+          {
+            projectRef: { environmentId: remoteProfileEnvId, projectId: projectA },
+            title: "TRAIND",
+            workspaceRoot: "/workspace/traind",
+            isScratch: false,
+          },
+        ],
+      },
+    ]);
+  });
 });
 
 describe("subagents in workspace lists", () => {

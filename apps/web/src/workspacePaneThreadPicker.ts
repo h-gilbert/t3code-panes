@@ -109,18 +109,39 @@ export function resolveWorkspaceProfileEnvironments(input: {
       ...(profileProjects.length > 0 ? { projects: profileProjects } : {}),
     });
   }
+  // Only separate remote managed-profile environments when this workspace also has
+  // admin-managed profiles or its own non-profile projects/remotes; otherwise the
+  // collaborator's remote profile is their main workspace and belongs in All threads.
+  const hasNonProfileRemote = Array.from(input.serverConfigs.entries()).some(
+    ([environmentId, config]) =>
+      environmentId !== input.primaryEnvironmentId &&
+      !byEnvironmentId.has(environmentId) &&
+      config.managedPolicy?.limits?.profiles !== false,
+  );
+  const hasNonProfileProject = (input.projects ?? []).some((project) => {
+    if (project.archivedAt != null || project.isScratch === true) return false;
+    if (byEnvironmentId.has(project.environmentId)) return false;
+    return (
+      input.serverConfigs.get(project.environmentId)?.managedPolicy?.limits?.profiles !== false
+    );
+  });
+  const separateRemoteProfiles =
+    byEnvironmentId.size > 0 || hasNonProfileRemote || hasNonProfileProject;
+
   const extra: WorkspaceThreadPickerProfile[] = [];
-  for (const [environmentId, config] of input.serverConfigs) {
-    if (environmentId === input.primaryEnvironmentId || byEnvironmentId.has(environmentId)) {
-      continue;
-    }
-    if (config.managedPolicy?.limits?.profiles === false) {
-      const profileProjects = sortProjects(environmentId);
-      extra.push({
-        environmentId,
-        label: input.environmentLabels?.get(environmentId) ?? config.environment.label,
-        ...(profileProjects.length > 0 ? { projects: profileProjects } : {}),
-      });
+  if (separateRemoteProfiles) {
+    for (const [environmentId, config] of input.serverConfigs) {
+      if (environmentId === input.primaryEnvironmentId || byEnvironmentId.has(environmentId)) {
+        continue;
+      }
+      if (config.managedPolicy?.limits?.profiles === false) {
+        const profileProjects = sortProjects(environmentId);
+        extra.push({
+          environmentId,
+          label: input.environmentLabels?.get(environmentId) ?? config.environment.label,
+          ...(profileProjects.length > 0 ? { projects: profileProjects } : {}),
+        });
+      }
     }
   }
   extra.sort((left, right) => left.label.localeCompare(right.label));
