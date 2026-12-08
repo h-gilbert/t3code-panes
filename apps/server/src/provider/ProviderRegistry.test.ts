@@ -2376,6 +2376,33 @@ it.layer(
         );
       });
 
+      it("adopts a freshly read Google account email onto a cached account without one", () => {
+        const probeWithEmail = {
+          ...restartProbe,
+          auth: { status: "unknown", type: "oauth-personal", email: "user@example.com" },
+        } as const satisfies ServerProvider;
+        const merged = ProviderRegistry.mergeProviderSnapshot(signedIn, probeWithEmail);
+        assert.deepStrictEqual(merged.auth, {
+          ...signedIn.auth,
+          email: "user@example.com",
+        });
+
+        const updatedEmail = ProviderRegistry.mergeProviderSnapshot(merged, {
+          ...restartProbe,
+          auth: { status: "unknown", type: "oauth-personal", email: "other@example.com" },
+        });
+        assert.deepStrictEqual(updatedEmail.auth, {
+          ...signedIn.auth,
+          email: "other@example.com",
+        });
+
+        // A fallback snapshot before the first check completes preserves the cached email.
+        assert.deepStrictEqual(
+          ProviderRegistry.mergeProviderSnapshot(merged, restartProbe).auth,
+          merged.auth,
+        );
+      });
+
       it("does not invent an account after sign-out, disable, uninstall, or for other providers", () => {
         const untouched = [
           { ...restartProbe, auth: { status: "unauthenticated" } },
