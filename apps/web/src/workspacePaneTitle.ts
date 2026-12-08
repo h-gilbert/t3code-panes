@@ -1,4 +1,9 @@
-import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  ScopedProjectRef,
+  ScopedThreadRef,
+  ThreadId,
+} from "@t3tools/contracts";
 
 interface ThreadTitleSource {
   readonly title: string;
@@ -8,6 +13,32 @@ interface WorkspaceDraftThreadIdentity {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly promotedTo?: ScopedThreadRef | null;
+}
+
+interface WorkspacePaneProjectCandidate {
+  readonly projectKey: string;
+  readonly memberProjectRefs: ReadonlyArray<ScopedProjectRef>;
+}
+
+export function resolveWorkspacePaneHeaderProject<
+  TProject extends WorkspacePaneProjectCandidate,
+>(input: {
+  readonly projects: ReadonlyArray<TProject>;
+  readonly selectedProjectKey: string | null;
+  readonly targetProjectRef: ScopedProjectRef | null;
+}): TProject | null {
+  if (input.targetProjectRef !== null) {
+    const matched = input.projects.find((project) =>
+      project.memberProjectRefs.some(
+        (member) =>
+          member.environmentId === input.targetProjectRef!.environmentId &&
+          member.projectId === input.targetProjectRef!.projectId,
+      ),
+    );
+    if (matched) return matched;
+  }
+  if (input.selectedProjectKey === null) return null;
+  return input.projects.find((project) => project.projectKey === input.selectedProjectKey) ?? null;
 }
 
 export function resolveWorkspacePaneThreadTitle(

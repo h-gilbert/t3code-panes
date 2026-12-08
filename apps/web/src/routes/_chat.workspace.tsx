@@ -149,7 +149,10 @@ import {
   resolveWorkspaceGridColumnCount,
   resolveWorkspaceGridLeadRowSpan,
 } from "../workspacePaneLayout";
-import { resolveWorkspaceDraftThreadRef } from "../workspacePaneTitle";
+import {
+  resolveWorkspaceDraftThreadRef,
+  resolveWorkspacePaneHeaderProject,
+} from "../workspacePaneTitle";
 import {
   buildWorkspaceThreadPickerItems,
   createWorkspaceRunningSubagentsAtomFamily,
@@ -574,6 +577,18 @@ const WorkspacePane = memo(function WorkspacePane({
   const draftRequestVersionRef = useRef(0);
   const serverThreadRef = paneTarget && "threadId" in paneTarget ? paneTarget : null;
   const serverThreadShell = useQuietThreadShell(serverThreadRef);
+  const draftId = paneTarget && "draftId" in paneTarget ? paneTarget.draftId : null;
+  const draftProjectEnvironmentId = useComposerDraftStore((state) =>
+    draftId ? (state.getDraftSession(draftId)?.environmentId ?? null) : null,
+  );
+  const draftProjectId = useComposerDraftStore((state) =>
+    draftId ? (state.getDraftSession(draftId)?.projectId ?? null) : null,
+  );
+  const targetProjectRef = serverThreadShell
+    ? scopeProjectRef(serverThreadShell.environmentId, serverThreadShell.projectId)
+    : draftProjectEnvironmentId !== null && draftProjectId !== null
+      ? scopeProjectRef(draftProjectEnvironmentId, draftProjectId)
+      : null;
   const openFreshDraft = useStableCallback((projectRef: ScopedProjectRef) => {
     const requestVersion = ++draftRequestVersionRef.current;
     const freshDraft = { draftId: newDraftId(), threadId: newThreadId() };
@@ -607,6 +622,11 @@ const WorkspacePane = memo(function WorkspacePane({
   );
   const selectedProject = (() =>
     projects.find((project) => project.projectKey === projectKey) ?? null)();
+  const headerProject = resolveWorkspacePaneHeaderProject({
+    projects,
+    selectedProjectKey: projectKey,
+    targetProjectRef,
+  });
   const [menuProjects, hiddenMenuProjects] = (() => {
     const hiddenKeys = new Set(hiddenPickerProjectKeys);
     // Archived and collaborator-profile-only projects stay out of the main project menu.
@@ -809,11 +829,11 @@ const WorkspacePane = memo(function WorkspacePane({
               }
               aria-label={gt`Change project for pane ${{ paneNumber }}`}
             >
-              {selectedProject ? (
-                <ProjectFavicon project={selectedProject} className="size-3 shrink-0" />
+              {headerProject ? (
+                <ProjectFavicon project={headerProject} className="size-3 shrink-0" />
               ) : null}
               <span className="truncate">
-                {selectedProject?.displayName ?? <T>Choose project</T>}
+                {headerProject?.displayName ?? <T>Choose project</T>}
               </span>
               <ChevronDownIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
             </DropdownMenuTrigger>
@@ -904,7 +924,9 @@ const WorkspacePane = memo(function WorkspacePane({
                       render={
                         <div
                           className={
-                            project.projectKey === projectKey ? "bg-foreground/[0.08]" : undefined
+                            project.projectKey === headerProject?.projectKey
+                              ? "bg-foreground/[0.08]"
+                              : undefined
                           }
                         />
                       }
