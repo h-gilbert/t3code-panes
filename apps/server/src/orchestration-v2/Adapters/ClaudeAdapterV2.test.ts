@@ -301,6 +301,7 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
         nativeThreadId: "browser-policy",
         resume: false,
         cwd: "/workspace",
+        mcpServers: { "t3-code": { type: "http", url: "http://127.0.0.1/mcp" } },
         browserToolsAvailable,
       });
       assert.isObject(options.systemPrompt);

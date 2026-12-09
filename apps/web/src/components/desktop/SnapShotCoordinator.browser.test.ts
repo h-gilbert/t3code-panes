@@ -22,6 +22,7 @@ import {
   beginSnapShotAnimationWhenReady,
   deliverSnapShot,
   dismissFailedSnapShot,
+  resolveExistingSnapShotTarget,
   resolveSnapShotAttachmentTarget,
   resolveSnapShotDeliveryTarget,
 } from "./SnapShotCoordinator";
@@ -82,6 +83,21 @@ function setup(): Disposable {
     },
   };
 }
+
+describe("window capture target resolution", () => {
+  it("follows a draft to its promoted server thread", () => {
+    using _env = setup();
+    const draftId = DraftId.make("snap-shot-draft");
+    const promotedRef = scopeThreadRef(environmentId, ThreadId.make("snap-shot-promoted-thread"));
+    const store = useComposerDraftStore.getState();
+    store.setProjectDraftThreadId(projectRef, draftId, {
+      threadId: ThreadId.make("snap-shot-draft-thread"),
+    });
+    store.markDraftThreadPromoting(draftId, promotedRef);
+
+    expect(resolveExistingSnapShotTarget(draftId, null)).toEqual(promotedRef);
+  });
+});
 
 describe("window capture failures", () => {
   it("does not resurrect a failed capture when its draft becomes ready later", async () => {

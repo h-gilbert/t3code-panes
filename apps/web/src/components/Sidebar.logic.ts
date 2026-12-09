@@ -1624,14 +1624,3 @@ export function threadGroupDestinations(input: {
       machines.size > 1 ? input.environmentLabel(destination.projectRef.environmentId) : null,
   }));
 }
-
-export function resolveSidebarThreadSection(input: {
-  readonly snoozed: boolean;
-  readonly settled: boolean;
-  readonly pinned: boolean;
-}): SidebarSection {
-  if (input.snoozed) return "snoozed";
-  if (input.settled) return "settled";
-  if (input.pinned) return "pinned";
-  return "active";
-}
