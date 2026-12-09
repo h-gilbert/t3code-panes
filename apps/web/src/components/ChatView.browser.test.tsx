@@ -1024,7 +1024,7 @@ it("opening Settings without a page event closes the composer model picker", asy
     document.querySelectorAll<HTMLElement>("[data-chat-provider-model-picker]"),
   ).find((element) => element.checkVisibility());
   if (!trigger) throw new Error("composer model picker trigger missing");
-  await userEvent.click(trigger);
+  await act(() => trigger.click());
   const search = page.getByPlaceholder("Search models...");
   await expect.element(search).toBeVisible();
 
