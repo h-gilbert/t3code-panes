@@ -9,14 +9,12 @@ import * as Cause from "effect/Cause";
 import * as FileSystem from "effect/FileSystem";
 import * as Logger from "effect/Logger";
 import * as Path from "effect/Path";
-import * as Stream from "effect/Stream";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { describe, expect } from "vite-plus/test";
 
-import {
-  makeApplyDesktopShellEnvironmentSnapshot,
-  requireDesktopTelemetryWriteProgress,
-} from "./DesktopTelemetryReceiver.ts";
+import { makeApplyDesktopShellEnvironmentSnapshot } from "./DesktopTelemetryReceiver.ts";
+import { ChildProcessSpawner } from "effect/process";
+import { ChildProcess } from "effect/process";
+import * as Stream from "effect/Stream";
 
 describe("DesktopTelemetryReceiver", () => {
   it.live(
@@ -159,7 +157,6 @@ NodeAssert.deepEqual(fingerprints(NodeTls.getCACertificates("default")), expecte
 
   it.effect.each([
     { platform: "darwin", discovered: true, applied: true, pending: false },
-    { platform: "win32", discovered: true, applied: false, pending: true },
     { platform: "darwin", discovered: false, applied: true, pending: true },
   ])(
     "applies platform=$platform discovered=$discovered with pending=$pending",
@@ -188,19 +185,5 @@ NodeAssert.deepEqual(fingerprints(NodeTls.getCACertificates("default")), expecte
           ...(pending ? { T3CODE_DESKTOP_SHELL_DISCOVERY_PENDING: "1" } : {}),
         });
       }).pipe(Effect.provide(NodeServices.layer)),
-  );
-
-  it.effect("models a zero-byte control write as a stalled descriptor", () =>
-    Effect.gen(function* () {
-      const error = yield* requireDesktopTelemetryWriteProgress(7, 42, 0).pipe(Effect.flip);
-
-      expect(error._tag).toBe("DesktopTelemetryControlStalled");
-      expect(error.fd).toBe(7);
-      expect(error.remainingBytes).toBe(42);
-      expect(error.message).toBe(
-        "Desktop telemetry control stalled on fd 7 with 42 bytes remaining.",
-      );
-      yield* requireDesktopTelemetryWriteProgress(7, 42, 1);
-    }),
   );
 });

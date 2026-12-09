@@ -23,6 +23,9 @@ import {
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { buildTailscaleHttpsBaseUrl, readTailscaleStatus } from "@t3tools/tailscale";
 import * as Context from "effect/Context";
+import * as NodeTimers from "node:timers";
+import * as Clock from "effect/Clock";
+import { FetchHttpClient, HttpClient } from "effect/http";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -39,7 +42,6 @@ import {
   CLOUD_ENDPOINT_RUNTIME_CONFIG,
   CLOUD_LINK_REVOKED,
   CLOUD_LINKED_USER_ID,
-  decodeRuntimeConfig,
 } from "../cloud/config.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -70,6 +72,10 @@ interface ManagedChildProcess {
   lastError: string | null;
   stopping: boolean;
 }
+
+const decodeLegacyEndpoint = Schema.decodeOption(
+  Schema.fromJsonString(Schema.Struct({ hostname: Schema.optional(Schema.String) })),
+);
 
 const CliPairingJson = Schema.Struct({
   credential: Schema.String,
@@ -279,15 +285,13 @@ async function inspectAdoptedDirectory(baseDir: string): Promise<{
   };
 }
 
-async function probeLoopbackHealth(port: number): Promise<boolean> {
-  try {
-    const response = await fetch(`http://127.0.0.1:${port}/api/auth/session`, {
-      signal: AbortSignal.timeout(1_000),
-    });
-    return response.ok;
-  } catch {
-    return false;
-  }
+function probeLoopbackHealth(port: number) {
+  return HttpClient.get(`http://127.0.0.1:${port}/api/auth/session`).pipe(
+    Effect.map((response) => response.status >= 200 && response.status < 300),
+    Effect.timeout("1 second"),
+    Effect.orElseSucceed(() => false),
+    Effect.provide(FetchHttpClient.layer),
+  );
 }
 
 async function stopChildGracefully(managed: ManagedChildProcess): Promise<void> {
@@ -296,7 +300,8 @@ async function stopChildGracefully(managed: ManagedChildProcess): Promise<void> 
     return;
   }
   await new Promise<void>((resolve) => {
-    const forceTimer = setTimeout(() => {
+    // @effect-diagnostics-next-line globalTimers:off -- The child exit handler cancels this real process deadline.
+    const forceTimer = NodeTimers.setTimeout(() => {
       try {
         managed.child.kill("SIGKILL");
       } catch {
@@ -336,7 +341,8 @@ function runCliJson(input: {
         );
         let stdout = "";
         let stderr = "";
-        const timeout = setTimeout(() => {
+        // @effect-diagnostics-next-line globalTimers:off -- The child exit handler cancels this real process deadline.
+        const timeout = NodeTimers.setTimeout(() => {
           child.kill("SIGKILL");
           reject(new Error("Timed out running profile auth helper."));
         }, 15_000);
@@ -525,7 +531,7 @@ const make = Effect.gen(function* () {
     const connectLinked = Boolean(linkedUserIdRaw?.trim()) && !revokedRaw?.trim();
     let connectHostname: string | null = null;
     if (connectLinked && endpointConfigRaw) {
-      const parsed = decodeRuntimeConfig(endpointConfigRaw);
+      const parsed = decodeLegacyEndpoint(endpointConfigRaw);
       if (parsed._tag === "Some" && parsed.value.hostname) {
         connectHostname = parsed.value.hostname;
       }
@@ -571,7 +577,7 @@ const make = Effect.gen(function* () {
     yield* writeManagedFiles(profile);
 
     // Avoid colliding with an already-running external process on an adopted directory.
-    const alreadyListening = yield* Effect.promise(() => probeLoopbackHealth(profile.port));
+    const alreadyListening = yield* probeLoopbackHealth(profile.port);
     if (alreadyListening) {
       return yield* summarize(profile);
     }
@@ -608,7 +614,7 @@ const make = Effect.gen(function* () {
     const managed: ManagedChildProcess = {
       child,
       pid: child.pid,
-      startedAt: IsoDateTime.make(new Date().toISOString()),
+      startedAt: IsoDateTime.make(DateTime.formatIso(yield* DateTime.now)),
       status: "starting",
       lastError: null,
       stopping: false,
@@ -638,12 +644,12 @@ const make = Effect.gen(function* () {
     });
 
     // Wait up to 12s for the child HTTP endpoint to start answering.
-    const ready = yield* Effect.promise(async () => {
-      const deadline = Date.now() + 12_000;
-      while (Date.now() < deadline) {
+    const ready = yield* Effect.gen(function* () {
+      const deadline = (yield* Clock.currentTimeMillis) + 12_000;
+      while ((yield* Clock.currentTimeMillis) < deadline) {
         if (managed.status === "error" || managed.stopping) return false;
-        if (await probeLoopbackHealth(profile.port)) return true;
-        await new Promise((resolve) => setTimeout(resolve, 250));
+        if (yield* probeLoopbackHealth(profile.port)) return true;
+        yield* Effect.sleep("250 millis");
       }
       return false;
     });

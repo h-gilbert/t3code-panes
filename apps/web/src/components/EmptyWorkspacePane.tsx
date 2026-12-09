@@ -16,7 +16,7 @@ import {
   UserIcon,
 } from "lucide-react";
 import type { SidebarProjectSnapshot } from "../sidebarProjectGrouping";
-import type { SidebarThreadStatus } from "./Sidebar.logic";
+import type { ThreadListStatus as SidebarThreadStatus } from "@t3tools/client-runtime/state/thread-status";
 import {
   filterWorkspaceThreadPickerItems,
   type WorkspaceThreadPickerItem,

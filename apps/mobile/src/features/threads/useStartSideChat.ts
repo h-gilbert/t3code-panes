@@ -24,8 +24,6 @@ import { msg, useGT } from "gt-react-native";
 import { m } from "../../i18n/messages";
 
 import * as Dialog from "../../components/ui/Dialog";
-import { resolveMobileCreationSource } from "../../lib/mobileClientOrigin";
-import { serverEnvironment } from "../../state/server";
 import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
@@ -52,7 +50,7 @@ export type SideChatMessage = Pick<
  * it like any linked thread. Resolves false when the side chat did not start. `settings` are
  * what the parent's composer would send, which its thread gets only on its next send.
  */
-export function useStartSideChat() {
+export function useStartSideChat(creationSource: "ios" | "mobile" = "mobile") {
   const gt = useGT();
   const forkSideChat = useAtomCommand(threadEnvironment.forkSideChat, { reportFailure: false });
   const deleteThread = useAtomCommand(threadEnvironment.delete, { reportFailure: false });
@@ -86,10 +84,6 @@ export function useStartSideChat() {
     };
     // Stored before sending so an app restart while the fork is in flight still resends it.
     unconfirmedForks.write(source, { targetThreadId, commandId });
-    const creationSource = resolveMobileCreationSource(
-      appAtomRegistry.get(serverEnvironment.configValueAtom(source.environmentId))?.environment
-        .capabilities,
-    );
     const fork = await forkSideChat({
       environmentId: source.environmentId,
       input: {
@@ -162,6 +156,9 @@ export function useStartSideChat() {
         runtimeMode: settings.runtimeMode,
         interactionMode: "default",
         createdAt: new Date().toISOString(),
+        // The server confirms a resent command id from its receipt, so a lost reply cannot
+        // restore a question it already accepted.
+        resendUntilAnswered: true,
       },
     });
     if (turn._tag === "Failure") {

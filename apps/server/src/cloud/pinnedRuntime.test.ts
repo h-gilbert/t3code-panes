@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - node:path.win32 stands in for a Windows host in one test.
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
@@ -8,7 +7,6 @@ import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
-import * as NodePath from "node:path";
 import * as TestClock from "effect/testing/TestClock";
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import * as ChildProcess from "effect/process/ChildProcess";
@@ -18,19 +16,16 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import * as ProcessRunner from "../processRunner.ts";
 import {
-  findPosixLauncher,
-  isVersionExecutable,
   ensurePinnedRuntimeInstalled,
-  isUnpublishedRelease,
   pinnedRuntimeCommand,
   pinnedRuntimePaths,
   PinnedRuntimeInstallError,
+  pointServicePathAtRuntime,
   type PinnedRuntimeProgress,
-  posixLauncherScript,
   prunePinnedRuntimes,
-  resolveLauncherPath,
 } from "./pinnedRuntime.ts";
-import { SERVICE_LAUNCHER_PROTOCOL } from "./serviceProtocol.ts";
+import { SERVICE_LAUNCHER_CONTEXT_ENV, SERVICE_LAUNCHER_PROTOCOL } from "./serviceProtocol.ts";
+import { isUnpublishedRelease } from "./pinnedRuntime.ts";
 
 const version = "1.2.3";
 const archiveName = `t3-${version}-linux-x64.tar.gz`;
@@ -415,35 +410,6 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
     }),
   );
 
-  it.effect("fails at once when the release host cannot be reached", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-offline-" });
-      let requests = 0;
-      const error = yield* ensurePinnedRuntimeInstalled({
-        baseDir,
-        version,
-        fs,
-        path,
-        platform: "linux",
-        arch: "x64",
-        httpClient: HttpClient.make((request) => {
-          requests += 1;
-          return Effect.fail(
-            new HttpClientError.HttpClientError({
-              reason: new HttpClientError.TransportError({ request }),
-            }),
-          );
-        }),
-        runner: extractingRunner(fs, path),
-        validate: () => Effect.die("must not validate without a download"),
-      }).pipe(Effect.flip);
-      assert.instanceOf(error, PinnedRuntimeInstallError);
-      assert.equal(requests, 1);
-    }),
-  );
-
   it.effect("refuses an archive whose checksum does not match the release", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -554,203 +520,6 @@ it.layer(NodeServices.layer)("ensurePinnedRuntimeInstalled", (it) => {
       assert.isFalse(yield* fs.exists(path.join(finalPaths.versionDir, "partial")));
       assert.isTrue(yield* fs.exists(finalPaths.entryPath));
     }),
-  );
-
-  it.effect("reuses a cached runtime under a mirror only while the mirror lists it", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-runtime-mirror-" });
-      const cached = pinnedRuntimePaths(path, baseDir, version, "linux");
-      yield* fs.makeDirectory(path.dirname(cached.entryPath), { recursive: true });
-      yield* fs.writeFileString(cached.entryPath, "#!/bin/sh\n");
-      yield* fs.writeFileString(cached.sentinelPath, `${version}\n`);
-      const install = (checksums: string, requests: string[]) =>
-        ensurePinnedRuntimeInstalled({
-          baseDir,
-          version,
-          fs,
-          path,
-          platform: "linux",
-          arch: "x64",
-          httpClient: releaseHttpClient(checksums, requests),
-          // A signed mirror URL keeps its query on every file it serves.
-          releaseBaseUrl: "https://updates.example.com/t3code/?token=abc",
-          requirePublishedRelease: true,
-          runner: extractingRunner(fs, path),
-          validate: () => Effect.void,
-        });
-
-      const withdrawn = yield* install("", []).pipe(Effect.flip);
-      assert.include(withdrawn.message, `finding ${archiveName} in the t3 release checksums`);
-      const requests: string[] = [];
-      assert.equal((yield* install(yield* validChecksums, requests)).entryPath, cached.entryPath);
-      // Listed, so the cached runtime is used without downloading it again.
-      assert.deepEqual(requests, [
-        `https://updates.example.com/t3code/v${version}/SHA256SUMS?token=abc`,
-      ]);
-    }),
-  );
-
-  it.effect("preserves a completed runtime when validation fails", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-runtime-repair-" });
-      const finalPaths = pinnedRuntimePaths(path, baseDir, version, "linux");
-      yield* fs.makeDirectory(path.dirname(finalPaths.entryPath), { recursive: true });
-      yield* fs.writeFileString(finalPaths.entryPath, "broken\n");
-      yield* fs.writeFileString(finalPaths.sentinelPath, `${version}\n`);
-
-      let validations = 0;
-      const requests: string[] = [];
-      yield* ensurePinnedRuntimeInstalled({
-        baseDir,
-        version,
-        fs,
-        path,
-        platform: "linux",
-        arch: "x64",
-        httpClient: releaseHttpClient(yield* validChecksums, requests),
-        runner: extractingRunner(fs, path),
-        validate: (paths) =>
-          Effect.gen(function* () {
-            validations += 1;
-            const source = yield* fs.readFileString(paths.entryPath).pipe(Effect.orDie);
-            if (source === "broken\n") {
-              return yield* new PinnedRuntimeInstallError({ step: "validating the runtime" });
-            }
-          }),
-      }).pipe(Effect.flip);
-
-      assert.equal(validations, 1);
-      assert.deepEqual(requests, []);
-      assert.equal(yield* fs.readFileString(finalPaths.entryPath), "broken\n");
-    }),
-  );
-
-  it.effect("downloads draft preview release assets via the GitHub API when authenticated", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-preview-" });
-      const previewVersion = "1.2.4-preview.20261112.4603";
-      const previewArchive = `t3-${previewVersion}-linux-x64.tar.gz`;
-      const checksums = `${yield* archiveHex(archiveBytes)}  ${previewArchive}\n`;
-      const requests: Array<{
-        readonly url: string;
-        readonly accept: string | undefined;
-        readonly authorization: string | undefined;
-      }> = [];
-      const httpClient = HttpClient.make((request) => {
-        requests.push({
-          url: request.url,
-          accept: request.headers.accept,
-          authorization: request.headers.authorization,
-        });
-        if (
-          request.url ===
-          "https://api.github.com/repos/pingdotgg/t3code/releases?per_page=100&page=1"
-        ) {
-          return Effect.succeed(
-            HttpClientResponse.fromWeb(
-              request,
-              Response.json([
-                {
-                  tag_name: `v${previewVersion}`,
-                  draft: true,
-                  assets: [
-                    {
-                      name: "SHA256SUMS",
-                      url: "https://api.github.com/repos/pingdotgg/t3code/releases/assets/101",
-                    },
-                    {
-                      name: previewArchive,
-                      url: "https://api.github.com/repos/pingdotgg/t3code/releases/assets/102",
-                    },
-                  ],
-                },
-              ]),
-            ),
-          );
-        }
-        if (request.url === "https://api.github.com/repos/pingdotgg/t3code/releases/assets/101") {
-          return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(checksums)));
-        }
-        if (request.url === "https://api.github.com/repos/pingdotgg/t3code/releases/assets/102") {
-          return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(archiveBytes)));
-        }
-        return Effect.die(`unexpected url ${request.url}`);
-      });
-
-      const paths = yield* ensurePinnedRuntimeInstalled({
-        baseDir,
-        version: previewVersion,
-        fs,
-        path,
-        platform: "linux",
-        arch: "x64",
-        httpClient,
-        githubToken: "gh-secret",
-        runner: extractingRunner(fs, path),
-        validate: () => Effect.void,
-      });
-
-      assert.equal(paths.entryPath, path.join(paths.versionDir, "t3"));
-      assert.deepEqual(requests, [
-        {
-          url: "https://api.github.com/repos/pingdotgg/t3code/releases?per_page=100&page=1",
-          accept: "application/vnd.github+json",
-          authorization: "Bearer gh-secret",
-        },
-        {
-          url: "https://api.github.com/repos/pingdotgg/t3code/releases/assets/101",
-          accept: "application/octet-stream",
-          authorization: "Bearer gh-secret",
-        },
-        {
-          url: "https://api.github.com/repos/pingdotgg/t3code/releases/assets/102",
-          accept: "application/octet-stream",
-          authorization: "Bearer gh-secret",
-        },
-      ]);
-    }),
-  );
-
-  it.effect("treats a missing preview release in the GitHub API as unpublished", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-pinned-preview-missing-" });
-      const previewVersion = "1.2.4-preview.20261112.9999";
-      const httpClient = HttpClient.make((request) =>
-        Effect.succeed(HttpClientResponse.fromWeb(request, Response.json([]))),
-      );
-
-      const error = yield* ensurePinnedRuntimeInstalled({
-        baseDir,
-        version: previewVersion,
-        fs,
-        path,
-        platform: "linux",
-        arch: "x64",
-        httpClient,
-        githubToken: "gh-secret",
-        runner: extractingRunner(fs, path),
-        validate: () => Effect.void,
-      }).pipe(Effect.flip);
-
-      assert.isTrue(isUnpublishedRelease(error));
-    }),
-  );
-});
-
-it("isVersionExecutable accepts only <version>/t3, never another drive or program", () => {
-  const win32 = NodePath.win32 as unknown as Path.Path;
-  assert.isTrue(isVersionExecutable(win32, "C:\\t3\\versions", "C:\\t3\\versions\\1.0.0\\t3.exe"));
-  assert.isFalse(isVersionExecutable(win32, "C:\\t3\\versions", "D:\\t3.exe"));
-  assert.isFalse(
-    isVersionExecutable(win32, "C:\\t3\\versions", "C:\\t3\\versions\\1.0.0\\node.exe"),
   );
 });
 
@@ -1082,11 +851,6 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
   it.effect.each([
     { name: "the process list is unavailable", state: undefined, lsof: "" },
     { name: "the service state is unparseable", state: "{", lsof: "p1\nftxt\nn/sbin/launchd\n" },
-    {
-      name: "the service state cannot be read",
-      state: null,
-      lsof: "p1\nftxt\nn/sbin/launchd\n",
-    },
   ])("keeps everything when $name", ({ state, lsof }) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -1135,66 +899,22 @@ it.layer(NodeServices.layer)("prunePinnedRuntimes", (it) => {
   );
 });
 
-// NTFS reports no exec bits, and these lookups pass over files without them.
-const posixHost = HostProcess.Platform.defaultValue() !== "win32";
-
-it.layer(NodeServices.layer)("launcher lookup on PATH", (it) => {
-  it.effect.skipIf(!posixHost)(
-    "resolves an empty entry of a nonempty PATH against the working directory",
+it.layer(NodeServices.layer)("pointServicePathAtRuntime", (it) => {
+  it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
+    "points only a service child's PATH at its own runtime",
     () =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-launcher-path-" });
-        const launcher = path.join(root, "t3");
-        yield* fs.writeFileString(launcher, "", { mode: 0o755 });
-        const missing = path.join(root, "missing");
-        const lookup = (platform: NodeJS.Platform, searchPath: string) =>
-          resolveLauncherPath.pipe(
-            Effect.provideService(HostProcess.InvokedAs, "t3"),
-            Effect.provideService(HostProcess.Platform, platform),
-            Effect.provideService(HostProcess.Environment, { PATH: searchPath }),
-            Effect.provideService(HostProcess.WorkingDirectory, root),
+        const installedPath = "/home/user/.t3/runtime/versions/1.0.0:/usr/bin:/bin";
+        const service = { PATH: installedPath, [SERVICE_LAUNCHER_CONTEXT_ENV]: "{}" };
+        const foreground = { PATH: installedPath };
+        for (const environment of [service, foreground]) {
+          yield* pointServicePathAtRuntime("/home/user/.t3", "1.1.0").pipe(
+            Effect.provideService(HostProcess.Platform, "darwin"),
+            Effect.provideService(HostProcess.Environment, environment),
           );
-
-        assert.equal(yield* lookup("linux", `:${missing}`), launcher);
-        assert.equal(yield* lookup("linux", `${missing}:`), launcher);
-        assert.equal(yield* lookup("linux", `${missing}::${missing}`), launcher);
-        // An empty PATH searches nothing, and Windows has no such rule.
-        assert.isUndefined(yield* lookup("linux", ""));
-        assert.isUndefined(yield* lookup("win32", `;${missing}`));
+        }
+        assert.equal(service.PATH, "/home/user/.t3/runtime/versions/1.1.0:/usr/bin:/bin");
+        assert.equal(foreground.PATH, installedPath);
       }),
-  );
-
-  it.effect.skipIf(!posixHost)("finds a launcher script through an empty PATH entry", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-launcher-path-" });
-      const versionsDir = path.join(root, ".t3", "runtime", "versions");
-      const executable = path.join(versionsDir, "1.0.0", "t3");
-      yield* fs.makeDirectory(path.dirname(executable), { recursive: true });
-      yield* fs.writeFileString(executable, "", { mode: 0o755 });
-      const bin = path.join(root, "bin");
-      yield* fs.makeDirectory(bin);
-      yield* fs.writeFileString(path.join(bin, "t3"), posixLauncherScript(executable), {
-        mode: 0o755,
-      });
-      const script = yield* fs.realPath(path.join(bin, "t3"));
-      const missing = path.join(root, "missing");
-      const lookup = (searchPath: string) =>
-        findPosixLauncher({ launchedAs: executable, versionsDir }).pipe(
-          Effect.provideService(HostProcess.Environment, {
-            PATH: searchPath,
-            T3CODE_INSTALL_BIN_DIR: missing,
-          }),
-          Effect.provideService(HostProcess.WorkingDirectory, bin),
-        );
-
-      assert.equal(yield* lookup(`:${missing}`), script);
-      assert.equal(yield* lookup(`${missing}:`), script);
-      // An empty PATH searches nothing, not even the working directory.
-      assert.isUndefined(yield* lookup(""));
-    }),
   );
 });

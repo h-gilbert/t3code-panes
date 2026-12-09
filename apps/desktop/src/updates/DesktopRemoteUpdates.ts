@@ -24,6 +24,7 @@ import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopUpdates from "./DesktopUpdates.ts";
 import {
   nextRemoteDesktopUpdateStep,
+  offersNotAppliedVersion,
   normalizeRemoteUpdateReason,
   type RemoteDesktopUpdateAttempts,
 } from "./remoteUpdateFlow.ts";
@@ -189,10 +190,13 @@ export const listen: Effect.Effect<
           return;
         }
         const now = yield* Clock.currentTimeMillis;
+        // One snapshot decides both clearing and reuse, so a replacement download landing between
+        // two reads cannot report a stale preparation as busy.
         const prepared = yield* Ref.modify(preparedUpdateRef, (current) =>
           Option.isSome(current) &&
           current.value.status === "prepared" &&
-          current.value.expiresAt <= now
+          (current.value.expiresAt <= now ||
+            current.value.downloadedVersion !== state.downloadedVersion)
             ? ([Option.none<typeof current.value>(), Option.none()] as const)
             : ([current, current] as const),
         );
@@ -210,9 +214,9 @@ export const listen: Effect.Effect<
             );
             return;
           }
-          if (
-            !(isForkReleaseVersion(state.currentVersion) && prepared.value.status === "prepared")
-          ) {
+          if (!(
+            isForkReleaseVersion(state.currentVersion) && prepared.value.status === "prepared"
+          )) {
             yield* publishReport(
               state,
               {
@@ -322,7 +326,12 @@ export const listen: Effect.Effect<
               attempts = { ...attempts, checks: attempts.checks + 1 };
               yield* updates.check("remote-update", { allowDowngrade: crossing(state) }).pipe(
                 Effect.flatMap((result) => {
-                  if (result.checked) return Effect.void;
+                  // A feed still offering the failed version emits no state change to step on.
+                  if (result.checked) {
+                    return offersNotAppliedVersion(result.state)
+                      ? Queue.offer(retries, result.state).pipe(Effect.asVoid)
+                      : Effect.void;
+                  }
                   attempts = { ...attempts, checks: attempts.checks - 1 };
                   return retryLater(state);
                 }),

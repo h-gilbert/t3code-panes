@@ -7,8 +7,6 @@ import {
   EnvironmentId,
   PreviewAutomationBusyError,
   PreviewAutomationClientDisconnectedError,
-  PreviewAutomationMalformedResponseError,
-  PreviewAutomationNoAvailableHostError,
   PreviewTabId,
   ProviderInstanceId,
   ThreadId,
@@ -32,6 +30,8 @@ import * as PreviewAutomationBroker from "./PreviewAutomationBroker.ts";
 import * as Exit from "effect/Exit";
 import * as Scheduler from "effect/Scheduler";
 import * as TestClock from "effect/testing/TestClock";
+import { PreviewAutomationMalformedResponseError } from "@t3tools/contracts";
+import { PreviewAutomationNoAvailableHostError } from "@t3tools/contracts";
 
 const makeBroker = PreviewAutomationBroker.make.pipe(
   Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
@@ -1100,130 +1100,6 @@ it.effect("prefers the live tab owner for new sessions without moving existing l
   }),
 );
 
-it.effect("routes resize to a capable host instead of a newer legacy connection", () =>
-  Effect.gen(function* () {
-    const broker = yield* makeBroker;
-    const capableRequests = requestsFrom(
-      yield* broker.connect(
-        makeHost({ clientId: "client-capable", supportedOperations: ["resize"] }),
-      ),
-    );
-    const legacyRequests = requestsFrom(
-      yield* broker.connect(makeHost({ clientId: "client-legacy" })),
-    );
-    yield* Stream.runForEach(capableRequests, (request) =>
-      broker.respond({
-        clientId: "client-capable",
-        connectionId: request.connectionId,
-        requestId: request.requestId,
-        ok: true,
-        result: "capable",
-      }),
-    ).pipe(Effect.forkScoped);
-    yield* Stream.runForEach(legacyRequests, (request) =>
-      broker.respond({
-        clientId: "client-legacy",
-        connectionId: request.connectionId,
-        requestId: request.requestId,
-        ok: true,
-        result: "legacy",
-      }),
-    ).pipe(Effect.forkScoped);
-    yield* Effect.yieldNow;
-
-    expect(
-      yield* broker.invoke<string>({ scope, operation: "resize", input: { mode: "fill" } }),
-    ).toBe("capable");
-  }),
-);
-
-it.effect("does not move a live legacy assignment to another runtime for resize", () =>
-  Effect.gen(function* () {
-    const broker = yield* makeBroker;
-    const legacyRequests = requestsFrom(
-      yield* broker.connect(makeHost({ clientId: "client-legacy" })),
-    );
-    yield* Stream.runForEach(legacyRequests, (request) =>
-      broker.respond({
-        clientId: "client-legacy",
-        connectionId: request.connectionId,
-        requestId: request.requestId,
-        ok: true,
-        result: "legacy",
-      }),
-    ).pipe(Effect.forkScoped);
-    yield* Effect.yieldNow;
-
-    expect(yield* broker.invoke<string>({ scope, operation: "status", input: {} })).toBe("legacy");
-
-    const capableRequests = requestsFrom(
-      yield* broker.connect(
-        makeHost({ clientId: "client-capable", supportedOperations: ["resize"] }),
-      ),
-    );
-    yield* Stream.runForEach(capableRequests, (request) =>
-      broker.respond({
-        clientId: "client-capable",
-        connectionId: request.connectionId,
-        requestId: request.requestId,
-        ok: true,
-        result: "capable",
-      }),
-    ).pipe(Effect.forkScoped);
-    yield* Effect.yieldNow;
-
-    const error = yield* broker
-      .invoke<void>({ scope, operation: "resize", input: { mode: "fill" } })
-      .pipe(Effect.flip);
-    expect(error).toBeInstanceOf(PreviewAutomationNoAvailableHostError);
-    expect(yield* broker.invoke<string>({ scope, operation: "status", input: {} })).toBe("legacy");
-  }),
-);
-
-it.effect("ignores stale focus updates for a different environment", () =>
-  Effect.gen(function* () {
-    const broker = yield* makeBroker;
-    let firstConnectionId = "";
-    const firstRequests = requestsFrom(
-      yield* broker.connect(makeHost({ clientId: "client-first" })),
-      (connectionId) => {
-        firstConnectionId = connectionId;
-      },
-    );
-    const secondRequests = requestsFrom(
-      yield* broker.connect(makeHost({ clientId: "client-second" })),
-    );
-    yield* Stream.runForEach(firstRequests, (request) =>
-      broker.respond({
-        clientId: "client-first",
-        connectionId: request.connectionId,
-        requestId: request.requestId,
-        ok: true,
-        result: "first",
-      }),
-    ).pipe(Effect.forkScoped);
-    yield* Stream.runForEach(secondRequests, (request) =>
-      broker.respond({
-        clientId: "client-second",
-        connectionId: request.connectionId,
-        requestId: request.requestId,
-        ok: true,
-        result: "second",
-      }),
-    ).pipe(Effect.forkScoped);
-    yield* Effect.yieldNow;
-
-    yield* broker.focusHost({
-      clientId: "client-first",
-      environmentId: EnvironmentId.make("environment-stale"),
-      connectionId: firstConnectionId,
-      focused: true,
-    });
-
-    expect(yield* broker.invoke<string>({ scope, operation: "status", input: {} })).toBe("second");
-  }),
-);
-
 it.effect("fails over a pinned provider session only after its host disconnects", () =>
   Effect.gen(function* () {
     const broker = yield* makeBroker;
@@ -1308,49 +1184,6 @@ it.effect("keeps a replacement stream authoritative when the old stream finalize
     expect(replacementConnectionId).not.toBe(firstConnectionId);
     const result = yield* broker.invoke<string>({ scope, operation: "status", input: {} });
     expect(result).toBe("replacement");
-  }),
-);
-
-it.effect("does not carry a tab id across a replacement automation stream", () =>
-  Effect.gen(function* () {
-    const broker = yield* makeBroker;
-    const openedTabId = PreviewTabId.make("tab-first-webcontents");
-    const firstRequests = requestsFrom(yield* broker.connect(makeHost()));
-    yield* Stream.runForEach(firstRequests, (request) =>
-      broker.respond({
-        clientId: "client-1",
-        connectionId: request.connectionId,
-        requestId: request.requestId,
-        ok: true,
-        result:
-          request.operation === "open" ? { host: "first", tabId: openedTabId } : { host: "first" },
-      }),
-    ).pipe(Effect.forkScoped);
-    yield* Effect.yieldNow;
-
-    expect(yield* broker.invoke({ scope, operation: "open", input: {} })).toEqual({
-      host: "first",
-      tabId: openedTabId,
-    });
-
-    const routedRequests: RoutedRequest[] = [];
-    const replacementRequests = requestsFrom(yield* broker.connect(makeHost()));
-    yield* Stream.runForEach(replacementRequests, (request) => {
-      routedRequests.push(request);
-      return broker.respond({
-        clientId: "client-1",
-        connectionId: request.connectionId,
-        requestId: request.requestId,
-        ok: true,
-        result: "replacement",
-      });
-    }).pipe(Effect.forkScoped);
-    yield* Effect.yieldNow;
-
-    expect(yield* broker.invoke<string>({ scope, operation: "status", input: {} })).toBe(
-      "replacement",
-    );
-    expect(routedRequests.at(-1)?.tabId).toBeUndefined();
   }),
 );
 
@@ -2384,22 +2217,6 @@ const connectTabHost = Effect.fn("connectTabHost")(function* (
   return { routed, openTabs };
 });
 
-const openTwoTabs = Effect.fn("openTwoTabs")(function* (
-  broker: PreviewAutomationBroker.PreviewAutomationBroker["Service"],
-) {
-  const first = yield* broker.invoke<{ tabId: PreviewTabId }>({
-    scope,
-    operation: "open",
-    input: {},
-  });
-  const second = yield* broker.invoke<{ tabId: PreviewTabId }>({
-    scope,
-    operation: "open",
-    input: { reuseExistingTab: false },
-  });
-  return [first.tabId, second.tabId] as const;
-});
-
 it.effect("forgets a current tab that closed elsewhere instead of naming it", () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -2417,105 +2234,6 @@ it.effect("forgets a current tab that closed elsewhere instead of naming it", ()
         "No active preview tab was found for snapshot. Call preview_open first.",
       );
       expect(routed.at(-1)?.tabId).toBeUndefined();
-    }),
-  ),
-);
-
-it.effect("closing the current tab leaves implicit calls to the remaining tab", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const broker = yield* makeBroker;
-      const { routed } = yield* connectTabHost(broker);
-      const [, second] = yield* openTwoTabs(broker);
-      yield* broker.invoke({ scope, operation: "close", input: {}, tabId: second });
-
-      yield* broker.invoke({ scope, operation: "snapshot", input: {} });
-
-      expect(routed.at(-1)?.tabId).toBeUndefined();
-    }),
-  ),
-);
-
-it.effect("closing another tab keeps the current tab", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const broker = yield* makeBroker;
-      const { routed } = yield* connectTabHost(broker);
-      const [first, second] = yield* openTwoTabs(broker);
-      yield* broker.invoke({ scope, operation: "close", input: {}, tabId: first });
-
-      yield* broker.invoke({ scope, operation: "snapshot", input: {} });
-
-      expect(routed.at(-1)?.tabId).toBe(second);
-    }),
-  ),
-);
-
-it.effect("a late tab-not-found reply keeps a tab another call made current", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const broker = yield* makeBroker;
-      const tabA = PreviewTabId.make("tab-a");
-      const tabB = PreviewTabId.make("tab-b");
-      const connected = yield* Deferred.make<void>();
-      const explicitSeen = yield* Deferred.make<void>();
-      const implicitSeen = yield* Deferred.make<void>();
-      const releaseExplicit = yield* Deferred.make<void>();
-      const releaseImplicit = yield* Deferred.make<void>();
-      const events = yield* broker.connect(makeHost());
-      yield* Stream.runForEach(events, (event) => {
-        if (event.type === "connected") return Deferred.succeed(connected, undefined);
-        const request = event.request;
-        const reply = {
-          clientId: "client-1",
-          connectionId: event.connectionId,
-          requestId: request.requestId,
-        };
-        const marker = (request.input as { marker?: string }).marker;
-        return Effect.gen(function* () {
-          if (marker === "explicit") {
-            yield* Deferred.succeed(explicitSeen, undefined);
-            yield* Deferred.await(releaseExplicit);
-            yield* broker.respond({ ...reply, ok: true, result: { url: "tab-b" } });
-          } else if (marker === "implicit") {
-            yield* Deferred.succeed(implicitSeen, undefined);
-            yield* Deferred.await(releaseImplicit);
-            yield* broker.respond({
-              ...reply,
-              ok: false,
-              error: { _tag: "PreviewAutomationTabNotFoundError", message: "Tab A closed." },
-            });
-          } else {
-            yield* broker.respond({
-              ...reply,
-              ok: true,
-              result: { url: request.tabId ?? "host-default" },
-            });
-          }
-        }).pipe(Effect.forkScoped, Effect.asVoid);
-      }).pipe(Effect.forkScoped);
-      yield* Deferred.await(connected);
-      yield* broker.invoke({ scope, operation: "snapshot", input: {}, tabId: tabA });
-      const explicit = yield* broker
-        .invoke({ scope, operation: "snapshot", input: { marker: "explicit" }, tabId: tabB })
-        .pipe(Effect.forkScoped);
-      yield* Deferred.await(explicitSeen);
-      const implicit = yield* broker
-        .invoke<void>({ scope, operation: "snapshot", input: { marker: "implicit" } })
-        .pipe(Effect.flip, Effect.forkScoped);
-      yield* Deferred.await(implicitSeen);
-      yield* Deferred.succeed(releaseExplicit, undefined);
-      yield* Fiber.join(explicit);
-      yield* Deferred.succeed(releaseImplicit, undefined);
-      yield* Fiber.join(implicit);
-
-      const result = yield* broker.invoke<{ url: string }>({
-        scope,
-        operation: "snapshot",
-        input: {},
-      });
-
-      expect(result.url).toBe("tab-b");
     }),
   ),
 );

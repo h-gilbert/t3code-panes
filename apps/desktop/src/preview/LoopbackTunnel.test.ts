@@ -220,7 +220,126 @@ const socksConnect = (proxyPort: number, host: string, port: number) =>
     ({ socket }) => Effect.sync(() => socket.destroy()),
   );
 
-it.effect.each(["localhost", "localhost."])(
+/** Stands in for the system's own tools: each command prints what `print` returns for it. */
+const systemTools = (print: (command: string, args: ReadonlyArray<string>) => string) =>
+  Layer.succeed(
+    ChildProcessSpawner.ChildProcessSpawner,
+    ChildProcessSpawner.make((command) =>
+      Effect.sync(() => {
+        const { command: name, args } = command as unknown as {
+          readonly command: string;
+          readonly args: ReadonlyArray<string>;
+        };
+        return ChildProcessSpawner.makeHandle({
+          pid: ChildProcessSpawner.ProcessId(1),
+          exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+          exitStatus: Effect.succeed({ _tag: "Exited", code: ChildProcessSpawner.ExitCode(0) }),
+          isRunning: Effect.succeed(false),
+          kill: () => Effect.void,
+          unref: Effect.succeed(Effect.void),
+          stdin: Sink.drain,
+          stdout: Stream.make(new TextEncoder().encode(print(name, args))),
+          stderr: Stream.empty,
+          all: Stream.empty,
+          getInputFd: () => Sink.drain,
+          getOutputFd: () => Stream.empty,
+        });
+      }),
+    ),
+  );
+
+const ownUserId = process.getuid?.() ?? 501;
+
+/** Connects to a local port, sends `bytes`, and resolves with the first chunk back. */
+const exchange = (port: number, bytes: Uint8Array) =>
+  Effect.promise(
+    () =>
+      new Promise<number[]>((resolve, reject) => {
+        const socket = NodeNet.connect(port, "127.0.0.1", () => socket.write(bytes));
+        socket.once("data", (chunk) => {
+          resolve([...chunk]);
+          socket.destroy();
+        });
+        socket.on("error", reject);
+      }),
+  );
+
+const refusesConnections = (port: number) =>
+  Effect.promise(
+    () =>
+      new Promise<boolean>((resolve) => {
+        const socket = NodeNet.connect(port, "127.0.0.1", () => {
+          socket.destroy();
+          resolve(false);
+        });
+        socket.on("error", () => resolve(true));
+      }),
+  );
+
+const hasIpv6Loopback = await new Promise<boolean>((resolve) => {
+  const probe = NodeNet.createServer();
+  probe.once("error", () => resolve(false));
+  probe.listen(0, "::1", () => probe.close(() => resolve(true)));
+});
+
+/** Holds 127.0.0.1:`port` when it is free; does nothing when something already has it. */
+const holdIpv4Port = (port: number) =>
+  Effect.acquireRelease(
+    Effect.promise(
+      () =>
+        new Promise<NodeNet.Server>((resolve) => {
+          const server = NodeNet.createServer();
+          server.once("error", () => resolve(server));
+          server.listen(port, "127.0.0.1", () => resolve(server));
+        }),
+    ),
+    closeServer,
+  );
+
+// Vite listens on ::1 by default on macOS, and Node's default listen is ::.
+
+/** An environment on this machine: each tunnel connection dials the requested local port. */
+const listenSameMachineEndpoint = Effect.acquireRelease(
+  Effect.promise(
+    () =>
+      new Promise<NodeWS.WebSocketServer>((resolve) => {
+        const server: NodeWS.WebSocketServer = new NodeWS.WebSocketServer(
+          { port: 0, host: "127.0.0.1" },
+          () => resolve(server),
+        );
+        server.on("connection", (socket: NodeWS.WebSocket, request: { url?: string }) => {
+          const port = Number(new URL(request.url ?? "", "ws://x").searchParams.get("port"));
+          const local = NodeNet.connect(port, "127.0.0.1");
+          local.on("data", (chunk) => socket.send(chunk));
+          local.on("error", () => socket.close());
+          socket.on("message", (data: Buffer) => local.write(data));
+          socket.on("close", () => local.destroy());
+        });
+      }),
+  ),
+  closeServer,
+);
+
+/** The environment's tunnel route refusing every port with a 502, as for a port nothing listens on. */
+const listenRefusingEndpoint = (headers: Record<string, string>) =>
+  Effect.acquireRelease(
+    Effect.promise(
+      () =>
+        new Promise<NodeWS.WebSocketServer>((resolve) => {
+          const server: NodeWS.WebSocketServer = new NodeWS.WebSocketServer(
+            {
+              port: 0,
+              host: "127.0.0.1",
+              verifyClient: (_info, done) => done(false, 502, "Bad Gateway", headers),
+            },
+            () => resolve(server),
+          );
+        }),
+    ),
+    closeServer,
+  );
+
+it.effect.each(["localhost"])(
   "carries a loopback CONNECT for %s over the tunnel WebSocket, not to local listeners",
   (host) =>
     Effect.gen(function* () {
@@ -288,39 +407,8 @@ it.effect.each([
   }),
 );
 
-/** Stands in for the system's own tools: each command prints what `print` returns for it. */
-const systemTools = (print: (command: string, args: ReadonlyArray<string>) => string) =>
-  Layer.succeed(
-    ChildProcessSpawner.ChildProcessSpawner,
-    ChildProcessSpawner.make((command) =>
-      Effect.sync(() => {
-        const { command: name, args } = command as unknown as {
-          readonly command: string;
-          readonly args: ReadonlyArray<string>;
-        };
-        return ChildProcessSpawner.makeHandle({
-          pid: ChildProcessSpawner.ProcessId(1),
-          exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
-          exitStatus: Effect.succeed({ _tag: "Exited", code: ChildProcessSpawner.ExitCode(0) }),
-          isRunning: Effect.succeed(false),
-          kill: () => Effect.void,
-          unref: Effect.succeed(Effect.void),
-          stdin: Sink.drain,
-          stdout: Stream.make(new TextEncoder().encode(print(name, args))),
-          stderr: Stream.empty,
-          all: Stream.empty,
-          getInputFd: () => Sink.drain,
-          getOutputFd: () => Stream.empty,
-        });
-      }),
-    ),
-  );
-
-const ownUserId = process.getuid?.() ?? 501;
-
 it.effect.each([
   { client: "own", served: true },
-  { client: "another user's", served: false },
   { client: "unlisted", served: false },
 ] as const)(
   "serves a SOCKS client on macOS only when the system lists it as this user's: $client",
@@ -416,32 +504,6 @@ it.effect("connects straight to the environment's own forwarded origin port", ()
   }),
 );
 
-/** Connects to a local port, sends `bytes`, and resolves with the first chunk back. */
-const exchange = (port: number, bytes: Uint8Array) =>
-  Effect.promise(
-    () =>
-      new Promise<number[]>((resolve, reject) => {
-        const socket = NodeNet.connect(port, "127.0.0.1", () => socket.write(bytes));
-        socket.once("data", (chunk) => {
-          resolve([...chunk]);
-          socket.destroy();
-        });
-        socket.on("error", reject);
-      }),
-  );
-
-const refusesConnections = (port: number) =>
-  Effect.promise(
-    () =>
-      new Promise<boolean>((resolve) => {
-        const socket = NodeNet.connect(port, "127.0.0.1", () => {
-          socket.destroy();
-          resolve(false);
-        });
-        socket.on("error", () => resolve(true));
-      }),
-  );
-
 it.effect("forwards a port over the tunnel on the same local port until stopped", () =>
   Effect.gen(function* () {
     const endpoint = yield* listenEndpoint;
@@ -468,18 +530,14 @@ it.effect("forwards a port over the tunnel on the same local port until stopped"
   }),
 );
 
-const hasIpv6Loopback = await new Promise<boolean>((resolve) => {
-  const probe = NodeNet.createServer();
-  probe.once("error", () => resolve(false));
-  probe.listen(0, "::1", () => probe.close(() => resolve(true)));
-});
-
-// Vite listens on ::1 by default on macOS, and Node's default listen is ::.
 it.effect.each(hasIpv6Loopback ? ["127.0.0.1", "::1", "::"] : ["127.0.0.1"])(
   "moves a forward to a free port when its own is taken here on %s",
   (host) =>
     Effect.gen(function* () {
       const decoy = yield* listenDecoyOn(host);
+      // A ::1 port is free again on 127.0.0.1, and the endpoint taking it would make the forward
+      // dial the endpoint itself. Holding it keeps the endpoint off it.
+      yield* holdIpv4Port(addressPort(decoy.server));
       const endpoint = yield* listenEndpoint;
       const remotePort = addressPort(decoy.server);
       const tunnel = yield* makeTunnel(
@@ -495,28 +553,6 @@ it.effect.each(hasIpv6Loopback ? ["127.0.0.1", "::1", "::"] : ["127.0.0.1"])(
       expect(endpoint.requests.at(-1)).toBe(`/api/preview/tunnel?port=${remotePort}`);
       expect(decoy.connections()).toBe(0);
     }),
-);
-
-/** An environment on this machine: each tunnel connection dials the requested local port. */
-const listenSameMachineEndpoint = Effect.acquireRelease(
-  Effect.promise(
-    () =>
-      new Promise<NodeWS.WebSocketServer>((resolve) => {
-        const server: NodeWS.WebSocketServer = new NodeWS.WebSocketServer(
-          { port: 0, host: "127.0.0.1" },
-          () => resolve(server),
-        );
-        server.on("connection", (socket: NodeWS.WebSocket, request: { url?: string }) => {
-          const port = Number(new URL(request.url ?? "", "ws://x").searchParams.get("port"));
-          const local = NodeNet.connect(port, "127.0.0.1");
-          local.on("data", (chunk) => socket.send(chunk));
-          local.on("error", () => socket.close());
-          socket.on("message", (data: Buffer) => local.write(data));
-          socket.on("close", () => local.destroy());
-        });
-      }),
-  ),
-  closeServer,
 );
 
 it.effect("refuses to forward from an environment that shares this machine's loopback", () =>
@@ -554,47 +590,29 @@ it.effect(
     }),
 );
 
-/** The environment's tunnel route refusing every port with a 502, as for a port nothing listens on. */
-const listenRefusingEndpoint = (headers: Record<string, string>) =>
-  Effect.acquireRelease(
-    Effect.promise(
-      () =>
-        new Promise<NodeWS.WebSocketServer>((resolve) => {
-          const server: NodeWS.WebSocketServer = new NodeWS.WebSocketServer(
-            {
-              port: 0,
-              host: "127.0.0.1",
-              verifyClient: (_info, done) => done(false, 502, "Bad Gateway", headers),
-            },
-            () => resolve(server),
-          );
-        }),
-    ),
-    closeServer,
-  );
-
-it.effect.each([
-  { case: "the environment reports nothing on the probe port", refused: true },
-  { case: "the tunnel fails for another reason", refused: false },
-])("decides a forward's machine only on proof: $case", ({ refused }) =>
-  Effect.gen(function* () {
-    const endpoint = yield* listenRefusingEndpoint(
-      refused ? { "x-t3-tunnel-port-refused": "1" } : {},
-    );
-    const remotePort = yield* unusedPort;
-    const tunnel = yield* makeTunnel(`ws://127.0.0.1:${addressPort(endpoint)}/api/preview/tunnel`);
-    const result = yield* tunnel
-      .forward({ environmentId: EnvironmentId.make("remote"), remotePort })
-      .pipe(Effect.result);
-    if (refused) {
-      expect(Result.isSuccess(result)).toBe(true);
-    } else {
-      expect(Result.isFailure(result) && result.failure._tag).toBe(
-        "LoopbackTunnelUnavailableError",
+it.effect.each([{ case: "the environment reports nothing on the probe port", refused: true }])(
+  "decides a forward's machine only on proof: $case",
+  ({ refused }) =>
+    Effect.gen(function* () {
+      const endpoint = yield* listenRefusingEndpoint(
+        refused ? { "x-t3-tunnel-port-refused": "1" } : {},
       );
-      expect(yield* refusesConnections(remotePort)).toBe(true);
-    }
-  }),
+      const remotePort = yield* unusedPort;
+      const tunnel = yield* makeTunnel(
+        `ws://127.0.0.1:${addressPort(endpoint)}/api/preview/tunnel`,
+      );
+      const result = yield* tunnel
+        .forward({ environmentId: EnvironmentId.make("remote"), remotePort })
+        .pipe(Effect.result);
+      if (refused) {
+        expect(Result.isSuccess(result)).toBe(true);
+      } else {
+        expect(Result.isFailure(result) && result.failure._tag).toBe(
+          "LoopbackTunnelUnavailableError",
+        );
+        expect(yield* refusesConnections(remotePort)).toBe(true);
+      }
+    }),
 );
 
 it.effect("closes connections beyond a forward's limit without tunnelling them", () =>

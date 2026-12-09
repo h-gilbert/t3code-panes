@@ -1,3 +1,5 @@
+import { resolveThreadListStatus as resolveSidebarThreadStatus } from "@t3tools/client-runtime/state/thread-status";
+import { sortActiveThreadsByOrderKey as sortThreadsForSidebar } from "@t3tools/client-runtime/state/thread-sort";
 import {
   scopedProjectKey,
   scopedThreadKey,
@@ -21,11 +23,7 @@ import { msg } from "gt-react";
 
 import { m } from "./i18n/messages";
 
-import {
-  isSidebarHiddenThread,
-  resolveSidebarThreadStatus,
-  sortThreadsForSidebar,
-} from "./components/Sidebar.logic";
+import { isSidebarHiddenThread } from "./components/Sidebar.logic";
 import type { WorkspacePaneTarget } from "./workspacePaneStore";
 
 export interface WorkspaceThreadPickerProject {

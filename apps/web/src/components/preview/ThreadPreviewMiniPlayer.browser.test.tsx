@@ -18,7 +18,7 @@ import {
 } from "../../previewMiniPlayerStore";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { deviceEnvironment } from "../../state/device";
-import { deviceStreamScreenAtom } from "../device/deviceStreamSession";
+import { deviceStreamScreenAtom } from "../device/deviceStreamScreen";
 import { ThreadPreviewMiniPlayer } from "./ThreadPreviewMiniPlayer";
 
 vi.mock(import("../device/DeviceStreamView"), () => ({

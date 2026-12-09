@@ -1,10 +1,7 @@
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
-import {
-  acquireBrowserSurface,
-  acquireBrowserSurfaceActivity,
-  useBrowserSurfaceStore,
-} from "./browserSurfaceStore";
+import { acquireBrowserSurface, useBrowserSurfaceStore } from "./browserSurfaceStore";
+import { acquireBrowserSurfaceActivity } from "./browserSurfaceStore";
 
 describe("browserSurfaceStore", () => {
   beforeEach(() => {

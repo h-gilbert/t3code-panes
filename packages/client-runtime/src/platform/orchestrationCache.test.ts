@@ -14,7 +14,6 @@ import * as Schema from "effect/Schema";
 
 import {
   ORCHESTRATION_CACHE_SCHEMA_VERSION,
-  ORCHESTRATION_THREAD_CACHE_SCHEMA_VERSION,
   StoredOrchestrationShellSnapshot,
   StoredOrchestrationThreadSnapshot,
   decodeOrDiscardOrchestrationCache,
@@ -30,6 +29,11 @@ import {
 import { applyOrchestrationV2ProjectionEvent } from "../state/orchestrationV2Projection.ts";
 
 import * as DateTime from "effect/DateTime";
+import { ORCHESTRATION_THREAD_CACHE_SCHEMA_VERSION } from "./orchestrationCache.ts";
+const StoredThreadSnapshotJson = Schema.fromJsonString(StoredOrchestrationThreadSnapshot);
+const encodeStoredThreadSnapshotJson = Schema.encodeSync(StoredThreadSnapshotJson);
+
+const decodeStoredThreadSnapshotJson = Schema.decodeUnknownSync(StoredThreadSnapshotJson);
 
 const StoredShellSnapshotJson = Schema.fromJsonString(StoredOrchestrationShellSnapshot);
 
@@ -37,11 +41,8 @@ const encodeStoredShellSnapshotJson = Schema.encodeSync(StoredShellSnapshotJson)
 const decodeStoredShellSnapshotJson = Schema.decodeUnknownSync(StoredShellSnapshotJson);
 
 const environmentId = EnvironmentId.make("environment-cache-test");
-const StoredThreadSnapshotJson = Schema.fromJsonString(StoredOrchestrationThreadSnapshot);
 const encodeStoredShellSnapshot = Schema.encodeSync(StoredOrchestrationShellSnapshot);
 const decodeStoredShellSnapshotSync = Schema.decodeUnknownSync(StoredOrchestrationShellSnapshot);
-const encodeStoredThreadSnapshotJson = Schema.encodeSync(StoredThreadSnapshotJson);
-const decodeStoredThreadSnapshotJson = Schema.decodeUnknownSync(StoredThreadSnapshotJson);
 
 class TestCacheDecodeError extends Schema.TaggedError<TestCacheDecodeError>()(
   "TestCacheDecodeError",

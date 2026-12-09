@@ -3,7 +3,7 @@ import type {
   OrchestrationV2CreationSource,
 } from "@t3tools/contracts";
 
-export const mobileCreationSource: OrchestrationV2CreationSource =
+export const mobileCreationSource: Extract<OrchestrationV2CreationSource, "mobile" | "ios"> =
   process.env.EXPO_OS === "ios" ? "ios" : "mobile";
 
 export function resolveMobileCreationSource(

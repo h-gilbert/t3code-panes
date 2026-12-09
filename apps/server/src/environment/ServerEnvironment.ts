@@ -5,6 +5,7 @@ import {
   type ExecutionEnvironmentDescriptor,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { MAX_SOCKET_ACK_WINDOW } from "@t3tools/shared/socketFrameParts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -13,11 +14,10 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import * as Semaphore from "effect/Semaphore";
-
 import packageJson from "../../package.json" with { type: "json" };
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import { resolveServerInstallation } from "../cli/invocation.ts";
+import { readAlwaysOn } from "../cloud/alwaysOn.ts";
 import { readAgentActivityPublishingActive } from "../cloud/config.ts";
 import { resolveServerSelfUpdateCapability } from "../cloud/selfUpdate.ts";
 import { resolveServiceLauncherMode } from "../cloud/serviceLauncherClient.ts";
@@ -25,9 +25,12 @@ import * as ServerConfig from "../config.ts";
 import { readSelfHostedNotificationsConfigured } from "../notifications/config.ts";
 import { databaseMigrationHead } from "../persistence/databaseMigrationHead.ts";
 import * as ProcessRunner from "../processRunner.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import { isSpeechPlatformSupported } from "../speech/platform.ts";
 import { resolveServerEnvironmentLabel } from "./ServerEnvironmentLabel.ts";
 import { detectServerEnvironmentMachineKind } from "./ServerEnvironmentMachine.ts";
+import * as Deferred from "effect/Deferred";
+import * as Option from "effect/Option";
 
 export class ServerEnvironmentIdPersistenceError extends Schema.TaggedError<ServerEnvironmentIdPersistenceError>()(
   "ServerEnvironmentIdPersistenceError",
@@ -197,8 +200,15 @@ export const make = Effect.gen(function* () {
   const hostLibc = hostPlatform === "linux" ? yield* HostProcess.LinuxLibc : undefined;
   const environmentId = yield* identity.getEnvironmentId;
   const cwdBaseName = path.basename(serverConfig.cwd).trim();
-  const label = yield* resolveServerEnvironmentLabel({ cwdBaseName });
-  const machine = yield* detectServerEnvironmentMachineKind();
+  // Host label and machine probes spawn OS commands; run them concurrently with startup and join on descriptor reads.
+  const hostMetadataFiber = yield* Effect.all(
+    {
+      label: resolveServerEnvironmentLabel({ cwdBaseName }),
+      machine: detectServerEnvironmentMachineKind(),
+    },
+    { concurrency: "unbounded" },
+  ).pipe(Effect.forkScoped);
+  const serverSettings = yield* ServerSettings.ServerSettingsService;
   const launcher = yield* resolveServiceLauncherMode();
   const serverSelfUpdate = resolveServerSelfUpdateCapability({
     desktopManaged: serverConfig.mode === "desktop",
@@ -212,14 +222,8 @@ export const make = Effect.gen(function* () {
     serverConfig.desktopTelemetryControlFd !== undefined;
 
   const databaseMigration = databaseMigrationHead(serverConfig.dbPath);
-  const descriptor: ExecutionEnvironmentDescriptor = {
+  const baseDescriptor: Omit<ExecutionEnvironmentDescriptor, "label" | "platform"> = {
     environmentId,
-    label,
-    platform: {
-      os: platformOs(hostPlatform),
-      arch: platformArch(hostArchitecture),
-      ...(machine === null ? {} : { machine }),
-    },
     serverVersion: packageJson.version,
     orchestrationProtocolVersion: ORCHESTRATION_PROTOCOL_VERSION,
     ...(databaseMigration === undefined ? {} : { databaseMigration }),
@@ -228,6 +232,7 @@ export const make = Effect.gen(function* () {
       connectionProbe: true,
       attachmentUploads: true,
       accessTokenRenewal: true,
+      sessionKeyPairing: true,
       questionAttachments: true,
       fileAttachments: { maxUploadBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES },
       pullRequests: true,
@@ -283,6 +288,7 @@ export const make = Effect.gen(function* () {
       ...(hostPlatform === "win32" ? {} : { localServerStop: true }),
       previewTunnelSetting: true,
       environmentIcon: true,
+      environmentName: true,
       projectCloneTracking: true,
       projectOrganization: true,
       ignoredFileListing: true,
@@ -309,12 +315,14 @@ export const make = Effect.gen(function* () {
         : {}),
       serverBrowser: true,
       peerLinks: true,
+      threadGroups: true,
       mcpModeLimitHeader: true,
       linkFence: true,
       linkThreadStream: true,
       linkClientPairing: true,
       linkPairingForLink: true,
       threadImport: true,
+      runScopedThreadWait: true,
       mcpApprovalCodes: true,
       peerLinkPairingCodes: true,
       mcpHostedApproval: true,
@@ -322,43 +330,78 @@ export const make = Effect.gen(function* () {
       shellOlderSettled: true,
       htmlPreviewTheme: true,
       agentFeedback: true,
+      wsAckWindow: MAX_SOCKET_ACK_WINDOW,
     },
   };
 
-  let agentActivityPublishing = false;
-  let refreshFiber: Fiber.Fiber<void> | undefined;
-  const refreshMutex = yield* Semaphore.make(1);
-  const refresh = Effect.all([
-    readAgentActivityPublishingActive(secrets),
-    readSelfHostedNotificationsConfigured(secrets),
-  ]).pipe(
-    Effect.map(([managed, selfHosted]) => {
-      agentActivityPublishing = managed || selfHosted;
-    }),
+  // Publishing opt-in, relay links and uptime change at runtime (also from the `t3 connect` CLI),
+  // so they are read per request. The descriptor is the clients' liveness probe: when file I/O
+  // stalls, answer with the last values read and keep one shared read in flight instead of hanging.
+  const readRuntimeFields = Effect.all({
+    agentActivityPublishing: Effect.all([
+      readAgentActivityPublishingActive(secrets),
+      readSelfHostedNotificationsConfigured(secrets),
+    ]).pipe(Effect.map(([managed, selfHosted]) => managed || selfHosted)),
+    alwaysOn: readAlwaysOn(secrets),
+  });
+  type RuntimeFields = Effect.Success<typeof readRuntimeFields>;
+  let lastRuntimeFields: RuntimeFields = { agentActivityPublishing: false, alwaysOn: undefined };
+  let pendingRead: Deferred.Deferred<RuntimeFields> | undefined;
+  const startRead = Effect.suspend(() => {
+    if (pendingRead !== undefined) return Effect.succeed(pendingRead);
+    const read = Deferred.makeUnsafe<RuntimeFields>();
+    pendingRead = read;
+    return readRuntimeFields.pipe(
+      Effect.tap((fields) =>
+        Effect.sync(() => {
+          lastRuntimeFields = fields;
+        }),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          pendingRead = undefined;
+        }),
+      ),
+      Deferred.into(read),
+      Effect.forkIn(scope),
+      Effect.as(read),
+    );
+  }).pipe(Effect.uninterruptible);
+  const runtimeFields = startRead.pipe(
+    Effect.flatMap((read) => Deferred.await(read).pipe(Effect.timeoutOption("100 millis"))),
+    Effect.map(Option.getOrElse(() => lastRuntimeFields)),
   );
-  const getRefresh = refreshMutex.withPermits(1)(
-    Effect.gen(function* () {
-      if (refreshFiber === undefined || refreshFiber.pollUnsafe() !== undefined) {
-        refreshFiber = yield* refresh.pipe(Effect.forkIn(scope));
-      }
-      return refreshFiber;
+
+  // A settings `environmentName` renames this environment live; empty uses the machine's name.
+  // Settings are cached in memory, but a reload can wait on disk, so a stall keeps the last name.
+  let lastEnvironmentName = "";
+  const environmentName = serverSettings.getSettings.pipe(
+    Effect.map((settings) => {
+      lastEnvironmentName = settings.environmentName.trim();
+      return lastEnvironmentName;
     }),
+    Effect.timeoutOption("100 millis"),
+    Effect.map(Option.getOrElse(() => lastEnvironmentName)),
+    Effect.orElseSucceed(() => lastEnvironmentName),
   );
 
   return ServerEnvironment.of({
     getEnvironmentId: Effect.succeed(environmentId),
-    // Fast reads reflect runtime configuration changes immediately. A stalled
-    // secret store must not hold reconnection hostage: keep one refresh alive
-    // in the service scope and fall back to the last advertised value.
     getDescriptor: Effect.gen(function* () {
-      const fiber = yield* getRefresh;
-      yield* Fiber.join(fiber).pipe(Effect.timeoutOption("100 millis"));
+      const [{ label: machineLabel, machine }, { agentActivityPublishing, alwaysOn }, name] =
+        yield* Effect.all([Fiber.join(hostMetadataFiber), runtimeFields, environmentName], {
+          concurrency: "unbounded",
+        });
       return {
-        ...descriptor,
-        capabilities: {
-          ...descriptor.capabilities,
-          agentActivityPublishing,
+        ...baseDescriptor,
+        label: name || machineLabel,
+        platform: {
+          os: platformOs(hostPlatform),
+          arch: platformArch(hostArchitecture),
+          ...(machine === null ? {} : { machine }),
         },
+        ...(alwaysOn === undefined ? {} : { alwaysOn }),
+        capabilities: { ...baseDescriptor.capabilities, agentActivityPublishing },
       };
     }),
   });

@@ -21,6 +21,7 @@ import {
 import * as Schema from "effect/Schema";
 import { Tool, Toolkit } from "effect/ai";
 
+import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ProfileSupervisor from "../../../profiles/ProfileSupervisor.ts";
 import * as SecretRequests from "../../../secrets/SecretRequests.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -29,6 +30,7 @@ const shared = {
   failure: OrchestratorMcpFailure,
   failureMode: "return" as const,
   dependencies: [
+    ThreadManagement.ThreadManagementService,
     McpInvocationContext.McpInvocationContext,
     ProfileSupervisor.ProfileSupervisor,
     SecretRequests.SecretRequests,

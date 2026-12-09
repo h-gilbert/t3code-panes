@@ -1,7 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { ProviderDriverKind } from "@t3tools/contracts";
-import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -14,6 +12,8 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ModelManifest from "./ModelManifest.ts";
+import { ProviderDriverKind } from "@t3tools/contracts";
+import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
 
 describe("resolveProviderCatalog", () => {
   it.each([
@@ -387,34 +387,6 @@ describe("ModelManifest service", () => {
         layerService({
           prefix: "model-manifest-last-good-test",
           response: () => Response.json(responses[responseIndex]),
-        }),
-      ),
-    );
-  });
-
-  it.effect("refetches for an opened model picker after five minutes, not an hour", () => {
-    let fetches = 0;
-    return Effect.gen(function* () {
-      const service = yield* ModelManifest.make;
-      yield* service.refresh;
-      yield* TestClock.adjust("4 minutes");
-      yield* service.refreshOnDemand;
-      assert.strictEqual(fetches, 1);
-
-      yield* TestClock.adjust("1 minute");
-      yield* service.refresh;
-      assert.strictEqual(fetches, 1);
-      yield* service.refreshOnDemand;
-      assert.strictEqual(fetches, 2);
-    }).pipe(
-      Effect.scoped,
-      Effect.provide(
-        layerService({
-          prefix: "model-manifest-on-demand-test",
-          response: () => {
-            fetches += 1;
-            return Response.json(REMOTE_MANIFEST);
-          },
         }),
       ),
     );

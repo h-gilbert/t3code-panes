@@ -4,7 +4,6 @@ import {
   IsoDateTime,
   ProfileId,
   ProfileSlug,
-  ProjectId,
   ProviderInstanceId,
   SecretRef,
   ThreadId,
@@ -14,7 +13,6 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
-
 import * as ProfileSupervisor from "../../../profiles/ProfileSupervisor.ts";
 import { PeerForwarding } from "../../../peer/PeerForwarding.ts";
 import { SecretRequests } from "../../../secrets/SecretRequests.ts";
@@ -115,7 +113,6 @@ function makeTestLayer(overrides: {
     getThreadShell: (id) =>
       Effect.succeed(
         liveThreadShell(id, {
-          projectId: ProjectId.make("caller-project"),
           runtimeMode: "full-access",
           interactionMode: "default",
         }),
@@ -158,8 +155,8 @@ const readOnlyScope: McpInvocationContext.McpInvocationScope = {
   requestNamespace: "client:external",
   thread: undefined,
   client: {
-    clientId: "external",
-    name: "External",
+    sessionId: "external",
+    label: "External",
     access: "read-only",
     linked: false,
   },

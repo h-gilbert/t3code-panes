@@ -20,9 +20,9 @@ export const ProfileProjectsManifest = Schema.Struct({
 });
 export type ProfileProjectsManifest = typeof ProfileProjectsManifest.Type;
 
-const encodePolicyJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+const encodePolicyJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown, { space: 2 }));
 const encodeProjectsManifestJson = Schema.encodeSync(
-  Schema.fromJsonString(ProfileProjectsManifest),
+  Schema.fromJsonString(ProfileProjectsManifest, { space: 2 }),
 );
 
 export class ProfilePolicyWriteError extends Schema.TaggedError<ProfilePolicyWriteError>()(
@@ -114,7 +114,7 @@ export const writeProfileManagedFiles = Effect.fn("ProfilePolicyWriter.write")(f
   );
 
   const policy = buildProfilePolicyDocument(input);
-  const policyText = `${JSON.stringify(JSON.parse(encodePolicyJson(policy)), null, 2)}\n`;
+  const policyText = `${encodePolicyJson(policy)}\n`;
   yield* writeFileStringAtomically({ filePath: policyPath, contents: policyText }).pipe(
     Effect.mapError(
       (cause) =>
@@ -130,7 +130,7 @@ export const writeProfileManagedFiles = Effect.fn("ProfilePolicyWriter.write")(f
     version: 1,
     projects: input.profile.projects,
   };
-  const projectsText = `${JSON.stringify(JSON.parse(encodeProjectsManifestJson(manifest)), null, 2)}\n`;
+  const projectsText = `${encodeProjectsManifestJson(manifest)}\n`;
   yield* writeFileStringAtomically({ filePath: projectsPath, contents: projectsText }).pipe(
     Effect.mapError(
       (cause) =>

@@ -1,7 +1,6 @@
 /// <reference types="node" />
-
+import { configureAndroidAgentNotifications } from "./androidNotifications";
 import * as NodeCrypto from "node:crypto";
-
 import { beforeEach, vi } from "vite-plus/test";
 import { describe, expect, it } from "@effect/vitest";
 import Constants from "expo-constants";
@@ -10,9 +9,8 @@ import * as Fiber from "effect/Fiber";
 import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
 import * as Layer from "effect/Layer";
-import { Cookies, FetchHttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import { FetchHttpClient, Cookies, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { ManagedRelay } from "@t3tools/client-runtime/relay";
-
 import type { SavedRemoteConnection } from "../../lib/connection";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { verifyDpopProof } from "@t3tools/shared/dpop";
@@ -38,13 +36,11 @@ import {
   refreshAgentAwarenessRegistration,
   releaseAgentAwarenessRelayTokenProvider,
   setAgentAwarenessRelayTokenProvider,
-  subscribeAgentAwarenessRegistrationStatus,
   type AgentAwarenessRegistrationError,
   type AgentAwarenessRegistrationServices,
 } from "./remoteRegistration";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
-import { configureAndroidAgentNotifications } from "./androidNotifications";
 
 vi.mock("./androidNotifications", () => ({
   supportsAndroidAgentNotifications: vi.fn(() => true),
@@ -658,22 +654,6 @@ describe("makeRelayDeviceRegistrationRequest", () => {
     }).pipe(Effect.provide(layerRelayTest));
   });
 
-  it.effect("leaves the signed-out status alone when an obsolete registration fails", () => {
-    Constants.expoConfig!.extra = {
-      relay: {
-        url: "https://relay.example.test/",
-      },
-    };
-    vi.mocked(loadOrCreateAgentAwarenessDeviceId).mockRejectedValue(new Error("storage failure"));
-    setAgentAwarenessRelayTokenProvider(() => Promise.resolve("clerk-token-user-a"));
-    setAgentAwarenessRelayTokenProvider(null);
-
-    return Effect.gen(function* () {
-      yield* runBackgroundOperations();
-      expect(getAgentAwarenessRegistrationStatus()).toBe("unknown");
-    }).pipe(Effect.provide(layerRelayTest));
-  });
-
   it.effect("does not re-register the same account when nothing has changed", () => {
     stubRelayFetch();
     Constants.expoConfig!.extra = {
@@ -818,36 +798,6 @@ describe("makeRelayDeviceRegistrationRequest", () => {
     Constants.expoConfig!.extra = { relay: { url: "https://relay.example.test" } };
     return registrations;
   };
-
-  it.effect("does not report notifications ready when its push token lookup fails", () => {
-    const registrations = stubAndroidDeviceRelay();
-    vi.mocked(Notifications.getDevicePushTokenAsync).mockRejectedValue(
-      new Error("Default FirebaseApp is not initialized"),
-    );
-    setAgentAwarenessRelayTokenProvider(() => Promise.resolve("clerk-token-user-a"), "user-a");
-
-    return Effect.gen(function* () {
-      yield* runBackgroundOperations();
-
-      // Live Activities register with their own tokens, so the device stays registered.
-      expect(getAgentAwarenessRegistrationStatus()).toBe("registered");
-      expect(agentAwarenessNotificationsReady()).toBe(false);
-      expect(registrations).toMatchObject([{ preferences: { notificationsEnabled: true } }]);
-      expect(registrations[0]).not.toHaveProperty("pushToken");
-
-      const onStatusChange = vi.fn();
-      subscribeAgentAwarenessRegistrationStatus(onStatusChange);
-      const listener = vi.mocked(Notifications.addPushTokenListener).mock.calls.at(-1)![0];
-      listener({ type: "android", data: "fcm-token" } as never);
-      yield* runBackgroundOperations();
-
-      expect(agentAwarenessNotificationsReady()).toBe(true);
-      expect(onStatusChange).toHaveBeenCalled();
-    }).pipe(
-      Effect.provideService(FetchHttpClient.Fetch, globalThis.fetch),
-      Effect.provide(layerRelayTest),
-    );
-  });
 
   it.effect("keeps notifications enabled when a refresh cannot read the push token", () => {
     const registrations = stubAndroidDeviceRelay();

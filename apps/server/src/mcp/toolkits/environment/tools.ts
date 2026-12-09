@@ -16,6 +16,7 @@ import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 import * as ServerEnvironment from "../../../environment/ServerEnvironment.ts";
+import * as McpSignIn from "../../../mcpApps/McpSignIn.ts";
 import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
 import * as ThreadCommandExecutor from "../../../orchestration-v2/ThreadCommandExecutor.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -51,6 +52,7 @@ const shared = {
     AgentSettings.AgentSettings,
     ThreadCommandExecutor.ThreadCommandExecutor,
     HostResources.HostResources,
+    McpSignIn.McpSignIn,
   ],
 };
 const Machine = Schema.Struct({

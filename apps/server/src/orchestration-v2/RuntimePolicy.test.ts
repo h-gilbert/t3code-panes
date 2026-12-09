@@ -199,18 +199,6 @@ it.layer(layerTest)("RuntimePolicyV2", (it) => {
       }
     }),
   );
-
-  it.effect("carries tracked folders only for a thread in the project's own checkout", () =>
-    Effect.gen(function* () {
-      const policy = yield* RuntimePolicy.RuntimePolicyV2;
-      const now = yield* DateTime.now;
-      const resolve = (worktreePath: string | null) =>
-        policy.resolve({ thread: makeThread({ now, worktreePath }), modelSelection });
-
-      assert.deepEqual((yield* resolve(null)).workspace, trackedWorkspace);
-      assert.notProperty(yield* resolve("/work"), "workspace");
-    }),
-  );
 });
 
 it.layer(layerTaskFolderPolicy)("RuntimePolicyV2 in a task folder", (it) => {

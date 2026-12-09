@@ -1,14 +1,12 @@
-import {
-  PreviewReportStatusInput,
-  ThreadId,
-  type DesktopPreviewTabState,
-} from "@t3tools/contracts";
-import { Schema } from "effect";
+import { ThreadId, type DesktopPreviewTabState } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
+import { buildReportInput } from "./usePreviewBridge";
+import { projectDesktopState } from "./usePreviewBridge";
 import { useBrowserSurfaceStore } from "~/browser/browserSurfaceStore";
-
-import { buildReportInput, createCaptureActivity, projectDesktopState } from "./usePreviewBridge";
+import { createCaptureActivity } from "./usePreviewBridge";
+import { Schema } from "effect";
+import { PreviewReportStatusInput } from "@t3tools/contracts";
 
 const isPreviewReportStatusInput = Schema.is(PreviewReportStatusInput);
 

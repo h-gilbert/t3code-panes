@@ -5,7 +5,7 @@ import "@fontsource-variable/inter";
 import "./index.css";
 
 import { trackKeyboardLayout } from "./keyboardLayout";
-import { hasCloudPublicConfig } from "./cloud/publicConfig";
+import { hasCloudPublicConfig, resolveCloudPublicConfig } from "./cloud/publicConfig";
 import { isBrowserCaptureHost, isElectron } from "./env";
 import { startAppServices, startBrowserCaptureHostServices } from "./appInit";
 import { AppRoot } from "./AppRoot";
@@ -20,22 +20,32 @@ if (isBrowserCaptureHost) {
   startBrowserCaptureHostServices();
 }
 
-const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
+const cloudConfig = resolveCloudPublicConfig();
+const { clerkPublishableKey } = cloudConfig;
 
 const app = router ? <AppRoot router={router} /> : <AppRoot />;
 
 // Split by runtime to keep Clerk out of local startup and clerk-js out of browser builds.
-const managedAuthShellModule =
-  clerkPublishableKey && hasCloudPublicConfig()
-    ? isElectron
-      ? import("./components/clerk/ElectronManagedAuthShell")
-      : import("./components/clerk/BrowserManagedAuthShell")
-    : null;
+const managedAuthShellModule = hasCloudPublicConfig(cloudConfig)
+  ? isElectron
+    ? import("./components/clerk/ElectronManagedAuthShell")
+    : import("./components/clerk/BrowserManagedAuthShell")
+  : null;
+
+const initialRouteLoad = router?.load() ?? Promise.resolve();
+if (isElectron && router) {
+  // Preload the /_chat route chunk while Electron's root auth check waits on the local server.
+  const chatRoute = router.routesById["/_chat"];
+  const { matchedRoutes } = router.getMatchedRoutes(router.state.location.pathname);
+  if (matchedRoutes.includes(chatRoute)) {
+    void router.loadRouteChunk(chatRoute)?.catch(() => undefined);
+  }
+}
 
 export const startup = Promise.all([
   managedAuthShellModule?.then((module) => module.default) ?? null,
   // Chained so settings have usually hydrated; English resolves without a chunk load.
-  router ? router.load().then(whenLocaleReady) : Promise.resolve(),
+  router ? initialRouteLoad.then(whenLocaleReady) : Promise.resolve(),
 ])
   .then(([ManagedAuthShell]) => {
     // Route chunk failures resolve router.load() and surface later through the error boundary.

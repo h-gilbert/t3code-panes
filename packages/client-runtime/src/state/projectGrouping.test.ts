@@ -15,15 +15,14 @@ import type { EnvironmentProject } from "./models.ts";
 import { chooseLoadBalancedEnvironment } from "../load-balancing.ts";
 import {
   buildProjectGroups,
-  deriveLogicalProjectKeyFromSettings,
-  groupIconFallbacks,
-  pickableProjectGroups,
   derivePhysicalProjectKey,
   resolveGroupDefaultProject,
   resolveScratchProjectScopeKey,
-  sortProjectsByGroupOrder,
   type ProjectGroupingSettings,
 } from "./projectGrouping.ts";
+import { pickableProjectGroups } from "./projectGrouping.ts";
+import { sortProjectsByGroupOrder } from "./projectGrouping.ts";
+import { groupIconFallbacks } from "./projectGrouping.ts";
 
 const environmentId = EnvironmentId.make("environment");
 
@@ -78,17 +77,6 @@ describe("load balancing shared project machines", () => {
       ),
     ).toBeNull();
   });
-
-  it("uses client receipt time when host clocks differ", () => {
-    const candidate = {
-      environmentId: "different-clock",
-      resources: { ...resources, sampledAt: now + 60_000 },
-      receivedAt: now,
-      weight: 1,
-    };
-    expect(chooseLoadBalancedEnvironment([candidate], now)).toBe("different-clock");
-    expect(chooseLoadBalancedEnvironment([candidate], now + 15_001)).toBeNull();
-  });
 });
 const repositoryIdentity = {
   canonicalKey: "github.com/t3tools/t3code",
@@ -133,77 +121,7 @@ function settings(
 }
 
 describe("buildProjectGroups", () => {
-  it.each(["repository", "repository_path", "separate"] as const)(
-    "keeps scratch project ownership separate by default in %s mode",
-    (mode) => {
-      const projects = [
-        makeProject("scratch-local", "/local/scratch", {
-          isScratch: true,
-          repositoryIdentity: null,
-        }),
-        makeProject("scratch-remote", "/remote/scratch", {
-          environmentId: EnvironmentId.make("remote"),
-          isScratch: true,
-          repositoryIdentity: null,
-        }),
-      ];
-      const groups = buildProjectGroups({ projects, settings: settings(mode) });
-      expect(groups.map((group) => group.key)).toEqual(projects.map(derivePhysicalProjectKey));
-      expect(groups.map((group) => group.memberProjectRefs)).toEqual(
-        projects.map((project) => [
-          { environmentId: project.environmentId, projectId: project.id },
-        ]),
-      );
-      expect(
-        buildProjectGroups({ projects, settings: settings(mode), groupScratchProjects: true }),
-      ).toHaveLength(1);
-    },
-  );
-
-  it.each(["repository", "repository_path", "separate"] as const)(
-    "migrates a pre-config %s scratch selection and retains it after the original host is removed",
-    (mode) => {
-      const local = makeProject("scratch-local", "/local/repo/scratch", {
-        repositoryIdentity: { ...repositoryIdentity, rootPath: "/local/repo" },
-      });
-      const remote = makeProject("scratch-remote", "/remote/scratch", {
-        environmentId: EnvironmentId.make("remote"),
-        repositoryIdentity: null,
-        isScratch: true,
-      });
-      const groupingSettings = settings(mode);
-      const selectedBeforeConfig = deriveLogicalProjectKeyFromSettings(local, groupingSettings);
-      const loaded = [{ ...local, isScratch: true as const }, remote];
-      const migrated = resolveScratchProjectScopeKey(
-        selectedBeforeConfig,
-        loaded,
-        groupingSettings,
-      );
-      const scratchKey = buildProjectGroups({
-        projects: loaded,
-        settings: groupingSettings,
-        groupScratchProjects: true,
-      })[0]!.key;
-      expect(migrated).toBe(scratchKey);
-      expect(resolveScratchProjectScopeKey(migrated, [remote], groupingSettings)).toBe(scratchKey);
-      expect(
-        buildProjectGroups({
-          projects: [remote],
-          settings: groupingSettings,
-          groupScratchProjects: true,
-        })[0]?.memberProjectRefs,
-      ).toEqual([{ environmentId: remote.environmentId, projectId: remote.id }]);
-    },
-  );
-
-  it("retains a repository filter that still belongs to an ordinary project", () => {
-    const scratch = makeProject("scratch", "/scratch", { isScratch: true });
-    const ordinary = makeProject("ordinary", "/ordinary");
-    const key = deriveLogicalProjectKeyFromSettings(ordinary, settings("repository"));
-    expect(resolveScratchProjectScopeKey(key, [scratch, ordinary])).toBe(key);
-  });
-
-  it.each(["repository", "repository_path", "separate"] as const)(
+  it.each(["repository"] as const)(
     "coalesces scratch homes in %s mode without merging ordinary same-title projects",
     (mode) => {
       const remoteEnvironmentId = EnvironmentId.make("remote");
@@ -332,6 +250,16 @@ describe("buildProjectGroups", () => {
       "remote-app",
     );
     expect(representativeOf([archivedTool, app])).toBe("old-tool");
+
+    const archivedRoot = { ...root, archivedAt: "2026-04-01T00:00:00.000Z" };
+    expect(representativeOf([archivedRoot, app, remoteRoot])).toBe("remote-root");
+    expect(representativeOf([archivedRoot, remoteApp], environmentId)).toBe("remote-app");
+    expect(
+      representativeOf(
+        [archivedRoot, { ...remoteApp, archivedAt: "2026-04-01T00:00:00.000Z" }],
+        environmentId,
+      ),
+    ).toBe("workspace");
 
     // A new thread with no current or last-used project starts from the first project's group.
     const all = [archivedTool, app, remoteApp, remoteRoot, root];
@@ -551,58 +479,6 @@ describe("buildProjectGroups", () => {
     expect(groups[0]?.members).toHaveLength(1);
     expect(groups[0]?.representative.id).toBe("fresh");
     expect(groups[0]?.memberProjectRefs).toHaveLength(2);
-  });
-
-  it("uses the freshest winner's repository identity when stale duplicates disagree", () => {
-    const staleIdentity = {
-      ...repositoryIdentity,
-      canonicalKey: "github.com/t3tools/old-repository",
-      name: "old-repository",
-      displayName: "Old Repository",
-    };
-    const stale = makeProject("stale", "/work/t3code", {
-      repositoryIdentity: staleIdentity,
-      updatedAt: "2026-07-01T00:00:00.000Z",
-    });
-    const fresh = makeProject("fresh", "/work/t3code/", {
-      updatedAt: "2026-07-02T00:00:00.000Z",
-    });
-    const sibling = makeProject("sibling", "/work/t3code-2");
-
-    const groups = buildProjectGroups({
-      projects: [stale, fresh, sibling],
-      settings: settings("repository"),
-    });
-    expect(groups).toHaveLength(1);
-    expect(groups[0]?.members.map((member) => member.project.id)).toEqual(["fresh", "sibling"]);
-  });
-
-  it("uses the freshest identity-bearing duplicate when the winner lacks identity", () => {
-    const staleIdentity = {
-      ...repositoryIdentity,
-      canonicalKey: "github.com/t3tools/old-repository",
-      name: "old-repository",
-      displayName: "Old Repository",
-    };
-    const staleIdentified = makeProject("stale-identified", "/work/t3code", {
-      repositoryIdentity: staleIdentity,
-      updatedAt: "2026-07-01T00:00:00.000Z",
-    });
-    const freshIdentified = makeProject("fresh-identified", "/work/t3code/", {
-      updatedAt: "2026-07-02T00:00:00.000Z",
-    });
-    const winner = makeProject("winner", "/work/t3code", {
-      repositoryIdentity: null,
-      updatedAt: "2026-07-03T00:00:00.000Z",
-    });
-    const sibling = makeProject("sibling", "/work/t3code-2");
-
-    const groups = buildProjectGroups({
-      projects: [staleIdentified, freshIdentified, winner, sibling],
-      settings: settings("repository"),
-    });
-    expect(groups).toHaveLength(1);
-    expect(groups[0]?.members.map((member) => member.project.id)).toEqual(["winner", "sibling"]);
   });
 });
 

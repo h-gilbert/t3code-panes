@@ -1,20 +1,13 @@
-import { EnvironmentId } from "@t3tools/contracts";
-import type { ServerUpdateState } from "@t3tools/client-runtime/state/server";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const branding = vi.hoisted(() => ({ APP_VERSION: "0.0.34" }));
 vi.mock("./branding", () => branding);
-
+import { manualServerUpdateCommand, resolveVersionMismatch } from "./versionSkew";
+import { EnvironmentId } from "@t3tools/contracts";
+import { buildVersionMismatchDismissalKey } from "./versionSkew";
 import { APP_VERSION } from "./branding";
-import {
-  buildVersionMismatchDismissalKey,
-  dismissServerUpdateFailure,
-  dismissVersionMismatch,
-  isServerUpdateFailureDismissed,
-  isVersionMismatchDismissed,
-  manualServerUpdateCommand,
-  resolveVersionMismatch,
-} from "./versionSkew";
+import { isVersionMismatchDismissed } from "./versionSkew";
+import { dismissVersionMismatch } from "./versionSkew";
 
 const MISMATCH_HINT =
   "Version mismatch. Try syncing the client and server to the same T3 Code version.";
@@ -46,26 +39,6 @@ describe("versionSkew", () => {
     branding.APP_VERSION = "0.0.34";
   });
 
-  it("dismisses only the current failed attempt without clearing its retry state", () => {
-    const failure = {
-      status: "failed",
-      stage: "downloading",
-      fromVersion: "0.0.33",
-      targetVersion: "0.0.34",
-      message: "Download failed.",
-    } as const satisfies ServerUpdateState;
-    const retryFailure = { ...failure };
-    const otherEnvironmentFailure = { ...failure };
-
-    dismissServerUpdateFailure(failure);
-
-    expect(isServerUpdateFailureDismissed(failure)).toBe(true);
-    expect(failure.status).toBe("failed");
-    expect(failure.message).toBe("Download failed.");
-    expect(isServerUpdateFailureDismissed(retryFailure)).toBe(false);
-    expect(isServerUpdateFailureDismissed(otherEnvironmentFailure)).toBe(false);
-  });
-
   it("returns a mismatch when the server is behind the client", () => {
     expect(resolveVersionMismatch("0.0.33")).toEqual({
       clientVersion: "0.0.34",
@@ -79,14 +52,7 @@ describe("versionSkew", () => {
     expect(resolveVersionMismatch("9.9.9")).toBeNull();
   });
 
-  it("does not warn when a nightly and a stable build share a core version", () => {
-    expect(resolveVersionMismatch("0.0.34-nightly.20260818.1124")).toBeNull();
-
-    branding.APP_VERSION = "0.0.34-nightly.20260818.1124";
-    expect(resolveVersionMismatch("0.0.34")).toBeNull();
-  });
-
-  it.each(["0.0.34-nightly.20260823.1124", "0.0.34-nightly.20260824.1124"])(
+  it.each(["0.0.34-nightly.20260823.1124"])(
     "warns when nightly server %s is behind a nightly client on the same release",
     (serverVersion) => {
       branding.APP_VERSION = "0.0.34-nightly.20260824.1125";

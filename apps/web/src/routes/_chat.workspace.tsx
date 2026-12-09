@@ -94,6 +94,10 @@ import { isElectron } from "../env";
 import { resolveShortcutCommand } from "../keybindings";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { isModelPickerOpen } from "../modelPickerVisibility";
+import { useThreadLoadFailure } from "../hooks/useOpenThreadFamily";
+import { PoppedOutThreadState } from "../components/ThreadPopoutHost";
+import { useThreadPopout } from "../threadPopoutStore";
+import { threadErrorText } from "@t3tools/client-runtime/state/threads";
 import { resolveThreadRouteRenderState } from "../threadRoutes";
 import { resolveThreadSyncPhase } from "../threadSync";
 import {
@@ -301,6 +305,9 @@ function WorkspaceThreadPane({
     draftThreadExists: false,
     environmentUnreachable,
   });
+  const loadFailure = useThreadLoadFailure(threadRef, renderState, unlistedThreadDetail.error);
+  const resolveError = useMessages();
+  const poppedOut = useThreadPopout(threadRef) !== undefined;
   const threadSyncPhase = resolveThreadSyncPhase({
     detailExists: serverThreadDetailExists,
     shellExists: serverThreadShellExists,
@@ -347,6 +354,14 @@ function WorkspaceThreadPane({
     );
   }
 
+  if (!offShellBlocked && loadFailure !== null)
+    return (
+      <div className="m-auto text-center">
+        <T>Could not load this thread</T>
+        <p>{threadErrorText(loadFailure, resolveError)}</p>
+      </div>
+    );
+  if (!offShellBlocked && poppedOut) return <PoppedOutThreadState threadRef={threadRef} />;
   if (offShellBlocked || (renderState === "loading" && !serverThreadShellExists)) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center text-xs text-muted-foreground">

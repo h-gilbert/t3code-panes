@@ -32,6 +32,17 @@ export interface CdpRelayConnection {
   readonly dispose: () => void;
 }
 
+const EXTRA_PAGE_NETWORK_EVENTS: ReadonlySet<string> = new Set([
+  "Network.requestWillBeSent",
+  "Network.responseReceived",
+  "Network.requestWillBeSentExtraInfo",
+  "Network.responseReceivedExtraInfo",
+  "Network.dataReceived",
+  "Network.loadingFinished",
+  "Network.loadingFailed",
+]);
+const EXTRA_PAGE_RUNTIME_EVENTS: ReadonlySet<string> = new Set(["Runtime.consoleAPICalled"]);
+
 interface CdpCommand {
   readonly id: number;
   readonly method: string;
@@ -158,6 +169,8 @@ export function createCdpRelayConnection(
   let downloadEventsEnabled = false;
   /** Relay-created page sessions share one real debugger; child frame sessions retain their own ids. */
   const sessions = new Map<string, "browser" | "page">([[PAGE_SESSION_ID, "page"]]);
+  const extraNetworkEnabled = new Set<string>();
+  const extraRuntimeEnabled = new Set<string>();
   // Each page session holds one unacknowledged frame and keeps the newest one skipped meanwhile.
   const unackedFrames = new Map<string, number>();
   const skippedFrames = new Map<string, Record<string, unknown>>();
@@ -241,6 +254,8 @@ export function createCdpRelayConnection(
           sessions.delete(sessionId);
           screencasts.delete(sessionId);
           syncFrameActivity();
+          extraNetworkEnabled.delete(sessionId);
+          extraRuntimeEnabled.delete(sessionId);
           unackedFrames.delete(sessionId);
           skippedFrames.delete(sessionId);
           releaseHeldFramesWithoutHolders();
@@ -296,6 +311,10 @@ export function createCdpRelayConnection(
     if (command.method === "Page.stopScreencast") {
       screencasts.delete(command.sessionId!);
       syncFrameActivity();
+    }
+    if (owner !== undefined) {
+      if (command.method === "Network.enable") extraNetworkEnabled.add(owner);
+      else if (command.method === "Runtime.enable") extraRuntimeEnabled.add(owner);
     }
     // Child frames/workers pause on auto-attach until resumed; only the main page can skip this command.
     if (command.method === "Runtime.runIfWaitingForDebugger" && child === undefined) {
@@ -463,8 +482,19 @@ export function createCdpRelayConnection(
         else target.ackScreencastFrame(frameId);
         return;
       }
-      for (const [id, kind] of sessions)
-        if (kind === "page") send({ method, params, sessionId: id });
+      if (method === "Page.frameResized") {
+        // Buffered frames belong to the previous viewport. Keep the consumer ack slots.
+        skippedFrames.clear();
+        releaseHeldFramesWithoutHolders();
+      }
+      for (const [id, kind] of sessions) {
+        if (kind !== "page") continue;
+        if (id !== PAGE_SESSION_ID) {
+          if (EXTRA_PAGE_NETWORK_EVENTS.has(method) && !extraNetworkEnabled.has(id)) continue;
+          if (EXTRA_PAGE_RUNTIME_EVENTS.has(method) && !extraRuntimeEnabled.has(id)) continue;
+        }
+        send({ method, params, sessionId: id });
+      }
     },
   };
 }

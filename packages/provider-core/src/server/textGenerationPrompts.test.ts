@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  buildPrContentPrompt,
   buildBranchNamePrompt,
   buildCommitMessagePrompt,
-  buildPrContentPrompt,
   buildReviewGuidePrompt,
-  buildThreadTitlePrompt,
 } from "./textGenerationPrompts.ts";
+
 import {
   normalizeCliError,
   sanitizeThreadTitle,
   toJsonSchemaObject,
 } from "./textGenerationUtils.ts";
+import { buildThreadTitlePrompt } from "./textGenerationPrompts.ts";
 
 describe("buildCommitMessagePrompt", () => {
   it("includes staged patch and summary in the prompt", () => {
@@ -71,26 +72,66 @@ describe("buildCommitMessagePrompt", () => {
   });
 });
 
-describe("buildPrContentPrompt", () => {
-  it("includes branch names, commits, and diff in the prompt", () => {
-    const result = buildPrContentPrompt({
-      baseBranch: "main",
-      headBranch: "feature/auth",
-      commitSummary: "feat: add login page",
-      diffSummary: "3 files changed",
-      diffPatch: "diff --git a/auth.ts b/auth.ts\n+export function login()",
-    });
+describe("normalizeCliError", () => {
+  it("does not expose CLI failure details in the public error message", () => {
+    const result = normalizeCliError(
+      "codex",
+      "generateCommitMessage",
+      new Error("request failed with access_token=secret-token"),
+      "Failed to generate a commit message",
+    );
 
-    expect(result.prompt).toContain("Base branch: main");
-    expect(result.prompt).toContain("Head branch: feature/auth");
-    expect(result.prompt).toContain("Commits:");
-    expect(result.prompt).toContain("feat: add login page");
-    expect(result.prompt).toContain("Diff stat:");
-    expect(result.prompt).toContain("3 files changed");
-    expect(result.prompt).toContain("Diff patch:");
-    expect(result.prompt).toContain("export function login()");
-    expect(result.prompt).toContain("include headings '## Summary' and '## Testing'");
+    expect(result.detail).toBe("Failed to generate a commit message");
+    expect(result.message).not.toContain("secret-token");
   });
+});
+
+describe("buildThreadTitlePrompt", () => {
+  it("names the project to leave out and puts the user's instructions above the limits", () => {
+    for (const previousTitle of [undefined, "Hyperdrive Config Crash"]) {
+      const { prompt } = buildThreadTitlePrompt({
+        message: "hyperdrive init crashes without a config",
+        previousTitle,
+        projectTitle: "Hyperdrive",
+        instructions: "Prefix every title with the team name.",
+      });
+      expect(prompt).toContain('Never include the project name ("Hyperdrive")');
+      expect(prompt).not.toContain("fewer than 40 characters");
+      expect(prompt).toContain("Title instructions from the user:\nPrefix every title");
+    }
+    expect(buildThreadTitlePrompt({ message: "Fix login", instructions: " " }).prompt).toContain(
+      "3-8 words, fewer than 40 characters.",
+    );
+  });
+
+  it("names the project to leave out and puts the user's instructions above the limits", () => {
+    for (const previousTitle of [undefined, "Hyperdrive Config Crash"]) {
+      const { prompt } = buildThreadTitlePrompt({
+        message: "hyperdrive init crashes without a config",
+        previousTitle,
+        projectTitle: "Hyperdrive",
+        instructions: "Prefix every title with the team name.",
+      });
+      expect(prompt).toContain('Never include the project name ("Hyperdrive")');
+      expect(prompt).not.toContain("fewer than 40 characters");
+      expect(prompt).toContain("Title instructions from the user:\nPrefix every title");
+    }
+    expect(buildThreadTitlePrompt({ message: "Fix login", instructions: " " }).prompt).toContain(
+      "3-8 words, fewer than 40 characters.",
+    );
+  });
+});
+
+describe("buildPrContentPrompt", () => {
+  const change = {
+    baseBranch: "main",
+    headBranch: "feature/subtract",
+    commitSummary: "Add subtract helper",
+    diffSummary: "math.ts | 4 ++++",
+    diffPatch: "+export function subtract(a: number, b: number) {",
+  };
+  const requiredHeadings =
+    "body must be markdown and include headings '## Summary' and '## Testing'";
 
   it("follows a repository PR template instead of the default body headings", () => {
     const result = buildPrContentPrompt({
@@ -113,6 +154,40 @@ describe("buildPrContentPrompt", () => {
     expect(result.prompt).toContain("Repository change request template:");
     expect(result.prompt).toContain("<!-- remove me -->\n## What changed\n\n## Verification");
     expect(result.prompt).not.toContain("include headings '## Summary' and '## Testing'");
+  });
+
+  it("includes branch names, commits, and diff in the prompt", () => {
+    const result = buildPrContentPrompt({
+      baseBranch: "main",
+      headBranch: "feature/auth",
+      commitSummary: "feat: add login page",
+      diffSummary: "3 files changed",
+      diffPatch: "diff --git a/auth.ts b/auth.ts\n+export function login()",
+    });
+
+    expect(result.prompt).toContain("Base branch: main");
+    expect(result.prompt).toContain("Head branch: feature/auth");
+    expect(result.prompt).toContain("Commits:");
+    expect(result.prompt).toContain("feat: add login page");
+    expect(result.prompt).toContain("Diff stat:");
+    expect(result.prompt).toContain("3 files changed");
+    expect(result.prompt).toContain("Diff patch:");
+    expect(result.prompt).toContain("export function login()");
+    expect(result.prompt).toContain("include headings '## Summary' and '## Testing'");
+  });
+
+  it("lets custom instructions replace the default body format", () => {
+    const { prompt } = buildPrContentPrompt({
+      ...change,
+      policy: {
+        kind: "custom",
+        inferRepositoryConventions: false,
+        changeRequestInstructions:
+          "Always leave the PR/MR description completely empty. Do not include headings, summaries, testing notes, or attribution.",
+      },
+    });
+    expect(prompt).toContain("Always leave the PR/MR description completely empty.");
+    expect(prompt).not.toContain(requiredHeadings);
   });
 });
 
@@ -392,55 +467,5 @@ describe("sanitizeThreadTitle", () => {
     const title = sanitizeThreadTitle(words);
     expect(title.length).toBeLessThanOrEqual(120);
     expect(title.endsWith("...")).toBe(true);
-  });
-});
-
-describe("normalizeCliError", () => {
-  it("does not expose CLI failure details in the public error message", () => {
-    const result = normalizeCliError(
-      "codex",
-      "generateCommitMessage",
-      new Error("request failed with access_token=secret-token"),
-      "Failed to generate a commit message",
-    );
-
-    expect(result.detail).toBe("Failed to generate a commit message");
-    expect(result.message).not.toContain("secret-token");
-  });
-});
-
-describe("buildThreadTitlePrompt", () => {
-  it("names the project to leave out and puts the user's instructions above the limits", () => {
-    for (const previousTitle of [undefined, "Hyperdrive Config Crash"]) {
-      const { prompt } = buildThreadTitlePrompt({
-        message: "hyperdrive init crashes without a config",
-        previousTitle,
-        projectTitle: "Hyperdrive",
-        instructions: "Prefix every title with the team name.",
-      });
-      expect(prompt).toContain('Never include the project name ("Hyperdrive")');
-      expect(prompt).not.toContain("fewer than 40 characters");
-      expect(prompt).toContain("Title instructions from the user:\nPrefix every title");
-    }
-    expect(buildThreadTitlePrompt({ message: "Fix login", instructions: " " }).prompt).toContain(
-      "3-8 words, fewer than 40 characters.",
-    );
-  });
-
-  it("names the project to leave out and puts the user's instructions above the limits", () => {
-    for (const previousTitle of [undefined, "Hyperdrive Config Crash"]) {
-      const { prompt } = buildThreadTitlePrompt({
-        message: "hyperdrive init crashes without a config",
-        previousTitle,
-        projectTitle: "Hyperdrive",
-        instructions: "Prefix every title with the team name.",
-      });
-      expect(prompt).toContain('Never include the project name ("Hyperdrive")');
-      expect(prompt).not.toContain("fewer than 40 characters");
-      expect(prompt).toContain("Title instructions from the user:\nPrefix every title");
-    }
-    expect(buildThreadTitlePrompt({ message: "Fix login", instructions: " " }).prompt).toContain(
-      "3-8 words, fewer than 40 characters.",
-    );
   });
 });

@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { deviceStreamScreenAtom } from "../device/deviceStreamSession";
+import { deviceStreamScreenAtom } from "../device/deviceStreamScreen";
 import { createPortal } from "react-dom";
 import { T, useGT } from "gt-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";

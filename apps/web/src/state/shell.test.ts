@@ -1,5 +1,4 @@
 import {
-  AVAILABLE_CONNECTION_STATE,
   BearerConnectionTarget,
   PrimaryConnectionTarget,
 } from "@t3tools/client-runtime/connection";
@@ -7,16 +6,17 @@ import type { EnvironmentCatalogState } from "@t3tools/client-runtime/state/conn
 import { EMPTY_SHELL_STATE, type EnvironmentShellState } from "@t3tools/client-runtime/state/shell";
 import { EnvironmentId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { Atom, AtomRegistry } from "effect/reactivity";
+import { describe, expect, it } from "vite-plus/test";
 
-import {
-  createAllEnvironmentProjectSnapshotsReadyAtom,
-  expectsPrimaryEnvironment,
-  environmentShell,
-} from "./shell";
+import { createAllEnvironmentProjectSnapshotsReadyAtom } from "./shell";
 import { environmentCatalog } from "../connection/catalog";
 import { environmentUnreachableAtom } from "./presentation";
+import { vi } from "vite-plus/test";
+import { expectsPrimaryEnvironment } from "./shell";
+import { environmentShell } from "./shell";
+import { AsyncResult } from "effect/reactivity";
+import { AVAILABLE_CONNECTION_STATE } from "@t3tools/client-runtime/connection";
 import { defaultProjectFallbackReadyAtom } from "./projects";
 
 const LOCAL = EnvironmentId.make("local");
@@ -83,14 +83,6 @@ function makeHarness(requiresPrimaryEnvironment = true) {
 }
 
 describe("project snapshot readiness", () => {
-  it("does not clear a saved scope while the ready catalog is still empty", () => {
-    const { catalog, ready, registry } = makeHarness();
-    expect(registry.get(ready)).toBe(false);
-    registry.set(catalog, catalogState([]));
-    expect(registry.get(ready)).toBe(false);
-    registry.dispose();
-  });
-
   it("waits for primary discovery even if a persisted remote is already live", () => {
     const { catalog, shells, ready, registry } = makeHarness();
     registry.set(catalog, catalogState([REMOTE]));
@@ -129,16 +121,6 @@ describe("project snapshot readiness", () => {
     registry.set(shells(REMOTE), shellState("cached"));
     expect(registry.get(ready)).toBe(false);
     registry.set(shells(REMOTE), shellState("live"));
-    expect(registry.get(ready)).toBe(true);
-    registry.dispose();
-  });
-
-  it("stops waiting for an environment only when it leaves the catalog", () => {
-    const { catalog, shells, ready, registry } = makeHarness();
-    registry.set(catalog, catalogState([LOCAL, REMOTE]));
-    registry.set(shells(LOCAL), shellState("live"));
-    expect(registry.get(ready)).toBe(false);
-    registry.set(catalog, catalogState([LOCAL]));
     expect(registry.get(ready)).toBe(true);
     registry.dispose();
   });

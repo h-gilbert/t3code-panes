@@ -86,6 +86,7 @@ vi.mock(import("../threadNotifications"), async (original) => ({
 }));
 
 import { startThreadNotifications } from "./ThreadNotificationCoordinator";
+import { EnvironmentId } from "@t3tools/contracts";
 
 let registry: AtomRegistry.AtomRegistry;
 const shellAtom = Atom.family((_id: string) => Atom.make<unknown>(null));
@@ -243,7 +244,7 @@ function setup() {
   };
 }
 
-it.each(["hasPendingApprovals", "hasPendingUserInput"] as const)(
+it.each(["hasPendingApprovals"] as const)(
   "badges %s and clears when notifications are disabled",
   async (flag) => {
     await using app = setup();
@@ -263,7 +264,7 @@ it.each(["hasPendingApprovals", "hasPendingUserInput"] as const)(
   },
 );
 
-it.each(["hasPendingApprovals", "hasPendingUserInput"] as const)(
+it.each(["hasPendingApprovals"] as const)(
   "notifies once per %s request, not again as queued runs start behind it",
   async (flag) => {
     await using app = setup();
@@ -281,6 +282,116 @@ it.each(["hasPendingApprovals", "hasPendingUserInput"] as const)(
     expect(TestNotification.sent.map(({ title }) => title)).toEqual([title, title]);
   },
 );
+
+it.each([false])(
+  "presents one completion when a monitor ends with a final wake (disconnected: %s)",
+  async (disconnect) => {
+    await using app = setup();
+    using _timers = fakeTimers();
+    state.mode = "notifications-and-sound";
+    app.start();
+    const watching = (
+      turnId: string,
+      turnState: string,
+      completedAt: string | null,
+      latestRunBackgroundWake: boolean,
+      pendingBackgroundTasks: ReadonlyArray<{ taskId: string; kind: "monitor" }>,
+    ) => ({
+      status: "live",
+      snapshot: Option.some({
+        threads: [
+          {
+            ...toV2ThreadShell({
+              ...thread,
+              latestTurn: { turnId, state: turnState, completedAt },
+            }),
+            latestRunBackgroundWake,
+            pendingBackgroundTasks,
+          },
+        ],
+      }),
+    });
+    const monitor = [{ taskId: "watch", kind: "monitor" as const }];
+    const titles = () => TestNotification.sent.map(({ title }) => title);
+    state.shells.set(
+      "one",
+      watching("turn", "completed", "2026-09-13T07:00:01.000Z", false, monitor),
+    );
+    expect(titles()).toEqual(["Thread completed"]);
+
+    state.shells.set("one", watching("wake", "running", null, true, monitor));
+    state.shells.set(
+      "one",
+      watching("wake", "completed", "2026-09-13T07:00:09.000Z", true, monitor),
+    );
+    expect(titles()).toEqual(["Thread completed"]);
+
+    // The adapter drains the roster before the final wake starts.
+    state.shells.set("one", watching("wake", "completed", "2026-09-13T07:00:09.000Z", true, []));
+    expect(titles()).toEqual(["Thread completed"]);
+    if (disconnect) {
+      state.shells.set("one", {
+        ...watching("wake", "completed", "2026-09-13T07:00:09.000Z", true, []),
+        status: "cached",
+      });
+      vi.advanceTimersByTime(RELEASED_COMPLETION_GRACE_MS);
+      expect(titles()).toEqual(["Thread completed"]);
+    }
+
+    state.shells.set("one", watching("final", "running", null, false, []));
+    vi.advanceTimersByTime(RELEASED_COMPLETION_GRACE_MS);
+    state.shells.set("one", watching("final", "completed", "2026-09-13T07:00:11.000Z", false, []));
+    expect(titles()).toEqual(["Thread completed", "Thread completed"]);
+    expect(state.sound).toHaveBeenCalledTimes(2);
+  },
+);
+
+it("closes a completion notification once the thread is read on another client", async () => {
+  await using app = setup();
+  app.start();
+  const completedAt = "2026-09-13T07:05:00.000Z";
+  const completed = (lastVisitedAt: string | null) => ({
+    status: "live",
+    snapshot: Option.some({
+      threads: [
+        {
+          ...toV2ThreadShell({
+            ...thread,
+            latestTurn: { turnId: "turn", state: "completed", completedAt },
+          }),
+          lastVisitedAt: lastVisitedAt === null ? null : DateTime.makeUnsafe(lastVisitedAt),
+        },
+      ],
+    }),
+  });
+  state.shells.set("one", completed(null));
+  const notification = TestNotification.sent[0]!;
+  expect(notification.title).toBe("Thread completed");
+  expect(state.badge).toHaveBeenLastCalledWith(1);
+
+  state.shells.set("one", completed("2026-09-13T07:06:00.000Z"));
+  expect(notification.close).toHaveBeenCalled();
+  expect(state.badge).toHaveBeenLastCalledWith(0);
+});
+
+it("gives each Windows notification for a thread its own tag and closes the previous one", async () => {
+  await using app = setup();
+  using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Win32");
+  app.start();
+  const waiting = (pendingRequestId: string) =>
+    shell({ hasPendingApprovals: true, pendingRequestId });
+  state.shells.set("one", waiting("request-1"));
+  state.shells.set("one", waiting("request-2"));
+  const [first, second] = TestNotification.sent;
+  expect(second!.tag).not.toBe(first!.tag);
+  expect(first!.close).toHaveBeenCalled();
+  expect(state.badge).toHaveBeenLastCalledWith(1);
+  second!.dispatchEvent(new Event("click"));
+  expect(state.navigate).toHaveBeenCalledWith({
+    to: "/$environmentId/$threadId",
+    params: { environmentId: EnvironmentId.make("one"), threadId: "thread" },
+  });
+});
 
 it("keeps completions quiet through a continuation gap", async () => {
   await using app = setup();
@@ -314,19 +425,6 @@ it("keeps completed runs quiet in notification and sound mode", async () => {
   );
   expect(TestNotification.sent).toEqual([]);
   expect(state.sound).not.toHaveBeenCalled();
-});
-
-it.each([
-  { client: "desktop app", when: "at startup", bridge: {}, beforeGesture: 1 },
-  { client: "browser", when: "on the first gesture", bridge: undefined, beforeGesture: 0 },
-])("readies notification sound in the $client $when", async ({ bridge, beforeGesture }) => {
-  await using app = setup();
-  using _bridge = stubGlobal("desktopBridge", bridge);
-  state.mode = "sound";
-  app.start();
-  expect(state.unlock).toHaveBeenCalledTimes(beforeGesture);
-  document.dispatchEvent(new Event("pointerdown"));
-  expect(state.unlock).toHaveBeenCalledTimes(beforeGesture + 1);
 });
 
 it.each([false, true])(

@@ -6,23 +6,27 @@ import {
   CommandId,
   ContextTransferId,
   EnvironmentId,
-  EventId,
+  MessageId,
   NodeId,
-  isListedThreadLineage,
   type OrchestrationV2Run,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
   RunId,
   ThreadId,
+  type ThreadGroup,
+  EventId,
+  isListedThreadLineage,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as HandoffTestkit from "../peer/handoff/ThreadHandoff.testkit.ts";
 import * as Option from "effect/Option";
 import { McpSchema, McpServer } from "effect/ai";
-
 import * as ServerConfig from "../config.ts";
 import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
@@ -49,6 +53,7 @@ import * as SourceControlRepositoryService from "../sourceControl/SourceControlR
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as McpHttpServer from "./McpHttpServer.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
+import * as SpawnGroup from "./spawnGroup.ts";
 import * as PeerForwarding from "../peer/PeerForwarding.ts";
 import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
 import * as PeerLinkRequests from "../peer/PeerLinkRequests.ts";
@@ -60,7 +65,9 @@ import * as PeerLinks from "../peer/PeerLinks.ts";
 // changes only that.
 
 const instanceId = ProviderInstanceId.make("codex");
+
 const projectId = ProjectId.make("project:link-origin");
+
 const adapter = {
   instanceId,
   driver: ProviderDriverKind.make("codex"),
@@ -68,16 +75,19 @@ const adapter = {
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("No provider process needed for these commands"),
 } as ProviderAdapter.ProviderAdapterV2["Service"];
+
 const layerDatabase = SqlitePersistence.layerMemory;
+
 const layerOrchestrator = Layer.mergeAll(
   layerDatabase,
   ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layer), Layer.provide(layerDatabase)),
   ProviderReplayHarness.layerWithRegistry(
     { name: "link-origin" },
     ProviderAdapterRegistry.layerFromAdapters([adapter]),
-    { databaseLayer: layerDatabase, runEffectWorker: false },
+    { databaseLayer: layerDatabase, runEffectWorker: false, threadGroupsEnabled: true },
   ),
 );
+
 const layerOrchestration = ThreadManagement.layer.pipe(
   Layer.provide(CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase))),
   Layer.provideMerge(Layer.merge(layerOrchestrator, ServerSettings.layerTest())),
@@ -241,9 +251,13 @@ const clientScope = (
   capabilities: new Set(["orchestration", "worktree", "pull-requests"]),
   issuedAt: 0,
 });
+
 const laptop = clientScope("laptop", true, "auto");
+
 const desk = clientScope("desk", true, "auto");
+
 const trusted = clientScope("trusted", true, "full-access");
+
 const claudeCode = clientScope("claude-code", false, "full-access");
 
 const call = (
@@ -303,6 +317,96 @@ const usersOwnThread = Effect.gen(function* () {
 });
 
 it.layer(Layer.provideMerge(layerTools, layerOrchestration))("work a link starts", (it) => {
+  it.effect("reaches the full-access parent of a child it runs there, and only that parent", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const sink = yield* EventSink.EventSinkV2;
+      const now = yield* DateTime.now;
+      const parentThreadId = ThreadId.make("thread:full-access-parent");
+      const childThreadId = ThreadId.make("thread:child-on-the-laptop");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("create:full-access-parent"),
+        threadId: parentThreadId,
+        projectId,
+        title: "Delegates to the laptop",
+        modelSelection: { instanceId, model: "gpt-5" },
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+        createdBy: "user",
+        creationSource: "web",
+      });
+      const taskId = NodeId.make("node:remote-task");
+      yield* sink.write({
+        commandId: CommandId.make("seed:remote-task"),
+        events: [
+          {
+            id: EventId.make("event:remote-task"),
+            type: "subagent.updated",
+            threadId: parentThreadId,
+            occurredAt: now,
+            payload: {
+              id: taskId,
+              threadId: parentThreadId,
+              runId: null,
+              parentNodeId: NodeId.make("node:parent-root"),
+              origin: "app_owned",
+              createdBy: "agent",
+              driver: ProviderDriverKind.make("remote"),
+              providerInstanceId: instanceId,
+              providerThreadId: null,
+              childThreadId: null,
+              remoteChild: {
+                environmentId: EnvironmentId.make("environment:laptop"),
+                threadId: childThreadId,
+                label: "Laptop",
+              },
+              nativeTaskRef: null,
+              prompt: "Ask the parent first.",
+              title: null,
+              model: "gpt-5",
+              status: "running",
+              result: null,
+              startedAt: now,
+              completedAt: null,
+              updatedAt: now,
+            },
+          },
+        ],
+      });
+      // The child runs at full access there; the link back here was paired at `auto`.
+      const fromLaptop = (callerThreadId?: ThreadId) => ({
+        ...laptop,
+        client: {
+          ...laptop.client!,
+          narrowedTo: { runtimeMode: "full-access", interactionMode: "default" } as const,
+          ...(callerThreadId === undefined ? {} : { callerThreadId }),
+        },
+      });
+      const send = (scope: McpInvocationContext.McpInvocationScope) =>
+        call(scope, "t3_thread_send", { threadId: parentThreadId, message: "A question." });
+
+      const asked = yield* send(fromLaptop(childThreadId));
+      assert.equal(asked.isError, false, JSON.stringify(asked.content));
+      // Any other caller over that link is still held to its access.
+      assert.equal(failureCode(yield* send(fromLaptop())), "runtime_mode_escalation_denied");
+      assert.equal(
+        failureCode(yield* send(fromLaptop(ThreadId.make("thread:someone-else")))),
+        "runtime_mode_escalation_denied",
+      );
+      // The parent relationship does not reach the user's other threads.
+      const users = yield* usersOwnThread;
+      const other = yield* call(fromLaptop(childThreadId), "t3_thread_update", {
+        threadId: users,
+        action: "rename",
+        title: "Renamed by the child",
+      });
+      assert.equal(failureCode(other), "capability_denied");
+    }),
+  );
+
   it.effect("is stamped, and so is the work it derives", () =>
     Effect.gen(function* () {
       const projections = yield* ProjectionStore.ProjectionStoreV2;
@@ -425,19 +529,17 @@ it.layer(Layer.provideMerge(layerTools, layerOrchestration))("work a link starts
     }),
   );
 
-  it.effect("reaches the full-access parent of a child it runs there, and only that parent", () =>
+  it.effect("thread groups reach agents only while the Labs setting is on", () =>
     Effect.gen(function* () {
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
       const orchestrator = yield* Orchestrator.OrchestratorV2;
-      const sink = yield* EventSink.EventSinkV2;
-      const now = yield* DateTime.now;
-      const parentThreadId = ThreadId.make("thread:full-access-parent");
-      const childThreadId = ThreadId.make("thread:child-on-the-laptop");
+      const parent = ThreadId.make("thread:groups-parent");
       yield* orchestrator.dispatch({
         type: "thread.create",
-        commandId: CommandId.make("create:full-access-parent"),
-        threadId: parentThreadId,
+        commandId: CommandId.make("create:groups-parent"),
+        threadId: parent,
         projectId,
-        title: "Delegates to the laptop",
+        title: "Ship the importer",
         modelSelection: { instanceId, model: "gpt-5" },
         runtimeMode: "full-access",
         interactionMode: "default",
@@ -446,72 +548,222 @@ it.layer(Layer.provideMerge(layerTools, layerOrchestration))("work a link starts
         createdBy: "user",
         creationSource: "web",
       });
-      const taskId = NodeId.make("node:remote-task");
-      yield* sink.write({
-        commandId: CommandId.make("seed:remote-task"),
-        events: [
-          {
-            id: EventId.make("event:remote-task"),
-            type: "subagent.updated",
-            threadId: parentThreadId,
-            occurredAt: now,
-            payload: {
-              id: taskId,
-              threadId: parentThreadId,
-              runId: null,
-              parentNodeId: NodeId.make("node:parent-root"),
-              origin: "app_owned",
-              createdBy: "agent",
-              driver: ProviderDriverKind.make("remote"),
-              providerInstanceId: instanceId,
-              providerThreadId: null,
-              childThreadId: null,
-              remoteChild: {
-                environmentId: EnvironmentId.make("environment:laptop"),
-                threadId: childThreadId,
-                label: "Laptop",
-              },
-              nativeTaskRef: null,
-              prompt: "Ask the parent first.",
-              title: null,
-              model: "gpt-5",
-              status: "running",
-              result: null,
-              startedAt: now,
-              completedAt: null,
-              updatedAt: now,
-            },
-          },
-        ],
+      // An agent acts only from a thread with an active run.
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("start:groups-parent"),
+        threadId: parent,
+        messageId: MessageId.make("message:groups-parent"),
+        text: "Split the work.",
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
       });
-      // The child runs at full access there; the link back here was paired at `auto`.
-      const fromLaptop = (callerThreadId?: ThreadId) => ({
-        ...laptop,
-        client: {
-          ...laptop.client!,
-          narrowedTo: { runtimeMode: "full-access", interactionMode: "default" } as const,
-          ...(callerThreadId === undefined ? {} : { callerThreadId }),
-        },
+      const agent = (threadGroups: boolean): McpInvocationContext.McpInvocationScope => ({
+        environmentId: EnvironmentId.make("environment:box"),
+        requestNamespace: "session:groups-parent",
+        thread: { threadId: parent, providerSessionId: "session", providerInstanceId: instanceId },
+        client: undefined,
+        capabilities: new Set(["orchestration"]),
+        issuedAt: 0,
+        threadGroups,
       });
-      const send = (scope: McpInvocationContext.McpInvocationScope) =>
-        call(scope, "t3_thread_send", { threadId: parentThreadId, message: "A question." });
+      const groupOf = (threadId: ThreadId) =>
+        projections.getThreadShell(threadId).pipe(Effect.map((shell) => shell?.group ?? null));
+      const listed = (scope: McpInvocationContext.McpInvocationScope) =>
+        call(scope, "t3_thread_list", { allProjects: true }).pipe(
+          Effect.map((result) =>
+            (
+              result.structuredContent as {
+                threads: ReadonlyArray<{ threadId: ThreadId; group?: unknown }>;
+              }
+            ).threads.find((thread) => thread.threadId === parent)!,
+          ),
+        );
+      const offered = (scope: McpInvocationContext.McpInvocationScope) =>
+        McpServer.McpServer.pipe(
+          Effect.map((server) =>
+            server.tools
+              .filter(
+                ({ annotations }) =>
+                  Context.getOrUndefined(
+                    annotations,
+                    McpSchema.EnabledWhen,
+                  )?.(mcpClient.initializePayload) !== false,
+              )
+              .map(({ tool }) => tool),
+          ),
+          Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+        );
 
-      const asked = yield* send(fromLaptop(childThreadId));
-      assert.equal(asked.isError, false, JSON.stringify(asked.content));
-      // Any other caller over that link is still held to its access.
-      assert.equal(failureCode(yield* send(fromLaptop())), "runtime_mode_escalation_denied");
-      assert.equal(
-        failureCode(yield* send(fromLaptop(ThreadId.make("thread:someone-else")))),
-        "runtime_mode_escalation_denied",
+      // Off: no offered tool names groups, a direct call finds no tool, and a launch groups nothing.
+      const whileOff = yield* offered(agent(false));
+      assert.isTrue(whileOff.some((tool) => tool.name === "t3_thread_organize"));
+      assert.deepEqual(
+        whileOff
+          .filter((tool) =>
+            /group/i.test(JSON.stringify([tool.name, tool.description, tool.inputSchema])),
+          )
+          .map((tool) => tool.name),
+        [],
       );
-      // The parent relationship does not reach the user's other threads.
-      const users = yield* usersOwnThread;
-      const other = yield* call(fromLaptop(childThreadId), "t3_thread_update", {
-        threadId: users,
-        action: "rename",
-        title: "Renamed by the child",
-      });
-      assert.equal(failureCode(other), "capability_denied");
+      const direct = yield* call(agent(false), "t3_thread_group", {
+        action: "group",
+        group: { id: "sneaky", name: "Sneaky" },
+      }).pipe(Effect.flip);
+      assert.include(String(direct), "not found");
+      const offRetry = { clientRequestId: "launched-while-off" };
+      const ungrouped = yield* launch(agent(false), "Launched while off", offRetry);
+      assert.equal(yield* groupOf(ungrouped), null);
+      assert.equal(yield* groupOf(parent), null);
+      let commands = 0;
+      const setGroup = (
+        threadId: ThreadId,
+        group: { readonly id: string; readonly name: string } | null,
+      ) =>
+        orchestrator.dispatch({
+          type: "thread.group.set",
+          commandId: CommandId.make(`groups-test:${commands++}`),
+          threadId,
+          group,
+        });
+
+      // On: a launch puts the parent and the new thread in one group named after the parent.
+      assert.isTrue((yield* offered(agent(true))).some((tool) => tool.name === "t3_thread_group"));
+      const retry = { clientRequestId: "first-worker" };
+      const first = yield* launch(agent(true), "First worker", retry);
+      const group = yield* groupOf(parent);
+      assert.equal(group?.name, "Ship the importer");
+      assert.deepEqual(yield* groupOf(first), group);
+      assert.deepEqual(yield* groupOf(yield* launch(agent(true), "Second worker")), group);
+      assert.deepEqual((yield* listed(agent(true))).group, group);
+
+      // A retry groups nothing: not a thread launched while off, nor one the user took out.
+      assert.equal(yield* launch(agent(true), "Launched while off", offRetry), ungrouped);
+      assert.equal(yield* groupOf(ungrouped), null);
+      yield* setGroup(first, null);
+      assert.equal(yield* launch(agent(true), "First worker", retry), first);
+      assert.equal(yield* groupOf(first), null);
+      const moved = { id: "moved", name: "Moved" };
+      yield* setGroup(parent, moved);
+      assert.equal(yield* launch(agent(true), "First worker", retry), first);
+      assert.equal(yield* groupOf(first), null);
+
+      // An ungrouped parent joins a new group with its next launch. Earlier ones stay put.
+      yield* setGroup(parent, null);
+      yield* setGroup(first, group);
+      const later = yield* launch(agent(true), "Later worker");
+      const fresh = yield* groupOf(parent);
+      assert.isNotNull(fresh);
+      assert.notEqual(fresh?.id, group?.id);
+      assert.deepEqual(yield* groupOf(later), fresh);
+      assert.deepEqual(yield* groupOf(first), group);
+
+      // Launches that race from an ungrouped parent share one new group.
+      yield* setGroup(parent, null);
+      const raced = yield* Effect.all(
+        [launch(agent(true), "Racing worker A"), launch(agent(true), "Racing worker B")],
+        { concurrency: "unbounded" },
+      );
+      const shared = yield* groupOf(parent);
+      assert.isNotNull(shared);
+      assert.notEqual(shared?.id, fresh?.id);
+      assert.deepEqual(yield* Effect.forEach(raced, groupOf), [shared, shared]);
+      assert.deepEqual(yield* groupOf(later), fresh);
+
+      // A linked launch runs its group step once per launched thread, so its retry changes nothing.
+      const threads = yield* ThreadManagement.ThreadManagementService;
+      let joins = 0;
+      const linked = (join: Effect.Effect<void, string>) =>
+        SpawnGroup.groupSpawnedThread(
+          agent(true),
+          threads,
+          parent,
+          () => Effect.suspend(() => (joins++, join)),
+          "environment:laptop:thread:remote",
+        );
+      yield* linked(Effect.void);
+      yield* linked(Effect.void);
+      assert.equal(joins, 1);
+      // A machine that cannot group the new thread leaves an ungrouped parent ungrouped.
+      yield* setGroup(parent, null);
+      yield* SpawnGroup.groupSpawnedThread(
+        agent(true),
+        threads,
+        parent,
+        () => Effect.fail("unsupported"),
+        "environment:laptop:thread:old-peer",
+      );
+      assert.equal(yield* groupOf(parent), null);
+      // A launch that joins the new group while the refusal is on its way keeps the parent in it.
+      const asked = yield* Deferred.make<void>();
+      const refusal = yield* Deferred.make<void, string>();
+      const refused = yield* SpawnGroup.groupSpawnedThread(
+        agent(true),
+        threads,
+        parent,
+        () => Deferred.succeed(asked, undefined).pipe(Effect.andThen(Deferred.await(refusal))),
+        "environment:laptop:thread:slow-peer",
+      ).pipe(Effect.forkChild);
+      yield* Deferred.await(asked);
+      const beside = yield* launch(agent(true), "Worker beside a refusal");
+      yield* Deferred.fail(refusal, "unsupported");
+      yield* Fiber.join(refused);
+      assert.isNotNull(yield* groupOf(parent));
+      assert.deepEqual(yield* groupOf(beside), yield* groupOf(parent));
+      // So does a linked launch whose claim is still on its way when the refusal lands.
+      yield* setGroup(parent, null);
+      const askedAgain = yield* Deferred.make<void>();
+      const refusalAgain = yield* Deferred.make<void, string>();
+      const claimed = yield* Deferred.make<void>();
+      const replied = yield* Deferred.make<void>();
+      const slowToReply: typeof threads = {
+        ...threads,
+        dispatch: (command) =>
+          threads
+            .dispatch(command)
+            .pipe(
+              Effect.tap(() =>
+                command.commandId.endsWith("late-claim")
+                  ? Deferred.succeed(claimed, undefined).pipe(
+                      Effect.andThen(Deferred.await(replied)),
+                    )
+                  : Effect.void,
+              ),
+            ),
+      };
+      const refusedAgain = yield* SpawnGroup.groupSpawnedThread(
+        agent(true),
+        threads,
+        parent,
+        () =>
+          Deferred.succeed(askedAgain, undefined).pipe(
+            Effect.andThen(Deferred.await(refusalAgain)),
+          ),
+        "environment:laptop:thread:slow-peer-again",
+      ).pipe(Effect.forkChild);
+      yield* Deferred.await(askedAgain);
+      let joinedGroup: ThreadGroup | undefined;
+      const lateClaim = yield* SpawnGroup.groupSpawnedThread(
+        agent(true),
+        slowToReply,
+        parent,
+        (group) => Effect.sync(() => void (joinedGroup = group)),
+        "environment:laptop:thread:late-claim",
+      ).pipe(Effect.forkChild);
+      yield* Deferred.await(claimed);
+      yield* Deferred.fail(refusalAgain, "unsupported");
+      yield* Fiber.join(refusedAgain);
+      yield* Deferred.succeed(replied, undefined);
+      yield* Fiber.join(lateClaim);
+      assert.isDefined(joinedGroup);
+      assert.deepEqual(yield* groupOf(parent), joinedGroup);
+      yield* setGroup(parent, shared);
+
+      // Off again: the threads keep their group, and no result shows it.
+      assert.isFalse("group" in (yield* listed(agent(false))));
+      assert.deepEqual(yield* groupOf(parent), shared);
     }),
   );
 

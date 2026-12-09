@@ -1,3 +1,4 @@
+import { ProviderDriverKind } from "@t3tools/contracts";
 import {
   IsoDateTime,
   ManagedPolicyDocument,
@@ -28,7 +29,9 @@ function makeProfile(overrides: Partial<ProfileConfig> = {}): ProfileConfig {
     browserMode: "desktop-isolated",
     projectsLocked: true,
     projects: [{ title: "TRAIND", workspaceRoot: "/tmp/traind" }],
-    allowedDrivers: ["claudeAgent", "codex", "antigravity"],
+    allowedDrivers: ["claudeAgent", "codex", "antigravity"].map((driver) =>
+      ProviderDriverKind.make(driver),
+    ),
     defaultModelSelection: null,
     maxRuntimeMode: "full-access",
     defaultThreadEnvMode: "worktree",

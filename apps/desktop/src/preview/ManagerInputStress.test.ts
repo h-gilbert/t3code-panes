@@ -11,6 +11,7 @@ import { TestClock } from "effect/testing";
 import { beforeEach, describe, expect, vi } from "vite-plus/test";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
+import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import * as DesktopRendererHistory from "../telemetry/DesktopRendererHistory.ts";
 import * as DesktopBrowserHost from "./DesktopBrowserHost.ts";
 import * as PreviewPasskeys from "./Passkeys.ts";
@@ -45,6 +46,7 @@ vi.mock("electron", () => ({
 const layer = PreviewManager.layer.pipe(
   Layer.provideMerge(DesktopBrowserHost.layer),
   Layer.provideMerge(NodeCrypto.layer),
+  Layer.provideMerge(Layer.mock(ElectronDialog.ElectronDialog)({})),
   Layer.provideMerge(
     Layer.succeed(DesktopRendererHistory.DesktopRendererHistory, {
       register: () => Effect.void,

@@ -1,9 +1,9 @@
 import { CommandId, ProjectId, type ProjectTrackedFolder } from "@t3tools/contracts";
+import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import * as NodeCrypto from "node:crypto";
 
 import * as ServerConfig from "../config.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -19,6 +19,7 @@ export const syncManagedProfileProjects = Effect.fn("ProfileProjectsSync.sync")(
   const config = yield* ServerConfig.ServerConfig;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const random = yield* SecureRandom.SecureRandom;
   const projects = yield* ProjectService.ProjectService;
 
   const manifestPath = path.join(config.stateDir, PROFILE_PROJECTS_FILE_NAME);
@@ -56,8 +57,8 @@ export const syncManagedProfileProjects = Effect.fn("ProfileProjectsSync.sync")(
     if (existing === undefined) {
       yield* projects
         .create({
-          commandId: CommandId.make(`profile-sync:create:${NodeCrypto.randomUUID()}`),
-          projectId: ProjectId.make(NodeCrypto.randomUUID()),
+          commandId: CommandId.make(`profile-sync:create:${yield* random.uuidV4()}`),
+          projectId: ProjectId.make(yield* random.uuidV4()),
           title: entry.title,
           workspaceRoot: resolvedRoot,
           ...(trackedFolders === undefined ? {} : { trackedFolders }),
@@ -86,7 +87,7 @@ export const syncManagedProfileProjects = Effect.fn("ProfileProjectsSync.sync")(
       if (needsTitleUpdate || needsFolderUpdate) {
         yield* projects
           .update({
-            commandId: CommandId.make(`profile-sync:update:${NodeCrypto.randomUUID()}`),
+            commandId: CommandId.make(`profile-sync:update:${yield* random.uuidV4()}`),
             projectId: existing.id,
             ...(needsTitleUpdate ? { title: entry.title } : {}),
             ...(needsFolderUpdate && trackedFolders !== undefined ? { trackedFolders } : {}),
@@ -108,7 +109,7 @@ export const syncManagedProfileProjects = Effect.fn("ProfileProjectsSync.sync")(
     if (desiredRoots.has(resolvedRoot)) continue;
     yield* projects
       .delete({
-        commandId: CommandId.make(`profile-sync:delete:${NodeCrypto.randomUUID()}`),
+        commandId: CommandId.make(`profile-sync:delete:${yield* random.uuidV4()}`),
         projectId: existing.id,
         force: true,
       })

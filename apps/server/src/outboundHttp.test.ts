@@ -2,12 +2,8 @@
 import * as NodeHttp2 from "node:http2";
 import * as NodeNet from "node:net";
 import * as NodeTls from "node:tls";
-
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Stream from "effect/Stream";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { FetchHttpClient, HttpClient } from "effect/http";
 import * as Undici from "undici";
 import { afterAll, afterEach, beforeAll, describe, expect } from "vite-plus/test";
@@ -17,6 +13,23 @@ import {
   ignoreMacosTypeOfServiceEinval,
   installHttp1FetchDispatcher,
 } from "./outboundHttp.ts";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { ChildProcessSpawner } from "effect/process";
+import { ChildProcess } from "effect/process";
+import * as Stream from "effect/Stream";
+
+const runNode = Effect.fnUntraced(function* (args: Array<string>) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const child = yield* spawner.spawn(ChildProcess.make(process.execPath, args));
+  return yield* Effect.all(
+    {
+      stdout: child.stdout.pipe(Stream.decodeText(), Stream.mkString),
+      stderr: child.stderr.pipe(Stream.decodeText(), Stream.mkString),
+      exitCode: child.exitCode.pipe(Effect.map(Number)),
+    },
+    { concurrency: "unbounded" },
+  );
+}, Effect.scoped);
 
 // Non-secret, self-signed 127.0.0.1 certificate, valid until 2126; ALPN h2 requires TLS.
 const TEST_KEY = `-----BEGIN PRIVATE KEY-----
@@ -96,19 +109,6 @@ describe("installHttp1FetchDispatcher", () => {
       }),
   );
 });
-
-const runNode = Effect.fnUntraced(function* (args: Array<string>) {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const child = yield* spawner.spawn(ChildProcess.make(process.execPath, args));
-  return yield* Effect.all(
-    {
-      stdout: child.stdout.pipe(Stream.decodeText(), Stream.mkString),
-      stderr: child.stderr.pipe(Stream.decodeText(), Stream.mkString),
-      exitCode: child.exitCode.pipe(Effect.map(Number)),
-    },
-    { concurrency: "unbounded" },
-  );
-}, Effect.scoped);
 
 describe("ignoreMacosTypeOfServiceEinval", () => {
   const errnoError = (code: string) =>

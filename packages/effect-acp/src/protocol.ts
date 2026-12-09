@@ -169,6 +169,7 @@ interface AcpOutgoingWriterState {
 }
 
 const isClosedWritePipe = (cause: Cause.Cause<unknown>) => {
+  if (Cause.squash(cause) === "EPIPE") return true;
   const failure = Cause.findErrorOption(cause);
   if (Option.isNone(failure) || !PlatformError.isPlatformError(failure.value)) return false;
   const error = failure.value.cause;
@@ -916,7 +917,12 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
               operation: "read-input-stream",
               cause: error,
             });
-        return handleTermination(() => Effect.succeed(normalized));
+        // A failed read may be the exit's echo; an ACP error or a defect is the cause itself.
+        return handleTermination(() =>
+          Option.isSome(failure) && !isAcpError(failure.value)
+            ? classifyProcessTermination(normalized)
+            : Effect.succeed(normalized),
+        );
       },
       onSuccess: () =>
         handleTermination(() =>
@@ -1013,8 +1019,9 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
                       detail: "ACP output writer ended before the protocol closed",
                       cause: "Output writer ended",
                     });
-                    return failOutgoingWrites(error).pipe(
-                      Effect.andThen(handleTermination(() => Effect.succeed(error))),
+                    return handleTermination(
+                      () => classifyProcessTermination(error),
+                      failOutgoingWrites,
                     );
                   })();
               return handled.pipe(

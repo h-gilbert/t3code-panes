@@ -322,6 +322,24 @@ function acceptImageFileIds(schema: Schema.Json): Schema.Json {
   };
 }
 
+// Newer Codex reports a Vertex AI login as `gcp`. A closed account union fails the whole
+// `account/read` decode, which hides the provider's models and skills.
+function acceptGcpAccount(schema: Schema.Json): Schema.Json {
+  if (!isJsonSchemaNode(schema) || !Array.isArray(schema.oneOf)) return schema;
+  return {
+    ...schema,
+    oneOf: [
+      ...schema.oneOf,
+      {
+        type: "object",
+        title: "GcpAccount",
+        properties: { type: { type: "string", enum: ["gcp"], title: "GcpAccountType" } },
+        required: ["type"],
+      },
+    ],
+  };
+}
+
 const getGeneratedPaths = Effect.fn("getGeneratedPaths")(function* () {
   const path = yield* Path.Path;
   const generatedDir = path.join(import.meta.dirname, "..", "src", "_generated");
@@ -897,7 +915,9 @@ const generateFiles = Effect.fn("generateFiles")(function* () {
             ? openStringEnum(compatibleDefinitionSchema)
             : definitionName === "ThreadItem"
               ? acceptImageFileIds(compatibleDefinitionSchema)
-              : compatibleDefinitionSchema,
+              : definitionName === "Account"
+                ? acceptGcpAccount(compatibleDefinitionSchema)
+                : compatibleDefinitionSchema,
           localDefinitionNames,
           file.namespace,
           exportNameByQualifiedName,

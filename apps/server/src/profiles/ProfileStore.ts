@@ -15,6 +15,7 @@ import {
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -33,7 +34,7 @@ const ProfilesDocument = Schema.Struct({
 type ProfilesDocument = typeof ProfilesDocument.Type;
 
 const decodeProfilesJson = Schema.decodeUnknownOption(Schema.fromJsonString(ProfilesDocument));
-const encodeProfilesJson = Schema.encodeSync(Schema.fromJsonString(ProfilesDocument));
+const encodeProfilesJson = Schema.encodeSync(Schema.fromJsonString(ProfilesDocument, { space: 2 }));
 const isValidSlug = Schema.is(ProfileSlug);
 
 export class ProfileStoreError extends Schema.TaggedError<ProfileStoreError>()(
@@ -177,7 +178,7 @@ const make = Effect.gen(function* () {
           }),
       ),
     );
-    const pretty = `${JSON.stringify(JSON.parse(encodeProfilesJson(document)), null, 2)}\n`;
+    const pretty = `${encodeProfilesJson(document)}\n`;
     yield* writeFileStringAtomically({ filePath: storePath, contents: pretty }).pipe(
       Effect.provideService(FileSystem.FileSystem, fs),
       Effect.provideService(Path.Path, path),
@@ -289,7 +290,7 @@ const make = Effect.gen(function* () {
             reason: `Directory '${baseDir}' is already in use.`,
           });
         }
-        const now = IsoDateTime.make(new Date().toISOString());
+        const now = IsoDateTime.make(DateTime.formatIso(yield* DateTime.now));
         const created: ProfileConfig = {
           id: ProfileId.make(NodeCrypto.randomUUID()),
           slug,
@@ -378,7 +379,7 @@ const make = Effect.gen(function* () {
           });
         }
         const port = yield* validatePort(document.profiles, requestedPort);
-        const now = IsoDateTime.make(new Date().toISOString());
+        const now = IsoDateTime.make(DateTime.formatIso(yield* DateTime.now));
         const adopted: ProfileConfig = {
           id: ProfileId.make(NodeCrypto.randomUUID()),
           slug,
@@ -441,7 +442,7 @@ const make = Effect.gen(function* () {
             : { defaultThreadEnvMode: patch.defaultThreadEnvMode }),
           ...(patch.gitIdentity === undefined ? {} : { gitIdentity: patch.gitIdentity }),
           ...(patch.instructions === undefined ? {} : { instructions: patch.instructions }),
-          updatedAt: IsoDateTime.make(new Date().toISOString()),
+          updatedAt: IsoDateTime.make(DateTime.formatIso(yield* DateTime.now)),
         };
         const nextProfiles = [...document.profiles];
         nextProfiles[index] = updated;

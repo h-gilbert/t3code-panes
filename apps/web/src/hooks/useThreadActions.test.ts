@@ -73,7 +73,7 @@ describe("requestThreadUnpinConfirmation", () => {
     let callCount = 0;
     const result = await requestThreadUnpinConfirmation({
       enabled: false,
-      title: "Pinned thread",
+      message: 'Unpin "Pinned thread"? This removes it from the top of your pinned section.',
       confirm: async () => {
         callCount += 1;
         return false;
@@ -87,7 +87,7 @@ describe("requestThreadUnpinConfirmation", () => {
   it("degrades gracefully when dialogs are unavailable", async () => {
     const result = await requestThreadUnpinConfirmation({
       enabled: true,
-      title: "Pinned thread",
+      message: 'Unpin "Pinned thread"? This removes it from the top of your pinned section.',
       confirm: null,
     });
 
@@ -98,7 +98,8 @@ describe("requestThreadUnpinConfirmation", () => {
     let message = "";
     const result = await requestThreadUnpinConfirmation({
       enabled: true,
-      title: "Release prep",
+      message:
+        'Unpin thread "Release prep"?\nThis will move the thread out of your pinned section.',
       confirm: async (nextMessage) => {
         message = nextMessage;
         return false;
@@ -114,7 +115,7 @@ describe("requestThreadUnpinConfirmation", () => {
   it("keeps dialog failures observable", async () => {
     const result = await requestThreadUnpinConfirmation({
       enabled: true,
-      title: "Pinned thread",
+      message: 'Unpin "Pinned thread"? This removes it from the top of your pinned section.',
       confirm: () => Promise.reject(new Error("dialog unavailable")),
     });
 

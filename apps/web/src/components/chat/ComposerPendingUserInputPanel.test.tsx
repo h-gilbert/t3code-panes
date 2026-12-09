@@ -42,7 +42,7 @@ function renderPanel(pendingUserInput: PendingUserInput = prompt) {
         respondingRequestIds={[]}
         answers={{}}
         questionIndex={0}
-        onToggleOption={() => {}}
+        onToggleOption={() => true}
         onAdvance={() => {}}
         onDismiss={() => {}}
       />,
