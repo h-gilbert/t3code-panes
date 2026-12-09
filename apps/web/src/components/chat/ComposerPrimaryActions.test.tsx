@@ -1,5 +1,5 @@
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup as renderMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("../../shortcutModifierState", () => ({
@@ -26,13 +26,10 @@ vi.mock("../SidebarStageBackdrop", () => ({
 }));
 
 import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
-import { m } from "../../i18n/messages";
+import { withTestI18n } from "../../../test/unitI18n";
 
-vi.mock("gt-react", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("gt-react")>()),
-  useGT: () => m,
-  useMessages: () => m,
-}));
+const renderToStaticMarkup = (node: Parameters<typeof renderMarkup>[0]) =>
+  renderMarkup(withTestI18n(node));
 
 function renderPendingActions(isRunning: boolean) {
   return renderToStaticMarkup(

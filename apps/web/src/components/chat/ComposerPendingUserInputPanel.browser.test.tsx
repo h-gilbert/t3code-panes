@@ -155,7 +155,7 @@ function PanelWithChatShortcuts({
     threadFindActive: false,
     composerRef: {
       current: {
-        insertTextAtEnd: (key: string) => {
+        startTypingAtEnd: (key: string) => {
           composerKeys.push(key);
           return true;
         },

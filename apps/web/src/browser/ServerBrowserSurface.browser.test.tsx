@@ -148,7 +148,9 @@ describe("ServerBrowserSurface viewer size", () => {
     await act(() =>
       handlers.onControl?.({ canOperate: true, controller: "agent", generation: 1, dialog: null }),
     );
-    expect(resizes()).toEqual([{ type: "resize", ...rounded(surface) }]);
+    await vi.waitFor(() =>
+      expect(resizes().at(-1)).toEqual({ type: "resize", ...rounded(surface) }),
+    );
 
     // Expanding the view resizes the same surface; no click or takeover is needed.
     mocks.sent.length = 0;

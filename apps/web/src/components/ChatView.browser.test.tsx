@@ -1020,7 +1020,9 @@ it("opening Settings without a page event closes the composer model picker", asy
     router: false,
   });
   await expect.element(page.getByTestId("composer-editor")).toBeVisible();
-  const trigger = document.querySelector<HTMLElement>("[data-chat-provider-model-picker]");
+  const trigger = Array.from(
+    document.querySelectorAll<HTMLElement>("[data-chat-provider-model-picker]"),
+  ).find((element) => element.checkVisibility());
   if (!trigger) throw new Error("composer model picker trigger missing");
   await userEvent.click(trigger);
   const search = page.getByPlaceholder("Search models...");
@@ -1321,7 +1323,7 @@ it("leaves a deleted thread's link when the environment has no other threads", a
     router: false,
   });
 
-  expect(await leftDeletedThread).toBe("/");
+  expect(await leftDeletedThread).toBe("/workspace");
 });
 
 it("a delegated thread names its source by the environment's current name in both places", async () => {

@@ -81,7 +81,11 @@ export function resolveDiffThemeName(theme: "light" | "dark"): DiffThemeName {
 }
 
 export function useDiffThemeName(theme: "light" | "dark"): DiffThemeName {
-  return useSyncExternalStore(subscribeToThemeSyntax, () => resolveDiffThemeName(theme));
+  return useSyncExternalStore(
+    subscribeToThemeSyntax,
+    () => resolveDiffThemeName(theme),
+    () => DIFF_THEME_NAMES[theme],
+  );
 }
 
 const FNV_OFFSET_BASIS_32 = 0x811c9dc5;

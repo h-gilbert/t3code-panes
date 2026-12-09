@@ -65,7 +65,8 @@ const CASES: ReadonlyArray<readonly [markdown: string, html: string]> = [
   ],
   [
     String.raw`[share](\\wsl.localhost\Ubuntu\.t3\a.md) ![shot](<\\srv\share\my shot.png>)`,
-    String.raw`<p dir="ltr"><a href="\\wsl.localhost\Ubuntu\.t3\a.md">share</a> <img src="\\srv\share\my shot.png" alt="shot"></p>`,
+    String.raw`<p dir="ltr"><a href="\\wsl.localhost\Ubuntu\.t3\a.md">share</a><br>
+<img src="\\srv\share\my shot.png" alt="shot"></p>`,
   ],
   [
     '```ts title="a.ts"\nconst a = 1;\n```',

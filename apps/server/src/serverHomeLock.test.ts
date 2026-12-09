@@ -133,6 +133,7 @@ describe("server home ownership", () => {
         import * as Effect from ${JSON.stringify(import.meta.resolve("effect/Effect"))};
         import * as NodeServices from ${JSON.stringify(import.meta.resolve("@effect/platform-node/NodeServices"))};
         import { acquireServerHomeLock } from ${JSON.stringify(new URL("./serverHomeLock.ts", import.meta.url).href)};
+        process.channel.ref();
         await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
           yield* acquireServerHomeLock(${JSON.stringify(config)});
           yield* Effect.sync(() => process.send("locked"));

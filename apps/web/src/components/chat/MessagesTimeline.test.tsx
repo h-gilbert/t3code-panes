@@ -17,22 +17,23 @@ import {
 } from "react";
 // oxlint-disable-next-line t3code/require-disposable-render -- The mock LegendList tests drive a Node renderer without browser globals.
 import { act as reactAct } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
+import { renderToStaticMarkup as renderMarkup } from "react-dom/server";
+import {
+  create as createRenderer,
+  type ReactTestInstance,
+  type ReactTestRenderer,
+} from "react-test-renderer";
 import { shouldUseRestingComposerLayout } from "../composerFooterLayout";
 import { useComposerFocusState } from "./useComposerFocusState";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { LegendListRef } from "@legendapp/list/react";
-import { m } from "../../i18n/messages";
+import { withTestI18n } from "../../../test/unitI18n";
 
-vi.mock("gt-react", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("gt-react")>()),
-  useGT: () => m,
-  useMessages: () => m,
-  useLocale: () => "en",
-  T: ({ children }: { children: ReactNode }) => children,
-  Var: ({ children }: { children: ReactNode }) => children,
-}));
+const renderToStaticMarkup = (node: Parameters<typeof renderMarkup>[0]) =>
+  renderMarkup(withTestI18n(node));
+
+const create = (node: ReactElement, options?: Parameters<typeof createRenderer>[1]) =>
+  createRenderer(withTestI18n(node), options);
 
 const activityTestState = vi.hoisted(() => ({
   providers: [] as ReadonlyArray<ServerProvider>,
@@ -188,7 +189,8 @@ vi.mock("@legendapp/list/react", async () => {
           ...supplied?.getState(),
           data: legendListTestState.data,
           indexByKey: supplied.getState().indexByKey ?? (() => undefined),
-          listen: (_key: string, callback: () => void) => {
+          listen: (key: string, callback: () => void) => {
+            if (key !== "totalSize") return () => {};
             legendListTestState.onSize = callback;
             return () => {
               legendListTestState.onSize = undefined;
@@ -265,7 +267,7 @@ vi.mock("@legendapp/list/react", async () => {
     );
   };
 
-  return { LegendList };
+  return { LegendList, useSyncLayout: () => () => {} };
 });
 
 function MockFileDiff(props: {
@@ -696,6 +698,7 @@ describe("MessagesTimeline", () => {
         }),
     };
     const viewport = {
+      ownerDocument: { defaultView: new EventTarget() },
       addEventListener: () => {},
       removeEventListener: () => {},
       get scrollTop() {
@@ -792,7 +795,7 @@ describe("MessagesTimeline", () => {
       await timeline.flushFrame();
       expect(readTimelinePosition(props.routeThreadKey)?.atEnd).toBe(true);
 
-      await act(() => renderer?.update(render(true)));
+      await act(() => renderer?.update(withTestI18n(render(true))));
       await timeline.flushFrame();
 
       expect(readTimelinePosition(props.routeThreadKey)?.atEnd).toBe(true);
@@ -3377,6 +3380,7 @@ describe("fork timeline behavior", () => {
     // A work entry renders without the DOM globals that message rows need
     // under react-test-renderer.
     const viewport = {
+      ownerDocument: { defaultView: new EventTarget() },
       scrollTop: 0,
       scrollHeight: 0,
       clientHeight: 0,
@@ -3428,13 +3432,15 @@ describe("fork timeline behavior", () => {
 
       await act(() => {
         renderer.update(
-          <MessagesTimeline
-            emptyPlaceholderInset={0}
-            {...buildProps()}
-            isWorking
-            routeThreadKey="env-1:thread-b"
-            timelineEntries={entries}
-          />,
+          withTestI18n(
+            <MessagesTimeline
+              emptyPlaceholderInset={0}
+              {...buildProps()}
+              isWorking
+              routeThreadKey="env-1:thread-b"
+              timelineEntries={entries}
+            />,
+          ),
         );
       });
       expect(animatedAttr(renderer)).toBe(false);

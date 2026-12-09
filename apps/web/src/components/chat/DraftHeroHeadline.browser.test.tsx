@@ -132,7 +132,31 @@ it("starting without a project moves focus to the newly mounted No project trigg
     router: false,
   });
 
-  const startScratchButton = page.getByRole("button", { name: "or start without a project" });
+  function ScratchHero() {
+    const scratchDraft = useComposerDraftStore(
+      (state) =>
+        state.getDraftThreadByProjectRef(scopeProjectRef(ENVIRONMENT_ID, scratchProjectId))
+          ?.draftId,
+    );
+    const projectId = scratchDraft ? scratchProjectId : PROJECT_ID;
+    return (
+      <DraftHeroHeadline
+        draftId={scratchDraft ?? emptyDraft}
+        activeProjectRef={scopeProjectRef(ENVIRONMENT_ID, projectId)}
+        activeProjectTitle={projectId === scratchProjectId ? "scratch" : "render"}
+      />
+    );
+  }
+  await using hero = await render(
+    <I18nProvider>
+      <AppAtomRegistryProvider>
+        <TooltipProvider>
+          <ScratchHero />
+        </TooltipProvider>
+      </AppAtomRegistryProvider>
+    </I18nProvider>,
+  );
+  const startScratchButton = hero.getByRole("button", { name: "or start without a project" });
   await expect.element(startScratchButton).toBeVisible();
   startScratchButton.element().focus();
   await userEvent.keyboard("{Enter}");
@@ -141,7 +165,7 @@ it("starting without a project moves focus to the newly mounted No project trigg
     .element(page.getByRole("heading", { name: "What should we work on?" }))
     .toBeVisible();
   await vi.waitFor(() => {
-    const trigger = document.querySelector<HTMLElement>("[data-draft-project-trigger]");
+    const trigger = hero.container.querySelector<HTMLElement>("[data-draft-project-trigger]");
     expect(trigger?.textContent).toBe("No project");
     expect(document.activeElement).toBe(trigger);
   });

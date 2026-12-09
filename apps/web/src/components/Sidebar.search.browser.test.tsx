@@ -75,7 +75,7 @@ it("keeps the search query and results after opening a result", async () => {
   await search.click();
   await userEvent.keyboard("{Escape}");
   await expect.element(search).toHaveValue("");
-  const recent = screen.getByRole("button", { name: "Recent searches" });
+  const recent = page.getByRole("button", { name: "Recent searches" });
   await recent.click();
   await expect
     .element(page.getByRole("menuitem", { name: "no matching thread", exact: true }))
@@ -84,7 +84,7 @@ it("keeps the search query and results after opening a result", async () => {
   await expect.element(search).toHaveValue("search-");
   await expect.element(search).toHaveFocus();
   await expect.element(results.getByRole("option")).toHaveLength(2);
-  await screen.getByRole("button", { name: "Clear thread search" }).click();
+  await page.getByRole("button", { name: "Clear thread search" }).click();
   await recent.click();
   await expect
     .element(page.getByRole("menuitem", { name: "search-", exact: true }))
@@ -97,6 +97,7 @@ it("keeps the search query and results after opening a result", async () => {
   await userEvent.keyboard("{Escape}");
   await expect.element(recent).not.toBeInTheDocument();
 
+  await userEvent.click(screen.getByRole("button", { name: /toggle main sidebar/i }));
   const storageKey = "t3code:thread-search-history:v1";
   localStorage.setItem(
     storageKey,
@@ -125,8 +126,9 @@ it("keeps the search query and results after opening a result", async () => {
   await userEvent.fill(search, "search-");
   await results.getByRole("option", { name: new RegExp(second.title) }).click();
   await vi.waitFor(() => {
-    expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`);
+    expect(activeThreadId()).toBe(second.id);
   });
+  await userEvent.click(screen.getByRole("button", { name: /toggle main sidebar/i }));
   await userEvent.fill(search, "session only");
   await userEvent.keyboard("{Escape}");
   await expect.element(search).toHaveValue("");

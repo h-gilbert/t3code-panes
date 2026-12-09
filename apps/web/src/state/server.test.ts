@@ -158,7 +158,8 @@ describe("createShortcutKeybindingsAtom", () => {
       primaryConfig: config([]),
     });
     expect(emptyOverrides.keybindings()).toEqual(DEFAULT_RESOLVED_KEYBINDINGS);
-    expect(emptyOverrides.resolveShortcut("n")).toBe("chat.new");
+    expect(emptyOverrides.resolveShortcut("n")).toBeNull();
+    expect(emptyOverrides.resolveShortcut("o", true)).toBe("chat.new");
 
     const unbindCmdN: KeybindingRule[] = [
       { key: "mod+n", command: "chat.new", when: "false" },

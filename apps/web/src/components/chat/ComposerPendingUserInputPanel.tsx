@@ -162,7 +162,11 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     activeQuestion && !responseDisabled && !isCollapsed && !backgroundThread
       ? Math.min(activeQuestion.options.length, 9)
       : 0;
-  const answerBoxFocused = useSyncExternalStore(subscribeToDocumentFocus, isAnswerBoxFocused);
+  const answerBoxFocused = useSyncExternalStore(
+    subscribeToDocumentFocus,
+    isAnswerBoxFocused,
+    () => false,
+  );
   const shortcutBadgePrefix =
     shortcutOptionCount > 0 && answerBoxFocused
       ? isMacPlatform(navigator.platform)

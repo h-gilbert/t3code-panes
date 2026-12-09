@@ -238,5 +238,6 @@ it.each([
   );
   expect(scopes.openDraft).toHaveBeenLastCalledWith(
     expect.objectContaining({ environmentId, projectId: opened?.input.projectId }),
+    { environmentSelection: "manual" },
   );
 });

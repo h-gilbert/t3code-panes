@@ -69,6 +69,7 @@ describe("sidebar toggle shortcut", () => {
             </SidebarFooter>
           </div>
         </AppSidebarLayout>,
+        { router: "/layout-fixture" },
       );
 
       const triggerIcon = screen.container.querySelector<SVGElement>(

@@ -17,6 +17,7 @@ vi.mock("@effect/atom-react", () => ({
   }),
   useAtomRefresh: () => () => {},
 }));
+vi.mock("../browser/useOpenInSystemBrowser", () => ({ useOpenInSystemBrowser: () => vi.fn() }));
 vi.mock("../assets/assetUrls", () => ({
   useAssetUrlRefresh: () => vi.fn(),
   useAssetUrlState: (_environmentId: unknown, resource: unknown) => {

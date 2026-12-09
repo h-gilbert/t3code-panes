@@ -363,7 +363,7 @@ import { ThreadTimeline } from "./chat/ThreadTimeline";
 import { NativeChildWorkDialog } from "./chat/NativeChildWorkDialog";
 import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
-import { ChatHeader } from "./chat/ChatHeader";
+import { ChatHeader, ThreadOriginBadge } from "./chat/ChatHeader";
 import { useSideChat } from "./chat/useSideChat";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
@@ -1195,14 +1195,6 @@ export const ChatViewContent = memo(function ChatViewContent(props: ChatViewProp
           }),
     };
   })();
-  // The header's breadcrumb opens a parent in this environment only.
-  const headerParentThreadLink =
-    parentSubagentThreadRef === null
-      ? null
-      : {
-          threadId: parentSubagentThreadRef.threadId,
-          title: parentSubagentThread?.title ?? gt`Parent thread`,
-        };
   const { threadError, sessionDismissal: threadErrorSessionDismissal } = resolveThreadErrorBanner({
     isServerThread,
     localServerError,
@@ -1277,6 +1269,10 @@ export const ChatViewContent = memo(function ChatViewContent(props: ChatViewProp
   );
   const browserAvailable = isPreviewSupportedInRuntime() || activeEnvironmentServerBrowser;
   const activeThreadShell = serverThread;
+  const activeThreadLinkOrigin =
+    activeThreadShell?.linkOrigin == null
+      ? null
+      : (delegatedFromEnvironment?.label ?? activeThreadShell.linkOrigin.label);
   const limitRecoveryRun =
     serverRuntime?.status === "failed" && serverRuntime.lastErrorClass === "usage_limit"
       ? (activeThreadShell?.latestRun ?? null)
@@ -4070,6 +4066,7 @@ export const ChatViewContent = memo(function ChatViewContent(props: ChatViewProp
                 aria-label={gt`Pane thread tools`}
                 onDoubleClick={(event) => event.stopPropagation()}
               >
+                {activeThreadLinkOrigin && <ThreadOriginBadge origin={activeThreadLinkOrigin} />}
                 {parentThreadLink ? (
                   <Button size="xs" variant="ghost" onClick={() => parentThreadLink.open?.()}>
                     <T>Parent thread</T>
@@ -4111,13 +4108,9 @@ export const ChatViewContent = memo(function ChatViewContent(props: ChatViewProp
               activeThreadId={activeThread.id}
               isServerThread={isServerThread}
               activeThreadTitle={activeThread.title}
-              activeThreadLinkOrigin={
-                activeThreadShell?.linkOrigin == null
-                  ? null
-                  : (delegatedFromEnvironment?.label ?? activeThreadShell.linkOrigin.label)
-              }
+              activeThreadLinkOrigin={activeThreadLinkOrigin}
               activeProject={activeProject ?? null}
-              parentThreadLink={headerParentThreadLink}
+              parentThreadLink={parentThreadLink}
               onOpenThread={onOpenRelatedThreadStable}
               rightPanelOpen={inlineRightPanelOwnsTitleBar}
               onNewThreadInProject={handleNewThreadInActiveProjectStable}
@@ -4272,7 +4265,7 @@ export const ChatViewContent = memo(function ChatViewContent(props: ChatViewProp
                   // A fork would promote the side chat.
                   {...(embedded ? {} : { onForkFromRun: onForkFromRunStable })}
                   onOpenThread={onOpenRelatedThreadStable}
-                  parentThreadLink={headerParentThreadLink}
+                  parentThreadLink={parentThreadLink}
                   workflowOpening={workflowOpening}
                   supportsConversationRollback={supportsConversationRollback}
                   threadStartCheckpointAvailable={threadStartCheckpointAvailable}

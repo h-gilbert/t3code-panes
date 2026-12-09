@@ -184,7 +184,7 @@ export const ChatHeader = memo(function ChatHeader({
       stopObserving();
     };
   }, [
-    // Title, font and rename changes resize the breadcrumb text without resizing the list, so it re-measures.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Title, font and rename changes resize the text without resizing its list.
     activeProjectName,
     activeThreadTitle,
     parentThreadLink,
@@ -314,6 +314,7 @@ export const ChatHeader = memo(function ChatHeader({
         render={
           <button
             type="button"
+            ref={titleButtonRef}
             aria-label={gt`Thread actions for ${{ title: activeThreadTitle }}`}
             aria-haspopup="menu"
             onClick={openMenuFromTitle}
@@ -438,21 +439,7 @@ export const ChatHeader = memo(function ChatHeader({
         <WorkspaceBreadcrumbItem current className="min-w-10 flex-1">
           {threadTitle}
           {renamingTitle === null && activeThreadLinkOrigin ? (
-            <SharedTooltipTrigger
-              render={<Badge variant="info" size="sm" />}
-              label={
-                <>
-                  <T>
-                    Started by an agent on <Var>{activeThreadLinkOrigin}</Var> through a linked
-                    environment.
-                  </T>
-                </>
-              }
-            >
-              <T>
-                From <Var>{activeThreadLinkOrigin}</Var>
-              </T>
-            </SharedTooltipTrigger>
+            <ThreadOriginBadge origin={activeThreadLinkOrigin} />
           ) : null}
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
@@ -464,3 +451,22 @@ export const ChatHeader = memo(function ChatHeader({
     </div>
   );
 });
+
+export function ThreadOriginBadge({ origin }: { origin: string }) {
+  return (
+    <SharedTooltipTrigger
+      render={<Badge variant="info" size="sm" />}
+      label={
+        <>
+          <T>
+            Started by an agent on <Var>{origin}</Var> through a linked environment.
+          </T>
+        </>
+      }
+    >
+      <T>
+        From <Var>{origin}</Var>
+      </T>
+    </SharedTooltipTrigger>
+  );
+}

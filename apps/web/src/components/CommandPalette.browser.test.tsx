@@ -1,3 +1,4 @@
+import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -45,6 +46,12 @@ vi.mock("../hooks/useHandleNewThread", async (original) => {
 vi.mock("../state/entities", async (original) => ({
   ...(await original<typeof import("../state/entities")>()),
   useProjects: () => entities.projects,
+  useDelegatedUnderParent: () =>
+    new Set(
+      entities.threads
+        .filter((thread) => thread.delegatedFrom)
+        .map((thread) => threadKey({ environmentId: thread.environmentId, threadId: thread.id })),
+    ),
   useVisibleThreadShells: () => entities.threads,
 }));
 

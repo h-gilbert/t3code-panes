@@ -80,7 +80,8 @@ vi.mock("react/compiler-runtime", async () => {
   return { c: reactHookHarness.useMemoCache };
 });
 
-vi.mock("@effect/atom-react", () => ({
+vi.mock("@effect/atom-react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@effect/atom-react")>()),
   useAtomValue: (atom: unknown, selector?: (value: unknown) => unknown) => {
     const value =
       atom === "config"
@@ -90,18 +91,22 @@ vi.mock("@effect/atom-react", () => ({
   },
 }));
 
-vi.mock("../../state/server", () => ({
-  EMPTY_SERVER_PROVIDERS: [],
-  providersIgnoringCheckedAtAtom: () => atoms.providersAtom,
-  serverEnvironment: {
-    configValueAtom: () => "config",
-    providersValueAtom: () => atoms.providersAtom,
-    refreshProviders: atoms.refreshProviders,
-    updateProvider: atoms.updateProvider,
-    uninstallAcpRegistryManagedBinary: atoms.uninstallAcpRegistryManagedBinary,
-    acceptAcpRegistryUrlAuth: atoms.acceptAcpRegistryUrlAuth,
-  },
-}));
+vi.mock("../../state/server", async (importOriginal) => {
+  const { Atom } = await import("effect/reactivity");
+  return {
+    ...(await importOriginal<typeof import("../../state/server")>()),
+    EMPTY_SERVER_PROVIDERS: [],
+    providersIgnoringCheckedAtAtom: () => atoms.providersAtom,
+    serverEnvironment: {
+      configValueAtom: () => "config",
+      providersValueAtom: () => Atom.make(atoms.providers ?? []),
+      refreshProviders: atoms.refreshProviders,
+      updateProvider: atoms.updateProvider,
+      uninstallAcpRegistryManagedBinary: atoms.uninstallAcpRegistryManagedBinary,
+      acceptAcpRegistryUrlAuth: atoms.acceptAcpRegistryUrlAuth,
+    },
+  };
+});
 
 vi.mock("../../state/use-atom-command", () => ({
   useAtomCommand: (atom: symbol) =>
@@ -136,7 +141,8 @@ vi.mock("../../environments/primary", () => ({
   usePrimarySessionState: () => ({ data: null, error: null, isPending: false, refresh: vi.fn() }),
 }));
 
-vi.mock("../../state/session", () => ({
+vi.mock("../../state/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../state/session")>()),
   useEnvironmentSessionState: () => ({ data: null, hasError: false, isPending: true }),
   useEnvironmentScope: (environmentId: EnvironmentId, scope: string) =>
     environmentId === "remote-device" &&

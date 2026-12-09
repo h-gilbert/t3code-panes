@@ -200,7 +200,12 @@ async function renderShortcut() {
   stack.use(vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64"));
   window.desktopBridge = {
     preview: { setForwardedShortcuts: state.setShortcuts },
-    onMenuAction: () => () => {},
+    onMenuAction: (listener: (action: string) => void) => {
+      menuAction = listener;
+      return () => {
+        menuAction = undefined;
+      };
+    },
   } as unknown as NonNullable<typeof window.desktopBridge>;
   stack.defer(() => {
     delete window.desktopBridge;
@@ -269,7 +274,9 @@ describe("root reopen shortcut", () => {
         second === "workflow" ? [id] : [],
       );
       const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref);
-      expect(panel.surfaces.map((surface) => surface.id)).toEqual(["diff"]);
+      expect(panel.surfaces.map((surface) => surface.id)).toEqual(
+        second === "workflow" ? [] : ["diff"],
+      );
       expect(
         selectThreadPreviewMiniPlayer(usePreviewMiniPlayerStore.getState().byThreadKey, ref)
           ?.source,
@@ -321,7 +328,7 @@ describe("root reopen shortcut", () => {
     });
     expect(
       selectThreadPreviewMiniPlayer(usePreviewMiniPlayerStore.getState().byThreadKey, ref),
-    ).toBe("new-tab");
+    ).toMatchObject({ source: { kind: "browser", tabId: "new-tab" } });
     expect(state.toast).toHaveBeenCalledWith(
       expect.objectContaining({ title: "Could not reopen view" }),
     );
@@ -390,7 +397,7 @@ describe("root reopen shortcut", () => {
       if (kind === "browser") {
         expect(
           selectThreadPreviewMiniPlayer(usePreviewMiniPlayerStore.getState().byThreadKey, ref),
-        ).toBe("new-tab");
+        ).toMatchObject({ source: { kind: "browser", tabId: "new-tab" } });
       } else {
         expect(
           selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref)

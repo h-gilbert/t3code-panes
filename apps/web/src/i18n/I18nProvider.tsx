@@ -4,7 +4,7 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { getFormattingLocale, getI18nSnapshot, subscribeI18n } from "./runtime";
 
 export function useFormattingLocale(): string | undefined {
-  return useSyncExternalStore(subscribeI18n, getFormattingLocale);
+  return useSyncExternalStore(subscribeI18n, getFormattingLocale, getFormattingLocale);
 }
 
 export function I18nProvider({ children }: { readonly children: ReactNode }) {
