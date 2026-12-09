@@ -119,5 +119,9 @@ it("streams the primary environment when it selects a different desktop host", (
   expect(rendersServerTabNatively(local, local, { runtime: "server" }, remote)).toBe(false);
   expect(rendersServerTabNatively(local, remote, { runtime: "server" }, remote)).toBe(true);
   expect(rendersServerTabNatively(local, local, { runtime: "server" }, null)).toBe(true);
+  // The desktop keeps its popup windows; a webview mounted for one would replace them.
+  expect(
+    rendersServerTabNatively(local, local, { runtime: "server", desktopPopup: true }, null),
+  ).toBe(false);
   expect(alternatePreviewRuntime(local, local, true, true, { runtime: "server" })).toBeNull();
 });

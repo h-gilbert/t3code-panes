@@ -91,6 +91,14 @@ export class DesktopBrowserChannel extends Context.Service<
       key: DesktopTabKey,
       pointer: { readonly phase: "move" | "click"; readonly x: number; readonly y: number },
     ) => Effect.Effect<void>;
+    /** Popups a desktop tab's page opened, waiting for the server to adopt them. */
+    readonly popups: Stream.Stream<{
+      readonly opener: DesktopTabKey;
+      readonly popupId: string;
+      readonly url: string;
+    }>;
+    readonly adoptPopup: (key: DesktopTabKey, popupId: string) => Effect.Effect<void>;
+    readonly closePopup: (key: DesktopTabKey) => Effect.Effect<void>;
     readonly viewerSize: (
       key: DesktopTabKey,
       size: { readonly width: number; readonly height: number } | null,
@@ -112,6 +120,11 @@ const make = Effect.gen(function* () {
   // Missing reports protect desktop tabs until the renderer explicitly marks them hidden.
   const shownTabs = new Map<string, boolean>();
   const shownReports = yield* PubSub.unbounded<string>();
+  const popupOffers = yield* PubSub.unbounded<{
+    opener: DesktopTabKey;
+    popupId: string;
+    url: string;
+  }>();
   const loadFailures = new Map<string, PreviewAutomationLoadError>();
   const inbound = new Map<string, Queue.Queue<string>>();
   const pending = new Map<
@@ -203,6 +216,12 @@ const make = Effect.gen(function* () {
       case "shown":
         shownTabs.set(id, event.shown);
         return event.shown ? PubSub.publish(shownReports, id) : Effect.void;
+      case "popup":
+        return PubSub.publish(popupOffers, {
+          opener: key,
+          popupId: event.popupId,
+          url: event.url,
+        }).pipe(Effect.asVoid);
     }
   };
 
@@ -474,6 +493,13 @@ const make = Effect.gen(function* () {
     }),
     pointer: Effect.fn("DesktopBrowserChannel.pointer")(function (key, pointer) {
       return command({ type: "pointer", ...key, ...pointer });
+    }),
+    popups: Stream.fromPubSub(popupOffers),
+    adoptPopup: Effect.fn("DesktopBrowserChannel.adoptPopup")(function (key, popupId) {
+      return command({ type: "adoptPopup", ...key, popupId });
+    }),
+    closePopup: Effect.fn("DesktopBrowserChannel.closePopup")(function (key) {
+      return command({ type: "closePopup", ...key });
     }),
     viewerSize: Effect.fn("DesktopBrowserChannel.viewerSize")(function (key, size) {
       return command({ type: "viewerSize", ...key, size });

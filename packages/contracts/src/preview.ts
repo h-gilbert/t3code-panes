@@ -207,6 +207,8 @@ export const PreviewSessionSnapshot = Schema.Struct({
   revealRequest: Schema.optional(Schema.Struct({ id: Schema.String, force: Schema.Boolean })),
   /** The tab whose page opened this one as a popup; clients return to it when the popup closes. */
   openerTabId: Schema.optional(PreviewTabId),
+  /** A popup window the host desktop keeps itself, so clients stream it rather than mount it. */
+  desktopPopup: Schema.optional(Schema.Boolean),
   updatedAt: Schema.String,
 });
 export type PreviewSessionSnapshot = typeof PreviewSessionSnapshot.Type;

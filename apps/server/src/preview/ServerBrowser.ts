@@ -554,6 +554,8 @@ interface ServerTab {
   readonly desktopMissed: boolean;
   readonly profileId: string | undefined;
   readonly openerTabId: string | undefined;
+  /** A popup window the desktop opened from another tab; it cannot be mounted again once gone. */
+  readonly desktopPopup: boolean;
 
   readonly downloads: Array<ServerDownload>;
   fileChooser: {
@@ -826,6 +828,8 @@ const make = Effect.gen(function* () {
     string,
     { readonly page: Page; readonly openerTabId: string; readonly desktopMissed: boolean }
   >();
+  /** Desktop popup windows waiting to attach as the tab their offer opened, by tab key. */
+  const desktopPopups = new Map<string, string>();
   const closedSessions = new Set<string>();
   let hostConnectionId: string | null = null;
   let viewerResizeOrder = 0;
@@ -1340,6 +1344,9 @@ const make = Effect.gen(function* () {
     const end =
       (tab.desktop || reopening) && !closeSession && sessionOpen(tab) ? "reconnect" : "gone";
     for (const viewer of tab.viewers) viewer.push({ _tag: end });
+    if (tab.desktopPopup && end === "gone") {
+      runFork(desktopChannel.closePopup({ threadId: tab.threadId, tabId: tab.tabId }));
+    }
     void tab.control.close().catch(constVoid);
     if (tab.desktop) void tab.desktop.close().catch(constVoid);
     else {
@@ -1413,6 +1420,23 @@ const make = Effect.gen(function* () {
     }
   };
 
+  /** Attaches the popup window the desktop offered, or reconnects one it still holds. */
+  const connectDesktopPopup = async (
+    snapshot: PreviewSessionSnapshot,
+    popupId: string | undefined,
+  ) => {
+    const key = { threadId: snapshot.threadId, tabId: snapshot.tabId };
+    const attached = await runPromise(
+      popupId === undefined
+        ? desktopChannel.isAttached(key)
+        : desktopChannel
+            .adoptPopup(key, popupId)
+            .pipe(Effect.andThen(desktopChannel.awaitAttached(key, DESKTOP_ATTACH_TIMEOUT))),
+    );
+    if (!attached) throw new Error("The popup window closed before it opened.");
+    return connectDesktop(snapshot);
+  };
+
   const createTab = async (
     snapshot: PreviewSessionSnapshot,
     crashedUrl?: string,
@@ -1434,8 +1458,12 @@ const make = Effect.gen(function* () {
   ): Promise<ServerTab> => {
     const adopted = adoptedPages.get(tabKey(snapshot.threadId, snapshot.tabId));
     adoptedPages.delete(tabKey(snapshot.threadId, snapshot.tabId));
-    const desktop =
-      adopted === undefined && (await desktopRenders(snapshot))
+    const desktopPopupId = desktopPopups.get(tabKey(snapshot.threadId, snapshot.tabId));
+    desktopPopups.delete(tabKey(snapshot.threadId, snapshot.tabId));
+    const desktopPopup = snapshot.desktopPopup === true || desktopPopupId !== undefined;
+    const desktop = desktopPopup
+      ? await connectDesktopPopup(snapshot, desktopPopupId)
+      : adopted === undefined && (await desktopRenders(snapshot))
         ? await connectDesktop(snapshot)
         : null;
     if (desktop) opened.push(desktop.close);
@@ -1500,7 +1528,8 @@ const make = Effect.gen(function* () {
       desktop: desktop === null ? null : { close: desktop.close },
       desktopMissed: adopted?.desktopMissed ?? (desktopChannel.available && desktop === null),
       profileId: snapshot.profileId,
-      openerTabId: adopted?.openerTabId,
+      openerTabId: adopted?.openerTabId ?? snapshot.openerTabId,
+      desktopPopup,
       downloads: [],
       fileChooser: null,
       dialog: null,
@@ -2271,12 +2300,42 @@ const make = Effect.gen(function* () {
     return copies.flat().find((text) => text.length > 0);
   };
 
-  const adoptPopup = async (opener: ServerTab, popup: Page) => {
+  const adoptPopup = (opener: ServerTab, popup: Page) =>
+    openPopupTab(opener, {
+      url: popup.url(),
+      register: (snapshot) =>
+        adoptedPages.set(tabKey(snapshot.threadId, snapshot.tabId), {
+          page: popup,
+          openerTabId: opener.tabId,
+          desktopMissed: opener.desktopMissed,
+        }),
+      discard: () => popup.close().catch(constVoid),
+    });
+
+  /** A desktop tab's popup stays a desktop window, so the server drives it like the opener. */
+  const adoptDesktopPopup = (opener: ServerTab, popupId: string, url: string) =>
+    openPopupTab(opener, {
+      url,
+      desktopPopup: true,
+      register: (snapshot) => desktopPopups.set(tabKey(snapshot.threadId, snapshot.tabId), popupId),
+      // An unclaimed offer closes on the desktop after a while.
+      discard: async () => {},
+    });
+
+  const openPopupTab = async (
+    opener: ServerTab,
+    popup: {
+      readonly url: string;
+      readonly desktopPopup?: boolean;
+      readonly register: (snapshot: PreviewSessionSnapshot) => void;
+      readonly discard: () => Promise<void>;
+    },
+  ) => {
     if (opener.closing) {
-      await popup.close().catch(constVoid);
+      await popup.discard();
       return;
     }
-    const url = popup.url();
+    const { url } = popup;
 
     const controller = [...opener.viewers].find(
       (viewer) => viewer.id === opener.control.controller,
@@ -2292,20 +2351,14 @@ const make = Effect.gen(function* () {
         colorScheme: opener.colorScheme,
         openerTabId: opener.tabId,
         ...(agentPopup ? { automationOwner: opener.control.agentId, reveal: false } : {}),
-        beforePublish: (snapshot) =>
-          adoptedPages.set(tabKey(snapshot.threadId, snapshot.tabId), {
-            page: popup,
-            openerTabId: opener.tabId,
-            desktopMissed: opener.desktopMissed,
-          }),
+        ...(popup.desktopPopup ? { desktopPopup: true } : {}),
+        beforePublish: popup.register,
       }),
     ).then(
       (tab) => {
         if (!agentPopup) controller?.push({ _tag: "popup", tabId: tab.tabId });
       },
-      async () => {
-        await popup.close().catch(constVoid);
-      },
+      () => popup.discard(),
     );
   };
 
@@ -4501,7 +4554,17 @@ const make = Effect.gen(function* () {
     Stream.runForEach((key) =>
       Effect.sync(() => {
         const tab = tabs.get(tabKey(key.threadId, key.tabId));
-        if (tab?.desktop) dropTab(tab, false);
+        // A desktop popup's window is gone for good; its opener's page is what remains.
+        if (tab?.desktop) dropTab(tab, tab.desktopPopup);
+      }),
+    ),
+    Effect.forkScoped,
+  );
+  yield* desktopChannel.popups.pipe(
+    Stream.runForEach(({ opener, popupId, url }) =>
+      Effect.promise(async () => {
+        const tab = tabs.get(tabKey(opener.threadId, opener.tabId));
+        if (tab?.desktop) await adoptDesktopPopup(tab, popupId, url).catch(constVoid);
       }),
     ),
     Effect.forkScoped,

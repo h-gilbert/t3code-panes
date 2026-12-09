@@ -1193,6 +1193,73 @@ it.effect.each([false, true])(
     }).pipe(Effect.scoped),
 );
 
+it.effect("hands a server tab's popup to the server as its own tab until the popup closes", () =>
+  Effect.gen(function* () {
+    const host = yield* DesktopBrowserHost.make;
+    const opener = makeDebuggee();
+    const popup = makeDebuggee();
+    const stray = makeDebuggee();
+    const popupKey = { ...key, tabId: "popup-tab" };
+    const sizes: Array<{ width: number; height: number } | null> = [];
+    let closes = 0;
+    host.attach(key, opener.tab);
+    expect(host.hostsServerTab(opener.tab.webContents)).toBe(true);
+    expect(host.hostsServerTab(popup.tab.webContents)).toBe(false);
+
+    // A guest no server drives has no one to adopt its popup.
+    host.offerPopup(stray.tab.webContents, {
+      webContents: popup.tab.webContents,
+      url: "https://accounts.google.com/",
+      adopt: () => Promise.reject(new Error("unused")),
+      close: () => void (closes += 1),
+    });
+    expect(closes).toBe(1);
+
+    const offered = yield* takeEvents(host, 2).pipe(Effect.forkScoped);
+    yield* Effect.yieldNow;
+    host.offerPopup(opener.tab.webContents, {
+      webContents: popup.tab.webContents,
+      url: "https://accounts.google.com/o/oauth2/v2/auth",
+      adopt: async () => ({
+        ...popup.tab,
+        resize: (size) => void sizes.push(size),
+        close: () => void (closes += 1),
+      }),
+      close: () => void (closes += 1),
+    });
+    const [, offer] = yield* Fiber.join(offered);
+    expect(offer).toMatchObject({
+      type: "popup",
+      ...key,
+      url: "https://accounts.google.com/o/oauth2/v2/auth",
+    });
+    const popupId = offer?.type === "popup" ? offer.popupId : "";
+
+    const lifecycle = yield* takeEvents(host, 3).pipe(Effect.forkScoped);
+    yield* Effect.yieldNow;
+    // Another environment's server cannot claim this backend's popup.
+    yield* host.remoteCommand("fred", { type: "adoptPopup", ...popupKey, popupId });
+    yield* host.handleCommandLine(encodeJson({ type: "adoptPopup", ...popupKey, popupId }));
+    yield* settle;
+    expect(host.hostsServerTab(popup.tab.webContents)).toBe(true);
+    yield* host.handleCommandLine(
+      encodeJson({ type: "viewerSize", ...popupKey, size: { width: 500, height: 700 } }),
+    );
+    expect(sizes).toEqual([{ width: 500, height: 700 }]);
+    yield* host.handleCommandLine(encodeJson({ type: "closePopup", ...popupKey }));
+    expect(closes).toBe(2);
+    // The page closes itself once it has answered its opener.
+    popup.destroy();
+    popup.tab.webContents.emit("destroyed");
+    expect(yield* Fiber.join(lifecycle)).toEqual([
+      { type: "attached", ...key },
+      { type: "attached", ...popupKey },
+      { type: "detached", ...popupKey },
+    ]);
+    expect(host.hostsServerTab(opener.tab.webContents)).toBe(true);
+  }).pipe(Effect.scoped),
+);
+
 it.effect("keeps identical tab IDs in different environments separate from the local backend", () =>
   Effect.gen(function* () {
     const host = yield* DesktopBrowserHost.make;

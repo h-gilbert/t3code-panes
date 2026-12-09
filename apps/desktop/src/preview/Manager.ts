@@ -65,6 +65,7 @@ import { normalizePreviewUrl } from "@t3tools/shared/preview";
 import { browserCaptureHostBounds } from "./browserCaptureHost.ts";
 import {
   BrowserWindow,
+  WebContentsView,
   Menu,
   ClipboardItem,
   app,
@@ -571,6 +572,23 @@ const POPUP_WINDOW_OPTIONS = {
     sandbox: true,
   },
 } satisfies Electron.BrowserWindowConstructorOptions;
+
+/** A server tab's popup is streamed, so its window stays offscreen like the capture host. */
+const SERVER_POPUP_WINDOW_OPTIONS = {
+  x: -20_000,
+  y: 0,
+  show: false,
+  frame: false,
+  transparent: true,
+  hasShadow: false,
+  focusable: false,
+  skipTaskbar: true,
+  resizable: false,
+  enableLargerThanScreen: true,
+  webPreferences: { backgroundThrottling: false, sandbox: true },
+} satisfies Electron.BrowserWindowConstructorOptions;
+const SERVER_POPUP_DEFAULT_SIZE = { width: 800, height: 600 };
+const SERVER_POPUP_MAX_SIDE = 4096;
 
 /**
  * OAuth needs a surviving popup opener. `blob:`, app links (behind the session's `openExternal`
@@ -2674,6 +2692,14 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         wc.setWindowOpenHandler((details) => {
           const action = previewWindowOpenAction(details);
           if (action === "popup") {
+            // A server tab's viewers see only what the server can drive, so its popup becomes a tab.
+            if (browserHost.hostsServerTab(wc)) {
+              return {
+                action: "allow",
+                overrideBrowserWindowOptions: POPUP_WINDOW_OPTIONS,
+                createWindow: (options) => parkServerPopup(wc, details.url, options),
+              };
+            }
             return { action: "allow", overrideBrowserWindowOptions: POPUP_WINDOW_OPTIONS };
           }
           if (action === "deny") return { action: "deny" };
@@ -5842,6 +5868,119 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       return value;
     },
   );
+
+  /**
+   * Keeps a server tab's popup, with its opener, in an offscreen window that composites it, and
+   * offers it to the server. Electron hands over the popup's own contents in `options`.
+   */
+  const parkServerPopup = (
+    opener: Electron.WebContents,
+    url: string,
+    options: Electron.BrowserWindowConstructorOptions,
+  ): Electron.WebContents => {
+    const contents = (options as { readonly webContents: Electron.WebContents }).webContents;
+    const side = (value: number | undefined, fallback: number) =>
+      value !== undefined && Number.isFinite(value) && value > 0
+        ? Math.min(Math.round(value), SERVER_POPUP_MAX_SIDE)
+        : fallback;
+    const requested = {
+      width: side(options.width, SERVER_POPUP_DEFAULT_SIZE.width),
+      height: side(options.height, SERVER_POPUP_DEFAULT_SIZE.height),
+    };
+    const window = new BrowserWindow({ ...SERVER_POPUP_WINDOW_OPTIONS, ...requested });
+    const view = new WebContentsView({ webContents: contents });
+    const resize = (size: { readonly width: number; readonly height: number } | null) => {
+      if (window.isDestroyed()) return;
+      const next = {
+        width: side(size?.width, requested.width),
+        height: side(size?.height, requested.height),
+      };
+      window.setContentSize(next.width, next.height);
+      view.setBounds({ x: 0, y: 0, ...next });
+    };
+    const close = () => {
+      if (!contents.isDestroyed()) contents.close();
+      else if (!window.isDestroyed()) window.destroy();
+    };
+    window.contentView.addChildView(view);
+    view.setBounds({ x: 0, y: 0, ...requested });
+    window.setIgnoreMouseEvents(true);
+    window.setOpacity(0);
+    if (hostPlatform === "darwin") {
+      window.excludedFromShownWindowsMenu = true;
+      window.setHiddenInMissionControl(true);
+    }
+    // Popups inherit Electron's unrestricted window handler; block nested popups to bound the chain.
+    contents.setWindowOpenHandler(() => ({ action: "deny" }));
+    contents.setIgnoreMenuShortcuts(true);
+    contents.once("destroyed", () => {
+      if (!window.isDestroyed()) window.destroy();
+      runFork(detachControlSession(contents.id));
+    });
+    window.once("closed", close);
+    // Chromium composites only a shown window; it stays transparent and offscreen.
+    window.showInactive();
+    browserHost.offerPopup(opener, {
+      webContents: contents,
+      url,
+      close,
+      adopt: () =>
+        runPromise(
+          Effect.gen(function* () {
+            const control = yield* ensureControlSession(contents);
+            const label = `popup-${contents.id}`;
+            const send: SendCommand = (method, commandParams, sessionId) =>
+              attemptPromise(
+                { operation: `popup.${method}`, tabId: label, webContentsId: contents.id },
+                () => control.debugger.sendCommand(method, commandParams, sessionId),
+              );
+            return {
+              webContents: contents,
+              debugger: control.debugger,
+              resize,
+              close,
+              flattenScreenshot: flattenScreenshotOntoWhite,
+              operation: (request) => {
+                if (request.operation === "viewerViewport") {
+                  resize(request.size);
+                  return Promise.resolve();
+                }
+                if (request.operation === "evaluate") {
+                  return runPromise(performAutomationEvaluate(label, request.input, send));
+                }
+                return Promise.reject(
+                  new Error("Saved-login autofill is not available in popup windows."),
+                );
+              },
+              send: (method, params, sessionId, routeMouse, beforeDispatch, routeKeys) => {
+                if (method === "Page.bringToFront" || method === "Target.activateTarget")
+                  return Promise.resolve({});
+                const dispatch = attemptPromise(
+                  { operation: `popup.${method}`, tabId: label, webContentsId: contents.id },
+                  () =>
+                    sendPageCommand(
+                      contents,
+                      control.debugger,
+                      method,
+                      params,
+                      sessionId,
+                      routeMouse,
+                      beforeDispatch,
+                      routeKeys,
+                    ),
+                );
+                return runPromise(
+                  method.startsWith("Input.")
+                    ? nativeInputSemaphore.withPermits(1)(dispatch)
+                    : dispatch,
+                );
+              },
+            } satisfies DesktopBrowserHost.DesktopBrowserTabDebugger;
+          }),
+        ),
+    });
+    return contents;
+  };
 
   const automationEvaluate = Effect.fn("PreviewManager.automationEvaluate")(function* (
     tabId: string,

@@ -915,6 +915,8 @@ describe("PreviewManager", () => {
                 loadFailed: () => {},
                 humanStartedDownload: () => true,
                 agentLedPage: () => false,
+                hostsServerTab: () => false,
+                offerPopup: () => {},
                 placeDownload: (_source, item, copy) => {
                   if (copy) copies.push(copy(item.getSavePath(), item.getFilename()));
                   return true;

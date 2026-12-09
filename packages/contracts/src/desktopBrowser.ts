@@ -82,6 +82,16 @@ export const DesktopBrowserEvent = Schema.Union([
   }),
   /** Its `<webview>` started or stopped being on screen in a desktop window. */
   Schema.Struct({ type: Schema.Literal("shown"), ...TabKey, shown: Schema.Boolean }),
+  /**
+   * The tab's page opened a popup window. The desktop keeps it, with its opener, until the
+   * server adopts it as a tab of its own.
+   */
+  Schema.Struct({
+    type: Schema.Literal("popup"),
+    ...TabKey,
+    popupId: TrimmedNonEmptyString,
+    url: Schema.String,
+  }),
 ]);
 export type DesktopBrowserEvent = typeof DesktopBrowserEvent.Type;
 
@@ -114,6 +124,14 @@ export const DesktopBrowserCommand = Schema.Union([
     threadId: TrimmedNonEmptyString,
     active: Schema.Boolean,
   }),
+  /** Attach an offered popup window as this server tab. */
+  Schema.Struct({
+    type: Schema.Literal("adoptPopup"),
+    ...TabKey,
+    popupId: TrimmedNonEmptyString,
+  }),
+  /** The popup tab's session ended, so its desktop window closes too. */
+  Schema.Struct({ type: Schema.Literal("closePopup"), ...TabKey }),
   /** Request that the local desktop ensures its browser capture host is running. */
   Schema.Struct({
     type: Schema.Literal("ensureHost"),

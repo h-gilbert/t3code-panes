@@ -473,6 +473,9 @@ const shownDesktopTabs = new (class extends Set<string> {
   }
 })();
 const releasedDesktopTabs: Array<string> = [];
+const adoptedDesktopPopups: Array<{ tabId: string; popupId: string }> = [];
+const closedDesktopPopups: Array<string> = [];
+let desktopPopupsReady = Promise.withResolvers<void>();
 const desktopViewerSizes: Array<string | null> = [];
 const desktopViewerSizeOffers = new NodeEvents.EventEmitter();
 const desktopLoadFailures = new Map<string, PreviewAutomationLoadError>();
@@ -631,6 +634,31 @@ const dependencies = Layer.mergeAll(
         desktopViewerSizeOffers.emit("offer");
       }),
     turn: (threadId, active) => Effect.sync(() => desktopTurns.emit("turn", threadId, active)),
+    popups: Stream.callback<{
+      opener: { threadId: string; tabId: string };
+      popupId: string;
+      url: string;
+    }>((queue) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const onPopup = (offer: {
+            opener: { threadId: string; tabId: string };
+            popupId: string;
+            url: string;
+          }) => Queue.offerUnsafe(queue, offer);
+          desktopDetaches.on("popup", onPopup);
+          desktopPopupsReady.resolve();
+          return onPopup;
+        }),
+        (onPopup) => Effect.sync(() => desktopDetaches.off("popup", onPopup)),
+      ),
+    ),
+    adoptPopup: (key, popupId) =>
+      Effect.sync(() => {
+        adoptedDesktopPopups.push({ tabId: key.tabId, popupId });
+        desktopTabs.add(key.tabId);
+      }),
+    closePopup: (key) => Effect.sync(() => void closedDesktopPopups.push(key.tabId)),
   }),
   PreviewAgentActivity.layer,
 ).pipe(
@@ -718,6 +746,9 @@ beforeEach(() => {
   desktopAttachReady = Promise.withResolvers<void>();
   desktopDetachReady = Promise.withResolvers<void>();
   desktopReleased = Promise.withResolvers<void>();
+  desktopPopupsReady = Promise.withResolvers<void>();
+  adoptedDesktopPopups.length = 0;
+  closedDesktopPopups.length = 0;
   releasedDesktopTabs.length = 0;
   desktopViewerSizes.length = 0;
   desktopConnections.length = 0;
@@ -5394,6 +5425,99 @@ it.live("a popup becomes the agent's own tab and keeps its opener page", () =>
         closedEvent = yield* PubSub.take(events);
       }
       expect((yield* manager.list({ threadId: scope.thread.threadId })).sessions).toHaveLength(1);
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
+const offerDesktopPopup = (openerTabId: string, popupId: string) =>
+  Effect.promise(() => desktopPopupsReady.promise).pipe(
+    Effect.andThen(
+      Effect.sync(() =>
+        desktopDetaches.emit("popup", {
+          opener: { threadId: scope.thread.threadId, tabId: openerTabId },
+          popupId,
+          url: "https://accounts.google.com/o/oauth2/v2/auth?display=popup",
+        }),
+      ),
+    ),
+  );
+
+it.live("a desktop tab's popup opens for the viewer who clicked and closes with its window", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const browser = yield* ServerBrowser.ServerBrowser;
+      const manager = yield* Manager.PreviewManager;
+      yield* Effect.yieldNow;
+      desktopRendersNext = true;
+      const opened = yield* manager.open({ threadId: scope.thread.threadId, runtime: "server" });
+      const viewer = yield* browser.attachViewer(viewerInput(opened.tabId, true));
+      yield* viewer.input({ type: "takeControl" });
+      yield* offerDesktopPopup(opened.tabId, "popup-1");
+      let shown = yield* Queue.take(viewer.output);
+      while (shown._tag !== "popup") shown = yield* Queue.take(viewer.output);
+      const popupTabId = shown.tabId;
+      expect(adoptedDesktopPopups).toEqual([{ tabId: popupTabId, popupId: "popup-1" }]);
+      expect(desktopConnections.map((connection) => connection.endpoint)).toContain(
+        `ws://desktop/${popupTabId}`,
+      );
+      const { sessions } = yield* manager.list({ threadId: scope.thread.threadId });
+      expect(sessions.find((session) => session.tabId === popupTabId)).toMatchObject({
+        openerTabId: opened.tabId,
+        desktopPopup: true,
+        navStatus: { url: "https://accounts.google.com/o/oauth2/v2/auth?display=popup" },
+      });
+      expect(sessions.find((session) => session.tabId === popupTabId)?.automationOwner).toBe(
+        undefined,
+      );
+      // The desktop already loads the popup; the server must not navigate it again.
+      const popupPage = desktopConnections.find(
+        (connection) => connection.endpoint === `ws://desktop/${popupTabId}`,
+      )!.context.page;
+      expect(popupPage.goto).not.toHaveBeenCalled();
+      const popupViewer = yield* browser.attachViewer(viewerInput(popupTabId, true));
+      // The page closed itself after sign-in, so its window is gone from the desktop.
+      yield* Effect.promise(() => desktopDetachReady.promise);
+      desktopDetaches.emit("detach", { threadId: scope.thread.threadId, tabId: popupTabId });
+      let end = yield* Queue.take(popupViewer.output);
+      while (end._tag !== "gone" && end._tag !== "reconnect")
+        end = yield* Queue.take(popupViewer.output);
+      expect(end._tag).toBe("gone");
+      const remaining = yield* manager.list({ threadId: scope.thread.threadId });
+      expect(remaining.sessions.map((session) => session.tabId)).toEqual([opened.tabId]);
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
+it.live("an agent's desktop popup is its own tab and closing it closes the window", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      desktopRendersAll = true;
+      const { broker, tabId } = yield* ready;
+      const manager = yield* Manager.PreviewManager;
+      const events = yield* manager.subscribeEvents;
+      yield* offerDesktopPopup(tabId, "popup-2");
+      let openedEvent = yield* PubSub.take(events);
+      while (openedEvent.type !== "opened" || openedEvent.tabId === tabId)
+        openedEvent = yield* PubSub.take(events);
+      const popupTabId = openedEvent.tabId;
+      const status = yield* broker.invoke<PreviewAutomationStatus>({
+        scope,
+        tabId: popupTabId,
+        operation: "status",
+        input: {},
+      });
+      expect(status.control).toMatchObject({ owner: "agent", ownedByCaller: true });
+      expect(status.tabs).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ tabId }),
+          expect.objectContaining({ tabId: popupTabId, openerTabId: tabId }),
+        ]),
+      );
+      expect(adoptedDesktopPopups).toEqual([{ tabId: popupTabId, popupId: "popup-2" }]);
+      yield* broker.invoke<void>({ scope, tabId: popupTabId, operation: "close", input: {} });
+      expect(closedDesktopPopups).toEqual([popupTabId]);
+      const remaining = yield* manager.list({ threadId: scope.thread.threadId });
+      expect(remaining.sessions.map((session) => session.tabId)).toEqual([tabId]);
     }),
   ).pipe(Effect.provide(layer)),
 );

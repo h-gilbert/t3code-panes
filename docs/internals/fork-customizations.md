@@ -95,6 +95,12 @@ a pane.
   machines over HTTP, never the WebSocket. Shared browser hosts use a private
   HTTP transfer bound to their authenticated connection; never expose a public
   CDP endpoint or assume the two hosts share a disk.
+- `window.open` popups from desktop-hosted server tabs (OAuth sign-in) must become
+  their own session with `openerTabId`, not a native window. The desktop keeps the
+  popup's own `webContents` in a hidden window so `window.opener` and `postMessage`
+  survive, and offers it to the server (`DesktopBrowserHost.offerPopup`). Clients
+  stream it (`desktopPopup`) rather than mounting a webview. A self-closed popup ends
+  its session; closing the session closes the window.
 - Keep persistent browser sessions, named profiles, ephemeral sessions, and
   keychain-backed saved logins with the existing autofill/script isolation.
   An explicitly selected shared desktop host uses that host environment's existing

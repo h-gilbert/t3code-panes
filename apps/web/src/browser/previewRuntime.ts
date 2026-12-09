@@ -83,7 +83,10 @@ export function usePreviewAvailable(environmentId: EnvironmentId | null): boolea
 export function rendersServerTabNatively(
   environmentId: EnvironmentId,
   primaryEnvironmentId: EnvironmentId | null,
-  snapshot: Pick<PreviewSessionSnapshot, "runtime" | "headless"> | null | undefined,
+  snapshot:
+    | Pick<PreviewSessionSnapshot, "runtime" | "headless" | "desktopPopup">
+    | null
+    | undefined,
   hostEnvironmentId?: string | null,
 ): boolean {
   return (
@@ -91,6 +94,8 @@ export function rendersServerTabNatively(
     !delegatesStreamedTabs &&
     snapshot?.runtime === "server" &&
     !snapshot.headless &&
+    // The desktop keeps a popup window itself; a webview cannot take it over.
+    !snapshot.desktopPopup &&
     primaryEnvironmentId !== null &&
     (hostEnvironmentId ?? environmentId) === primaryEnvironmentId
   );
@@ -98,7 +103,10 @@ export function rendersServerTabNatively(
 
 export function useRendersServerTabNatively(
   environmentId: EnvironmentId,
-  snapshot: Pick<PreviewSessionSnapshot, "runtime" | "headless"> | null | undefined,
+  snapshot:
+    | Pick<PreviewSessionSnapshot, "runtime" | "headless" | "desktopPopup">
+    | null
+    | undefined,
 ): boolean {
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
   return rendersServerTabNatively(

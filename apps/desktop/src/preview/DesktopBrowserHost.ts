@@ -8,6 +8,7 @@ import {
   type PreviewAutomationLoadError,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as NodeCrypto from "node:crypto";
 import * as NodePath from "node:path";
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
@@ -59,6 +60,8 @@ const PAINT_NUDGE_IN_FLIGHT = 2;
 const FIRST_PAGE_TIMEOUT = "5 seconds";
 const DOWNLOAD_COPY_TIMEOUT = "30 seconds";
 const ERR_ABORTED = -3;
+/** How long a popup waits for its server to adopt it before closing. */
+const POPUP_CLAIM_TIMEOUT = "30 seconds";
 
 export interface DesktopBrowserTabKey {
   readonly threadId: string;
@@ -89,6 +92,18 @@ export interface DesktopBrowserTabDebugger {
   readonly annotating?: () => boolean;
   /** Paints a base64 PNG's transparent pixels white. */
   readonly flattenScreenshot?: (pngBase64: string) => string;
+  /** Sizes a guest no renderer lays out, such as a popup window, to the viewer's size. */
+  readonly resize?: (size: { readonly width: number; readonly height: number } | null) => void;
+  /** Closes a guest the server owns outright, such as a popup window. */
+  readonly close?: () => void;
+}
+
+/** A popup window a server tab's page opened, offered to the server as a tab of its own. */
+export interface DesktopBrowserPopup {
+  readonly webContents: Electron.WebContents;
+  readonly url: string;
+  readonly adopt: () => Promise<DesktopBrowserTabDebugger>;
+  readonly close: () => void;
 }
 
 const keyOf = ({ environmentId, threadId, tabId }: DesktopBrowserTabKey) =>
@@ -245,6 +260,10 @@ export class DesktopBrowserHost extends Context.Service<
     readonly humanStartedDownload: (source: Electron.WebContents) => boolean;
     /** Whether what the page does now follows the agent's input, not a viewer's. */
     readonly agentLedPage: (source: Electron.WebContents) => boolean;
+    /** Whether this guest is attached to a server tab. */
+    readonly hostsServerTab: (source: Electron.WebContents) => boolean;
+    /** Offers a popup the server tab at `opener` opened; it closes if no server adopts it. */
+    readonly offerPopup: (opener: Electron.WebContents, popup: DesktopBrowserPopup) => void;
     readonly placeDownload: (
       source: Electron.WebContents,
       item: Electron.DownloadItem,
@@ -396,6 +415,7 @@ export const make = Effect.gen(function* () {
   ) => {
     if (size?.width === tab.viewerSize?.width && size?.height === tab.viewerSize?.height) return;
     tab.viewerSize = size;
+    tab.debuggee.resize?.(size);
     runFork(PubSub.publish(viewerSizes, { key: tab.key, size }));
   };
 
@@ -1054,10 +1074,75 @@ export const make = Effect.gen(function* () {
     if (tabs.has(keyOf(key))) emit({ type: "loadFailed", ...key, ...failure });
   };
 
+  const offeredPopups = new Map<
+    string,
+    {
+      readonly popup: DesktopBrowserPopup;
+      readonly environmentId: string | undefined;
+      readonly expiry: Fiber.Fiber<void>;
+    }
+  >();
+  const takeOffer = (popupId: string) => {
+    const offer = offeredPopups.get(popupId);
+    if (!offer) return undefined;
+    offeredPopups.delete(popupId);
+    runFork(Fiber.interrupt(offer.expiry));
+    return offer;
+  };
+
+  const tabFor = (source: Electron.WebContents) =>
+    [...tabs.values()].find((candidate) => candidate.debuggee.webContents === source);
+
+  const offerPopup = (source: Electron.WebContents, popup: DesktopBrowserPopup) => {
+    const opener = tabFor(source);
+    if (!opener) {
+      popup.close();
+      return;
+    }
+    const popupId = NodeCrypto.randomUUID();
+    const expiry = runFork(
+      Effect.sleep(POPUP_CLAIM_TIMEOUT).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            if (offeredPopups.delete(popupId)) popup.close();
+          }),
+        ),
+      ),
+    );
+    offeredPopups.set(popupId, { popup, environmentId: opener.key.environmentId, expiry });
+    popup.webContents.once("destroyed", () => void takeOffer(popupId));
+    emit({ type: "popup", ...opener.key, popupId, url: popup.url });
+  };
+
+  const adoptPopup = (key: DesktopBrowserTabKey, popupId: string) => {
+    if (offeredPopups.get(popupId)?.environmentId !== key.environmentId) return;
+    const offer = takeOffer(popupId);
+    if (!offer) return;
+    offer.popup.adopt().then(
+      (debuggee) => {
+        if (debuggee.webContents.isDestroyed()) return;
+        attach(key, debuggee);
+        // The page closed itself, as sign-in popups do once they answer their opener.
+        debuggee.webContents.once("destroyed", () => {
+          if (tabs.get(keyOf(key))?.debuggee === debuggee) detach(key);
+        });
+      },
+      () => offer.popup.close(),
+    );
+  };
+
   const handleCommandLine = (line: string, environmentId?: string) =>
     Effect.sync(() => {
       const command = decodeCommand(line);
       if (Option.isNone(command)) return;
+      if (command.value.type === "adoptPopup") {
+        const { threadId, tabId, popupId } = command.value;
+        adoptPopup(
+          { threadId, tabId, ...(environmentId === undefined ? {} : { environmentId }) },
+          popupId,
+        );
+        return;
+      }
       if (command.value.type === "ensureHost") {
         runFork(PubSub.publish(hostRequests, undefined));
         return;
@@ -1123,6 +1208,10 @@ export const make = Effect.gen(function* () {
         dropRelay(tab);
         return;
       }
+      if (command.value.type === "closePopup") {
+        tab.debuggee.close?.();
+        return;
+      }
       if (command.value.type === "viewerSize") {
         setViewerSize(tab, command.value.size);
         return;
@@ -1134,12 +1223,12 @@ export const make = Effect.gen(function* () {
     });
 
   const humanStartedDownload = (source: Electron.WebContents) => {
-    const tab = [...tabs.values()].find((candidate) => candidate.debuggee.webContents === source);
+    const tab = tabFor(source);
     return tab !== undefined && performance.now() - tab.agentInputAt > AGENT_INPUT_WINDOW_MS;
   };
 
   const agentLedPage = (source: Electron.WebContents) => {
-    const tab = [...tabs.values()].find((candidate) => candidate.debuggee.webContents === source);
+    const tab = tabFor(source);
     return tab !== undefined && performance.now() - tab.agentLedAt <= AGENT_INPUT_WINDOW_MS;
   };
 
@@ -1239,6 +1328,8 @@ export const make = Effect.gen(function* () {
     placeDownload,
     humanStartedDownload,
     agentLedPage,
+    hostsServerTab: (source) => tabFor(source) !== undefined,
+    offerPopup,
   });
 });
 
