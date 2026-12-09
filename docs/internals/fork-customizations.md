@@ -136,6 +136,8 @@ a pane.
   every `preview_open` reporting the browser host offline.
 
 Simulator and emulator previews open inset inside their owning thread, including embedded panes.
+The inset stays in the pane's top-right corner and resizes from its left and bottom edges.
+Dragging and saved window position apply to floating previews.
 Physical devices stay hidden; their automation sessions and screenshots remain available.
 Agents can reveal the same running device again or change its presentation without
 rebooting it. Keep reveal requests distinct from device ownership: hiding a preview

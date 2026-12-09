@@ -12,6 +12,7 @@ import { applyPreviewServerSnapshot, resetPreviewStateForTests } from "../../pre
 import { ComposerCommandMenuLayer } from "../chat/ComposerCommandMenuLayer";
 import { act, render } from "../../../test/render";
 import {
+  previewMiniPlayerSourceKey,
   type PreviewMiniPlayerSource,
   selectThreadPreviewMiniPlayer,
   usePreviewMiniPlayerStore,
@@ -35,6 +36,32 @@ const phone: PreviewMiniPlayerSource = {
   platform: "ios",
   name: "Phone",
 };
+const phoneKey = previewMiniPlayerSourceKey(phone);
+
+const resizeHandle = (player: HTMLElement, direction: string) =>
+  player.querySelector<HTMLElement>(`[data-preview-mini-player-resize="${direction}"]`)!;
+
+const frameOf = (player: HTMLElement) => {
+  const { left, top, right, bottom, width, height } = player.getBoundingClientRect();
+  return { left, top, right, bottom, width, height };
+};
+
+const point = (target: HTMLElement, type: string, x: number, y: number, buttons: number) =>
+  act(() =>
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        pointerId: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+        button: type === "pointermove" ? -1 : 0,
+        buttons,
+        clientX: x,
+        clientY: y,
+        bubbles: true,
+        cancelable: true,
+      }),
+    ),
+  );
 
 function Harness() {
   const miniPlayer = usePreviewMiniPlayerStore((state) =>
@@ -45,7 +72,7 @@ function Harness() {
   ) : null;
 }
 
-it("holds its frame through a source change and stops when the gesture is interrupted", async () => {
+it("holds the floating frame through a source change and stops on interruption", async () => {
   using _state = vi
     .spyOn(deviceEnvironment, "state")
     .mockReturnValue(Atom.make<AsyncResult.AsyncResult<DeviceServiceState>>(AsyncResult.initial()));
@@ -53,44 +80,28 @@ it("holds its frame through a source change and stops when the gesture is interr
     [Symbol.dispose]: () => usePreviewMiniPlayerStore.getState().removeThread(threadRef),
   };
   usePreviewMiniPlayerStore.getState().open(threadRef, phone);
-  const container = document.createElement("div");
-  container.style.cssText = "display:flex;position:fixed;inset:0;width:1200px;height:800px";
-  await using screen = await render(
+  usePreviewMiniPlayerStore.getState().setFloating(threadRef, phoneKey, true);
+  await using _screen = await render(
     <RegistryContext.Provider value={appAtomRegistry}>
       <Harness />
     </RegistryContext.Provider>,
-    { container },
   );
-  const player = screen.container.querySelector<HTMLElement>("[data-preview-mini-player]")!;
-  const handle = (direction: string) =>
-    player.querySelector<HTMLElement>(`[data-preview-mini-player-resize="${direction}"]`)!;
+  const player = document.body.querySelector<HTMLElement>("[data-preview-presentation=window]")!;
+  expect(player.querySelectorAll("[data-preview-mini-player-resize]")).toHaveLength(8);
+  const handle = (direction: string) => resizeHandle(player, direction);
   const rect = () => {
     const { left, top, right, bottom } = player.getBoundingClientRect();
     return { left, top, right, bottom };
   };
-  const point = (target: HTMLElement, type: string, x: number, y: number, buttons: number) =>
-    act(() =>
-      target.dispatchEvent(
-        new PointerEvent(type, {
-          pointerId: 1,
-          pointerType: "mouse",
-          isPrimary: true,
-          button: type === "pointermove" ? -1 : 0,
-          buttons,
-          clientX: x,
-          clientY: y,
-          bubbles: true,
-          cancelable: true,
-        }),
-      ),
-    );
-  const viewId = screen.getByTestId("stream").element().getAttribute("data-view-id")!;
+  const viewId = page.getByTestId("stream").element().getAttribute("data-view-id")!;
+  const screenAtom = deviceStreamScreenAtom(viewId);
+  using _screenSize = { [Symbol.dispose]: () => appAtomRegistry.set(screenAtom, null) };
   const portrait = rect();
 
   // Held without moving while the device rotates: the frame waits for the release.
   await point(handle("northwest"), "pointerdown", portrait.left, portrait.top, 1);
   await act(() =>
-    appAtomRegistry.set(deviceStreamScreenAtom(viewId), {
+    appAtomRegistry.set(screenAtom, {
       width: 1_000,
       height: 2_000,
       orientation: "landscape_left",
@@ -113,6 +124,145 @@ it("holds its frame through a source change and stops when the gesture is interr
   await act(() => window.dispatchEvent(new Event("blur")));
   await point(handle("west"), "pointermove", landscape.left - 100, landscape.top + 10, 1);
   expect(rect()).toEqual(landscape);
+});
+
+it("resizes the inset device from the pane's top-right corner", async () => {
+  using _state = vi
+    .spyOn(deviceEnvironment, "state")
+    .mockReturnValue(Atom.make<AsyncResult.AsyncResult<DeviceServiceState>>(AsyncResult.initial()));
+  const store = usePreviewMiniPlayerStore.getState();
+  using _store = { [Symbol.dispose]: () => store.removeThread(threadRef) };
+  store.open(threadRef, phone);
+  const container = document.createElement("div");
+  container.style.cssText = "position:fixed;left:70px;top:40px;width:800px;height:900px";
+  await using screen = await render(
+    <RegistryContext.Provider value={appAtomRegistry}>
+      <Harness />
+    </RegistryContext.Provider>,
+    { container },
+  );
+  const player = screen.container.querySelector<HTMLElement>("[data-preview-presentation=mini]")!;
+  const rect = () => frameOf(player);
+  const expectAnchored = () => {
+    expect(rect().right).toBe(container.getBoundingClientRect().right - 12);
+    expect(rect().top).toBe(container.getBoundingClientRect().top + 12);
+  };
+
+  for (const { direction, dx, dy } of [
+    { direction: "south", dx: 0, dy: 160 },
+    { direction: "west", dx: -80, dy: 0 },
+    { direction: "southwest", dx: -80, dy: 160 },
+  ]) {
+    const start = rect();
+    const handle = resizeHandle(player, direction);
+    await point(handle, "pointerdown", start.left, start.bottom, 1);
+    await point(handle, "pointermove", start.left + dx, start.bottom + dy, 1);
+    const grown = rect();
+    expect(grown.width).toBeGreaterThan(start.width);
+    expect(grown.bottom).toBeGreaterThan(start.bottom);
+    expectAnchored();
+    await point(handle, "pointerup", start.left + dx, start.bottom + dy, 0);
+
+    await point(handle, "pointerdown", grown.left, grown.bottom, 1);
+    await point(handle, "pointermove", grown.left - dx / 2, grown.bottom - dy / 2, 1);
+    expect(rect().width).toBeLessThan(grown.width);
+    expectAnchored();
+    await point(handle, "pointerup", grown.left - dx / 2, grown.bottom - dy / 2, 0);
+  }
+  expect(player.querySelectorAll("[data-preview-mini-player-resize]")).toHaveLength(3);
+  expect(
+    selectThreadPreviewMiniPlayer(usePreviewMiniPlayerStore.getState().byThreadKey, threadRef),
+  ).toMatchObject({ position: null });
+
+  const width = rect().width;
+  container.style.width = "220px";
+  await vi.waitFor(() => {
+    expectAnchored();
+    expect(rect().width).toBe(196);
+  });
+  container.style.width = "900px";
+  await vi.waitFor(() => {
+    expectAnchored();
+    expect(rect().width).toBe(width);
+  });
+
+  const viewId = screen.getByTestId("stream").element().getAttribute("data-view-id")!;
+  const screenAtom = deviceStreamScreenAtom(viewId);
+  using _screenSize = { [Symbol.dispose]: () => appAtomRegistry.set(screenAtom, null) };
+  const portrait = rect();
+  const south = resizeHandle(player, "south");
+  await point(south, "pointerdown", portrait.left, portrait.bottom, 1);
+  await act(() =>
+    appAtomRegistry.set(screenAtom, { width: 1000, height: 2000, orientation: "landscape_left" }),
+  );
+  expect(rect()).toEqual(portrait);
+  await point(south, "pointerup", portrait.left, portrait.bottom, 0);
+  expectAnchored();
+  expect(rect().width).toBe(portrait.width);
+  expect(rect().height).toBe(Math.round(portrait.width / 2));
+});
+
+it("returns a dragged device window to the pane and restores both presentations from fullscreen", async () => {
+  using _state = vi
+    .spyOn(deviceEnvironment, "state")
+    .mockReturnValue(Atom.make<AsyncResult.AsyncResult<DeviceServiceState>>(AsyncResult.initial()));
+  const store = usePreviewMiniPlayerStore.getState();
+  using _store = { [Symbol.dispose]: () => store.removeThread(threadRef) };
+  store.open(threadRef, phone);
+  const container = document.createElement("div");
+  container.style.cssText = "position:fixed;left:100px;top:50px;width:640px;height:600px";
+  await using _screen = await render(
+    <RegistryContext.Provider value={appAtomRegistry}>
+      <Harness />
+    </RegistryContext.Provider>,
+    { container },
+  );
+  const player = (presentation: string) =>
+    document.querySelector<HTMLElement>(`[data-preview-presentation="${presentation}"]`)!;
+  const click = (name: string) =>
+    act(() =>
+      (page.getByRole("button", { name, exact: true }).element() as HTMLButtonElement).click(),
+    );
+  const roundTripFullscreen = async () => {
+    await click("Expand preview to full screen");
+    const frame = player("fullscreen").getBoundingClientRect();
+    expect([frame.left, frame.top, frame.width, frame.height]).toEqual([
+      0,
+      0,
+      window.innerWidth,
+      window.innerHeight,
+    ]);
+    await click("Exit full screen");
+  };
+  const pill = (buttonName: string) =>
+    page.getByRole("button", { name: buttonName, exact: true }).element().parentElement!;
+
+  await click("Open floating device window");
+  const floating = player("window");
+  const initial = floating.getBoundingClientRect();
+  expect(initial.right).toBe(window.innerWidth - 12);
+  const dragPill = pill("Return to small preview");
+  await point(dragPill, "pointerdown", initial.right - 16, initial.top + 16, 1);
+  await point(dragPill, "pointermove", 0, 180, 1);
+  await point(dragPill, "pointerup", 0, 180, 0);
+  const dragged = frameOf(floating);
+  expect(dragged.left).toBe(12);
+  await roundTripFullscreen();
+  expect(frameOf(player("window"))).toEqual(dragged);
+
+  await click("Return to small preview");
+  const inset = frameOf(player("mini"));
+  expect(inset.right).toBe(container.getBoundingClientRect().right - 12);
+  expect(inset.top).toBe(container.getBoundingClientRect().top + 12);
+  const insetPill = pill("Open floating device window");
+  await point(insetPill, "pointerdown", inset.right - 16, inset.top + 16, 1);
+  await point(insetPill, "pointermove", 0, 240, 1);
+  await point(insetPill, "pointerup", 0, 240, 0);
+  expect(frameOf(player("mini"))).toEqual(inset);
+  await roundTripFullscreen();
+  expect(frameOf(player("mini"))).toEqual(inset);
+  await click("Open floating device window");
+  expect(frameOf(player("window"))).toEqual(dragged);
 });
 
 it("keeps the draft focused through a floating browser fullscreen round trip", async () => {

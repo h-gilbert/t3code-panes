@@ -250,6 +250,7 @@ export function resizePreviewMiniPlayer(input: {
   readonly source: PreviewMiniPlayerSize;
   readonly container: PreviewMiniPlayerSize;
   readonly obstacles?: PreviewMiniPlayerObstacles;
+  readonly anchorTopRight?: boolean;
 }): PreviewMiniPlayerFrame {
   const {
     start,
@@ -258,11 +259,42 @@ export function resizePreviewMiniPlayer(input: {
     source,
     container,
     obstacles = NO_PREVIEW_MINI_PLAYER_OBSTACLES,
+    anchorTopRight = false,
   } = input;
   const east = direction.includes("east");
   const west = direction.includes("west");
   const north = direction.includes("north");
   const south = direction.includes("south");
+  const desiredWidth = start.width + (east ? delta.x : west ? -delta.x : 0);
+  const desiredHeight = start.height + (south ? delta.y : north ? -delta.y : 0);
+  const horizontal = east || west;
+  const vertical = north || south;
+  const aspectRatio = source.width / source.height;
+  // Project onto the aspect-ratio diagonal; dominant-axis switching jumps when axes move in opposite
+  // directions.
+  const desired =
+    horizontal && vertical
+      ? (desiredWidth + desiredHeight / aspectRatio) / (1 + 1 / aspectRatio ** 2)
+      : horizontal
+        ? desiredWidth
+        : desiredHeight * aspectRatio;
+  const minimumWidth = Math.min(start.width, minimumPreviewMiniPlayerWidth(source));
+  if (anchorTopRight) {
+    const size = fitPreviewMiniPlayerWidth(
+      desired,
+      source,
+      availableArea(container, obstacles, null),
+      minimumWidth,
+    );
+    return resolvePreviewMiniPlayerFrame({
+      width: size.width,
+      position: null,
+      source,
+      container,
+      obstacles,
+    });
+  }
+
   const right = start.x + start.width;
   const bottom = start.y + start.height;
   const span = spanOf(start.x, start.width);
@@ -280,25 +312,7 @@ export function resizePreviewMiniPlayer(input: {
         ? floor - PREVIEW_MINI_PLAYER_EDGE_GAP - start.y
         : floor - ceiling - PREVIEW_MINI_PLAYER_EDGE_GAP * 2,
   };
-  const desiredWidth = start.width + (east ? delta.x : west ? -delta.x : 0);
-  const desiredHeight = start.height + (south ? delta.y : north ? -delta.y : 0);
-  const horizontal = east || west;
-  const vertical = north || south;
-  const aspectRatio = source.width / source.height;
-  // Project onto the aspect-ratio diagonal; dominant-axis switching jumps when axes move in opposite
-  // directions.
-  const desired =
-    horizontal && vertical
-      ? (desiredWidth + desiredHeight / aspectRatio) / (1 + 1 / aspectRatio ** 2)
-      : horizontal
-        ? desiredWidth
-        : desiredHeight * aspectRatio;
-  const size = fitPreviewMiniPlayerWidth(
-    desired,
-    source,
-    max,
-    Math.min(start.width, minimumPreviewMiniPlayerWidth(source)),
-  );
+  const size = fitPreviewMiniPlayerWidth(desired, source, max, minimumWidth);
   const position = clampPreviewMiniPlayerPosition(
     { x: west ? right - size.width : start.x, y: north ? bottom - size.height : start.y },
     container,

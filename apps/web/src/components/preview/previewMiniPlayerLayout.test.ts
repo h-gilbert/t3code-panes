@@ -69,6 +69,22 @@ describe("resizePreviewMiniPlayer", () => {
       }),
     ).toEqual({ x: 600, y: 12, width: 388, height: 243 });
   });
+  it("resizes an inset against the current pane and leaves room for the composer", () => {
+    expect(
+      resizePreviewMiniPlayer({
+        start: { x: 168, y: gap, width: 320, height: 200 },
+        direction: "west",
+        delta: { x: -500, y: 0 },
+        source,
+        container,
+        obstacles: {
+          composer: { left: 0, right: container.width, height: 300 },
+          detailsCard: null,
+        },
+        anchorTopRight: true,
+      }),
+    ).toEqual({ x: 386, y: gap, width: 602, height: 376 });
+  });
 });
 
 describe("clampPreviewMiniPlayerPosition", () => {

@@ -75,6 +75,9 @@ const RESIZE_HANDLES: ReadonlyArray<{
   { direction: "southwest", className: "-bottom-2 -left-2 size-4 cursor-nesw-resize" },
   { direction: "southeast", className: "-bottom-2 -right-2 size-4 cursor-nwse-resize" },
 ];
+const INSET_RESIZE_HANDLES = RESIZE_HANDLES.filter(
+  ({ direction }) => direction === "west" || direction === "south" || direction === "southwest",
+);
 
 export function DeviceMiniPlayer({
   threadRef,
@@ -161,6 +164,7 @@ function MiniPlayerShell({
   const sourceKey = previewMiniPlayerSourceKey(miniPlayer.source);
   const { maximized, floating } = miniPlayer;
   const compact = !maximized && !floating;
+  const draggable = floating && !maximized;
   const inFront = usePreviewMiniPlayerStore(
     (state) => state.frontThreadKey === scopedThreadKey(threadRef),
   );
@@ -176,7 +180,7 @@ function MiniPlayerShell({
       ? { x: 0, y: 0, width: container.width, height: container.height }
       : resolvePreviewMiniPlayerFrame({
           width: miniPlayer.width ?? (floating ? 360 : null),
-          position: miniPlayer.position,
+          position: floating ? miniPlayer.position : null,
           source: heldSource ?? sourceSize,
           container,
           obstacles,
@@ -236,6 +240,12 @@ function MiniPlayerShell({
     event.stopPropagation();
   };
 
+  const saveResize = ({ width, x, y }: PreviewMiniPlayerFrame) => {
+    usePreviewMiniPlayerStore
+      .getState()
+      .resize(threadRef, sourceKey, width, compact ? undefined : { x, y });
+  };
+
   const handlePointerMove = (event: ReactPointerEvent<HTMLElement>) => {
     const gesture = gestureRef.current;
     if (!gesture || gesture.pointerId !== event.pointerId || !container) return;
@@ -244,29 +254,32 @@ function MiniPlayerShell({
       return;
     }
     const delta = { x: event.clientX - gesture.pointerX, y: event.clientY - gesture.pointerY };
-    const store = usePreviewMiniPlayerStore.getState();
     if (gesture.direction === null) {
-      store.move(
-        threadRef,
-        sourceKey,
-        clampPreviewMiniPlayerPosition(
-          { x: gesture.frame.x + delta.x, y: gesture.frame.y + delta.y },
-          container,
-          gesture.frame,
-          obstacles,
-        ),
-      );
+      usePreviewMiniPlayerStore
+        .getState()
+        .move(
+          threadRef,
+          sourceKey,
+          clampPreviewMiniPlayerPosition(
+            { x: gesture.frame.x + delta.x, y: gesture.frame.y + delta.y },
+            container,
+            gesture.frame,
+            obstacles,
+          ),
+        );
       return;
     }
-    const next = resizePreviewMiniPlayer({
-      start: gesture.frame,
-      direction: gesture.direction,
-      delta,
-      source: gesture.source,
-      container,
-      obstacles,
-    });
-    store.resize(threadRef, sourceKey, next.width, { x: next.x, y: next.y });
+    saveResize(
+      resizePreviewMiniPlayer({
+        start: gesture.frame,
+        direction: gesture.direction,
+        delta,
+        source: gesture.source,
+        container,
+        obstacles,
+        anchorTopRight: compact,
+      }),
+    );
   };
 
   const finishGesture = () => {
@@ -279,7 +292,7 @@ function MiniPlayerShell({
     if (capture?.hasPointerCapture(gesture.pointerId)) {
       capture.releasePointerCapture(gesture.pointerId);
     }
-    if (gesture.direction === null || !frame || !container) return;
+    if (compact || gesture.direction === null || !frame || !container) return;
     const settled = settlePreviewMiniPlayerResize({
       frame,
       direction: gesture.direction,
@@ -287,11 +300,7 @@ function MiniPlayerShell({
       source: sourceSize,
       container,
     });
-    if (settled) {
-      usePreviewMiniPlayerStore
-        .getState()
-        .resize(threadRef, sourceKey, settled.width, { x: settled.x, y: settled.y });
-    }
+    if (settled) saveResize(settled);
   };
   const endGesture = (event: ReactPointerEvent<HTMLElement>) => {
     if (gestureRef.current?.pointerId === event.pointerId) finishGesture();
@@ -335,8 +344,11 @@ function MiniPlayerShell({
           className="absolute right-0 top-0 size-2 rounded-full bg-foreground/25 shadow-sm ring-1 ring-background/70 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0"
         />
         <div
-          className="pointer-events-none absolute right-0 top-0 flex h-8 cursor-grab items-center gap-0.5 rounded-lg border border-border/80 bg-popover/92 p-0.5 opacity-0 shadow-lg/20 backdrop-blur-xl transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 active:cursor-grabbing"
-          onPointerDown={(event) => beginGesture(event, null)}
+          className={cn(
+            "pointer-events-none absolute right-0 top-0 flex h-8 items-center gap-0.5 rounded-lg border border-border/80 bg-popover/92 p-0.5 opacity-0 shadow-lg/20 backdrop-blur-xl transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100",
+            draggable && "cursor-grab active:cursor-grabbing",
+          )}
+          onPointerDown={draggable ? (event) => beginGesture(event, null) : undefined}
           onPointerMove={handlePointerMove}
           onPointerUp={endGesture}
           onPointerCancel={endGesture}
@@ -414,7 +426,7 @@ function MiniPlayerShell({
       {children(frame)}
       <div className="pointer-events-none absolute inset-0 z-[49] rounded-[inherit] ring-1 ring-inset ring-border/80" />
       {!maximized &&
-        RESIZE_HANDLES.map(({ direction, className }) => (
+        (compact ? INSET_RESIZE_HANDLES : RESIZE_HANDLES).map(({ direction, className }) => (
           <div
             key={direction}
             role="presentation"
