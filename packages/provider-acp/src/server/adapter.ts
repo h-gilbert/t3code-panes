@@ -10934,20 +10934,47 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           },
         );
 
-        const promptInactivityPaused = Effect.fn("AcpAdapterV2.promptInactivityPaused")(function* (
-          context: ActiveAcpTurn,
-        ) {
-          if (openAgentRequests.size > 0) return true;
-          if ((yield* Ref.get(pendingRuntimeRequests)).size > 0) return true;
-          for (const tool of context.tools.values()) {
-            const status = toolStatus(tool.status);
-            if (status === "pending" || status === "running" || status === "waiting") return true;
-          }
-          for (const subagent of context.subagents.values()) {
-            if (acpSubagentStatusBlocksTurnSettlement(subagent.task.status)) return true;
-          }
-          return false;
-        });
+        const promptInactivityPauseState = Effect.fn("AcpAdapterV2.promptInactivityPaused")(
+          function* (context: ActiveAcpTurn) {
+            if (openAgentRequests.size > 0) return "paused" as const;
+            if ((yield* Ref.get(pendingRuntimeRequests)).size > 0) return "paused" as const;
+            for (const subagent of context.subagents.values()) {
+              if (acpSubagentStatusBlocksTurnSettlement(subagent.task.status)) {
+                return "paused" as const;
+              }
+            }
+            const hold = flavor.postSettleCommandHold;
+            let hasBoundedCommand = false;
+            for (const tool of context.tools.values()) {
+              const status = toolStatus(tool.status);
+              if (status === "pending" || status === "waiting") return "paused" as const;
+              if (status === "running") {
+                if (hold !== undefined && hold.isCommand(tool)) {
+                  hasBoundedCommand = true;
+                } else {
+                  return "paused" as const;
+                }
+              }
+            }
+            return hasBoundedCommand ? ("command" as const) : ("unpaused" as const);
+          },
+        );
+
+        const readPromptInactivityOutcome = (context: ActiveAcpTurn) => {
+          // Bounded: it runs under the transition permit that Stop and the next turn wait on.
+          const checkPromptOutcome = context.inactivityOutcomeCheck;
+          return checkPromptOutcome === undefined
+            ? Effect.undefined
+            : checkPromptOutcome({ stopReason: "end_turn" }, { retired: true }).pipe(
+                Effect.timeout(PROMPT_OUTCOME_CHECK_TIMEOUT),
+                Effect.catchCause((cause) =>
+                  Effect.logError("failed to check a silent ACP prompt's outcome", {
+                    driver,
+                    cause,
+                  }).pipe(Effect.as(undefined)),
+                ),
+              );
+        };
 
         /**
          * Holds the transition permit from the deadline check through process teardown,
@@ -10959,22 +10986,61 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           timeoutMillis: number,
           dispatched: Deferred.Deferred<void, never>,
         ) {
+          type RetireOutcome = "done" | "retired" | { readonly rearmAt: number };
           const retired = yield* runRuntimeCallbackAtGeneration(
             generation,
             Effect.gen(function* () {
-              if (
-                context.finalized ||
-                context.interrupted ||
-                context.promptDispatched !== dispatched
-              )
-                return "done" as const;
-              if ((yield* Ref.get(activeTurn)) !== context) return "done" as const;
-              if (yield* Deferred.isDone(context.promptWireSettled)) return "done" as const;
+              const promptActive = Effect.gen(function* () {
+                if (
+                  context.finalized ||
+                  context.interrupted ||
+                  context.promptDispatched !== dispatched
+                )
+                  return false;
+                if ((yield* Ref.get(activeTurn)) !== context) return false;
+                return !(yield* Deferred.isDone(context.promptWireSettled));
+              });
+              if (!(yield* promptActive)) return "done" as RetireOutcome;
               const now = yield* Clock.currentTimeMillis;
-              if (context.lastProgressAt + timeoutMillis > now) return "rearm" as const;
-              if (yield* promptInactivityPaused(context)) {
+              if (context.lastProgressAt + timeoutMillis > now) {
+                return { rearmAt: context.lastProgressAt + timeoutMillis } as RetireOutcome;
+              }
+              const pauseState = yield* promptInactivityPauseState(context);
+              let recorded:
+                | Effect.Success<ReturnType<typeof readPromptInactivityOutcome>>
+                | undefined;
+              let checkedOutcome = false;
+              if (pauseState === "paused") {
                 context.lastProgressAt = now;
-                return "rearm" as const;
+                return { rearmAt: now + timeoutMillis } as RetireOutcome;
+              }
+              if (pauseState === "command") {
+                const holdTimeoutMillis = Duration.toMillis(flavor.postSettleCommandHold!.timeout);
+                const holdDeadline = context.lastProgressAt + holdTimeoutMillis;
+                if (holdDeadline > now) {
+                  return { rearmAt: Math.min(now + timeoutMillis, holdDeadline) } as RetireOutcome;
+                }
+                // A background command can outlive the reply while session/prompt stays open.
+                // Only retire once the session log confirms the turn already ended or failed;
+                // a silent foreground command with no finished reply keeps the turn paused.
+                recorded = yield* readPromptInactivityOutcome(context);
+                checkedOutcome = true;
+                if (!(yield* promptActive)) return "done" as RetireOutcome;
+                const afterCheck = yield* Clock.currentTimeMillis;
+                if (context.lastProgressAt + holdTimeoutMillis > afterCheck) {
+                  return {
+                    rearmAt: Math.min(
+                      afterCheck + timeoutMillis,
+                      context.lastProgressAt + holdTimeoutMillis,
+                    ),
+                  } as RetireOutcome;
+                }
+                if (
+                  recorded === undefined ||
+                  (yield* promptInactivityPauseState(context)) === "paused"
+                ) {
+                  return { rearmAt: afterCheck + timeoutMillis } as RetireOutcome;
+                }
               }
               context.inactivityWatchdog = undefined;
               openAgentRequests.clear();
@@ -10982,25 +11048,14 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               yield* advanceRuntimeCallbackGeneration;
               yield* requireRuntimeRestart;
               yield* cancelPendingRuntimeRequests();
-              yield* terminalizeOpenForegroundTools(context, "failed");
-              // Bounded: it runs under the transition permit that Stop and the next turn wait on.
-              const checkPromptOutcome = context.inactivityOutcomeCheck;
-              const recorded =
-                checkPromptOutcome === undefined
-                  ? undefined
-                  : yield* checkPromptOutcome({ stopReason: "end_turn" }, { retired: true }).pipe(
-                      Effect.timeout(PROMPT_OUTCOME_CHECK_TIMEOUT),
-                      Effect.catchCause((cause) =>
-                        Effect.logError("failed to check a silent ACP prompt's outcome", {
-                          driver,
-                          cause,
-                        }).pipe(Effect.as(undefined)),
-                      ),
-                    );
+              if (!checkedOutcome) {
+                recorded = yield* readPromptInactivityOutcome(context);
+              }
               if (recorded === "completed") {
                 yield* finalizeTurn(context, "completed");
-                return "retired" as const;
+                return "retired" as RetireOutcome;
               }
+              yield* terminalizeOpenForegroundTools(context, "failed");
               const minutes = Math.max(1, Math.round(timeoutMillis / 60_000));
               yield* finalizeTurn(
                 context,
@@ -11014,11 +11069,11 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   ? undefined
                   : { threadDisposition: recorded.threadDisposition },
               );
-              return "retired" as const;
+              return "retired" as RetireOutcome;
             }),
           );
           if (Option.isNone(retired) || retired.value !== "retired") {
-            return Option.getOrElse(retired, () => "done" as const);
+            return Option.getOrElse(retired, () => "done" as RetireOutcome);
           }
           yield* Effect.logWarning("orchestration-v2.acp-prompt-inactive", {
             driver,
@@ -11029,7 +11084,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           if (runtimeScope !== undefined) {
             yield* Scope.close(runtimeScope, Exit.void).pipe(Effect.ignore);
           }
-          return "retired" as const;
+          return "retired" as RetireOutcome;
         });
 
         const watchPromptInactivity = Effect.fn("AcpAdapterV2.watchPromptInactivity")(function* (
@@ -11042,9 +11097,11 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           const dispatchedAt = yield* Clock.currentTimeMillis;
           if (context.promptDispatched !== dispatched) return;
           context.lastProgressAt = dispatchedAt;
+          let nextCheckAt = dispatchedAt + timeoutMillis;
           while (context.promptDispatched === dispatched) {
             const sliceStartedAt = yield* Clock.currentTimeMillis;
-            const remaining = context.lastProgressAt + timeoutMillis - sliceStartedAt;
+            const remaining =
+              Math.max(nextCheckAt, context.lastProgressAt + timeoutMillis) - sliceStartedAt;
             if (remaining > 0) {
               const slice = Math.min(remaining, ACP_PROMPT_INACTIVITY_SLICE_MILLIS);
               yield* Effect.sleep(Duration.millis(slice));
@@ -11056,13 +11113,15 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 now - sliceStartedAt > slice + ACP_HOST_SLEEP_TOLERANCE_MILLIS
               ) {
                 context.lastProgressAt = now;
+                nextCheckAt = now + timeoutMillis;
               }
               continue;
             }
             const outcome = yield* runtimeTransitionPermit.withPermit(
               retireInactivePrompt(context, generation, timeoutMillis, dispatched),
             );
-            if (outcome !== "rearm") return;
+            if (outcome === "done" || outcome === "retired") return;
+            nextCheckAt = outcome.rearmAt;
           }
         });
 

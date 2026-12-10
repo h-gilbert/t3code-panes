@@ -1225,6 +1225,305 @@ describe("AntigravityAdapterV2 silent prompts", () => {
       );
     }).pipe(Effect.provide(layerSession), Effect.scoped),
   );
+
+  it.effect(
+    "completes a silent prompt held by an unexited background command once the reply finished",
+    () =>
+      Effect.gen(function* () {
+        const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const crypto = yield* SecureRandom.SecureRandom;
+        const mockAgentPath = yield* path.fromFileUrl(
+          new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
+        );
+        const profileDirectory = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "t3-antigravity-silent-bg-",
+        });
+        const conversations = path.join(profileDirectory, "antigravity-acp", "conversations");
+        yield* fileSystem.makeDirectory(conversations, { recursive: true });
+        const appendStep = (type: number, status: number, payload: string) => {
+          const database = new NodeSqlite.DatabaseSync(
+            path.join(conversations, "mock-session-1.db"),
+          );
+          try {
+            database.exec(
+              "CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, step_payload BLOB)",
+            );
+            database
+              .prepare("INSERT INTO steps (step_type, status, step_payload) VALUES (?, ?, ?)")
+              .run(type, status, Buffer.from(payload));
+          } finally {
+            database.close();
+          }
+        };
+        appendStep(14, 3, "Check the live bot.");
+        type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
+        let sessionUpdate: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
+        const replied = yield* Deferred.make<void>();
+        const instanceId = ProviderInstanceId.make("antigravity-silent-bg-cmd-test");
+        const adapter = yield* makeAntigravityAdapterV2({
+          instanceId,
+          selfInvocation: yield* resolveSelfInvocation(),
+          profileDirectory,
+          makeRuntime: (input) =>
+            makeAntigravityAcpRuntime({
+              ...input,
+              childProcessSpawner,
+              spawn: {
+                command: process.execPath,
+                args: [mockAgentPath],
+                cwd: input.cwd,
+                env: { T3_ACP_ANTIGRAVITY: "1", T3_ACP_HANG_PROMPT_FOREVER: "1" },
+              },
+            }).pipe(
+              Effect.provideService(SecureRandom.SecureRandom, crypto),
+              Effect.map((runtime): RuntimeService => ({
+                ...runtime,
+                handleSessionUpdate: (handler) =>
+                  Effect.sync(() => {
+                    sessionUpdate = handler;
+                  }).pipe(Effect.andThen(runtime.handleSessionUpdate(handler))),
+                prompt: (request, promptOptions) =>
+                  Effect.gen(function* () {
+                    const fiber = yield* runtime
+                      .prompt(request, promptOptions)
+                      .pipe(Effect.forkChild);
+                    yield* Deferred.await(promptOptions!.dispatched!);
+                    yield* sessionUpdate!(
+                      normalizeAntigravitySessionUpdate({
+                        sessionId: "mock-session-1",
+                        update: {
+                          sessionUpdate: "tool_call",
+                          toolCallId: "call_leaked_bg",
+                          kind: "execute",
+                          title: "Run command",
+                          status: "in_progress",
+                          rawInput: {
+                            CommandLine: "node -e 'setInterval(() => {}, 1000)'",
+                            WaitMsBeforeAsync: 8000,
+                          },
+                        },
+                      }),
+                    );
+                    appendStep(132, 2, "call_leaked_bg");
+                    yield* sessionUpdate!(
+                      normalizeAntigravitySessionUpdate({
+                        sessionId: "mock-session-1",
+                        update: {
+                          sessionUpdate: "agent_message_chunk",
+                          content: { type: "text", text: "Submitted PR #52." },
+                        },
+                      }),
+                    );
+                    appendStep(15, 3, "Submitted PR #52.");
+                    yield* Deferred.succeed(replied, undefined);
+                    return yield* Fiber.join(fiber);
+                  }),
+              })),
+            ),
+          withProcess: (_stop, task) => task,
+          defaultModel: Effect.undefined,
+        });
+        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          cwd: process.cwd(),
+        });
+        const threadId = ThreadId.make("thread-antigravity-silent-bg");
+        const modelSelection = { instanceId, model: "gemini-test-low" } as const;
+        const session = yield* adapter.openSession({
+          threadId,
+          providerSessionId: ProviderSessionId.make("provider-session-antigravity-silent-bg"),
+          modelSelection,
+          runtimePolicy,
+        });
+        const providerThread = yield* session.ensureThread({
+          threadId,
+          modelSelection,
+          runtimePolicy,
+        });
+        const seen: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+        const terminal = yield* session.events.pipe(
+          Stream.tap((event) =>
+            Effect.sync(() => {
+              seen.push(event);
+            }),
+          ),
+          Stream.filter((event) => event.type === "turn.terminal"),
+          Stream.runHead,
+          Effect.forkScoped,
+        );
+        const now = yield* DateTime.now;
+        yield* session
+          .startTurn(
+            makeTurnInput({
+              threadId,
+              providerThread,
+              instanceId,
+              modelSelection,
+              runtimePolicy,
+              now,
+            }),
+          )
+          .pipe(Effect.forkScoped);
+        yield* Deferred.await(replied);
+        // A running background command still gets the 30-minute hold window before retirement.
+        yield* TestClock.adjust("20 minutes");
+        assert.isUndefined(terminal.pollUnsafe(), "still waiting before the 30-minute hold bound");
+        // Exactly the 30-minute hold deadline so the outcome check's 5s timeout does not fire.
+        yield* TestClock.adjust("10 minutes");
+        const ended = Option.getOrUndefined(yield* Fiber.join(terminal));
+        assert.equal(
+          ended?.type === "turn.terminal" && ended.status,
+          "completed",
+          ended?.type === "turn.terminal" ? ended.failure?.message : undefined,
+        );
+        assert.equal(ended?.type === "turn.terminal" && ended.failure, null);
+        const commandItem = seen.findLast(
+          (event) =>
+            event.type === "turn_item.updated" &&
+            event.turnItem.nativeItemRef?.nativeId === "call_leaked_bg",
+        );
+        assert.isTrue(
+          commandItem?.type === "turn_item.updated" && commandItem.turnItem.status === "completed",
+          "the silent background command is marked completed when the finished reply settles",
+        );
+      }).pipe(Effect.provide(layerSession), Effect.scoped),
+  );
+
+  it.effect(
+    "keeps a silent prompt paused past the command hold bound when the reply has not finished",
+    () =>
+      Effect.gen(function* () {
+        const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const crypto = yield* SecureRandom.SecureRandom;
+        const mockAgentPath = yield* path.fromFileUrl(
+          new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
+        );
+        const profileDirectory = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "t3-antigravity-silent-fg-",
+        });
+        const conversations = path.join(profileDirectory, "antigravity-acp", "conversations");
+        yield* fileSystem.makeDirectory(conversations, { recursive: true });
+        const appendStep = (type: number, status: number, payload: string) => {
+          const database = new NodeSqlite.DatabaseSync(
+            path.join(conversations, "mock-session-1.db"),
+          );
+          try {
+            database.exec(
+              "CREATE TABLE IF NOT EXISTS steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, step_payload BLOB)",
+            );
+            database
+              .prepare("INSERT INTO steps (step_type, status, step_payload) VALUES (?, ?, ?)")
+              .run(type, status, Buffer.from(payload));
+          } finally {
+            database.close();
+          }
+        };
+        appendStep(14, 3, "Run the long build.");
+        type RuntimeService = AcpSessionRuntime.AcpSessionRuntime["Service"];
+        let sessionUpdate: Parameters<RuntimeService["handleSessionUpdate"]>[0] | undefined;
+        const startedCommand = yield* Deferred.make<void>();
+        const instanceId = ProviderInstanceId.make("antigravity-silent-fg-cmd-test");
+        const adapter = yield* makeAntigravityAdapterV2({
+          instanceId,
+          selfInvocation: yield* resolveSelfInvocation(),
+          profileDirectory,
+          makeRuntime: (input) =>
+            makeAntigravityAcpRuntime({
+              ...input,
+              childProcessSpawner,
+              spawn: {
+                command: process.execPath,
+                args: [mockAgentPath],
+                cwd: input.cwd,
+                env: { T3_ACP_ANTIGRAVITY: "1", T3_ACP_HANG_PROMPT_FOREVER: "1" },
+              },
+            }).pipe(
+              Effect.provideService(SecureRandom.SecureRandom, crypto),
+              Effect.map((runtime): RuntimeService => ({
+                ...runtime,
+                handleSessionUpdate: (handler) =>
+                  Effect.sync(() => {
+                    sessionUpdate = handler;
+                  }).pipe(Effect.andThen(runtime.handleSessionUpdate(handler))),
+                prompt: (request, promptOptions) =>
+                  Effect.gen(function* () {
+                    const fiber = yield* runtime
+                      .prompt(request, promptOptions)
+                      .pipe(Effect.forkChild);
+                    yield* Deferred.await(promptOptions!.dispatched!);
+                    yield* sessionUpdate!(
+                      normalizeAntigravitySessionUpdate({
+                        sessionId: "mock-session-1",
+                        update: {
+                          sessionUpdate: "tool_call",
+                          toolCallId: "call_long_build",
+                          kind: "execute",
+                          title: "Run command",
+                          status: "in_progress",
+                          rawInput: { CommandLine: "cargo test", WaitMsBeforeAsync: 10000 },
+                        },
+                      }),
+                    );
+                    appendStep(132, 2, "call_long_build");
+                    yield* Deferred.succeed(startedCommand, undefined);
+                    return yield* Fiber.join(fiber);
+                  }),
+              })),
+            ),
+          withProcess: (_stop, task) => task,
+          defaultModel: Effect.undefined,
+        });
+        const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          cwd: process.cwd(),
+        });
+        const threadId = ThreadId.make("thread-antigravity-silent-fg");
+        const modelSelection = { instanceId, model: "gemini-test-low" } as const;
+        const session = yield* adapter.openSession({
+          threadId,
+          providerSessionId: ProviderSessionId.make("provider-session-antigravity-silent-fg"),
+          modelSelection,
+          runtimePolicy,
+        });
+        const providerThread = yield* session.ensureThread({
+          threadId,
+          modelSelection,
+          runtimePolicy,
+        });
+        const terminal = yield* session.events.pipe(
+          Stream.filter((event) => event.type === "turn.terminal"),
+          Stream.runHead,
+          Effect.forkScoped,
+        );
+        const now = yield* DateTime.now;
+        yield* session
+          .startTurn(
+            makeTurnInput({
+              threadId,
+              providerThread,
+              instanceId,
+              modelSelection,
+              runtimePolicy,
+              now,
+            }),
+          )
+          .pipe(Effect.forkScoped);
+        yield* Deferred.await(startedCommand);
+        // Step 132 (running command) is still the latest step, so the turn stays paused.
+        yield* TestClock.adjust("30 minutes");
+        yield* TestClock.adjust("15 minutes");
+        assert.isUndefined(
+          terminal.pollUnsafe(),
+          "a silent foreground command without a finished reply must not retire",
+        );
+      }).pipe(Effect.provide(layerSession), Effect.scoped),
+  );
 });
 
 describe("AntigravityAdapterV2 html_render pages", () => {
