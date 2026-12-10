@@ -200,8 +200,15 @@ def build():
         print('Phone unreachable; numbering from the build ledger.')
         app = None
     numbers = [int(app['bundleVersion']) if app and app['bundleVersion'].isdigit() else 1]
-    for path in (STATE / 'builds').glob('*/record.json'):
-        numbers.append(int(json.loads(path.read_text())['buildNumber']))
+    for path in list((STATE / 'builds').glob('*/record.json')) + list((STATE / 'installs').glob('*.json')):
+        value = str(json.loads(path.read_text()).get('buildNumber', ''))
+        if value.isdigit():
+            numbers.append(int(value))
+    installed_ledger = STATE / 'installed.json'
+    if installed_ledger.is_file():
+        value = str(json.loads(installed_ledger.read_text()).get('buildNumber', ''))
+        if value.isdigit():
+            numbers.append(int(value))
     number = str(max(numbers) + 1)
     directory = STATE / 'builds' / number
     directory.mkdir(parents=True)
