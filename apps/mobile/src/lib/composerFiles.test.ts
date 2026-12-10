@@ -10,6 +10,9 @@ const mocks = vi.hoisted(() => ({
   cacheUri: "file:///caches",
   pickFile: vi.fn(),
   pickMedia: vi.fn(),
+  launchCamera: vi.fn(),
+  requestCameraPermissions: vi.fn(),
+  isDevice: true,
   copy: vi.fn(),
   delete: vi.fn(),
   open: vi.fn(),
@@ -89,7 +92,16 @@ vi.mock("expo-file-system", () => {
   };
 });
 
-vi.mock("expo-image-picker", () => ({ launchImageLibraryAsync: mocks.pickMedia }));
+vi.mock("expo-image-picker", () => ({
+  launchImageLibraryAsync: mocks.pickMedia,
+  launchCameraAsync: mocks.launchCamera,
+  requestCameraPermissionsAsync: mocks.requestCameraPermissions,
+}));
+vi.mock("expo-device", () => ({
+  get isDevice() {
+    return mocks.isDevice;
+  },
+}));
 vi.mock("expo-document-picker", () => ({ getDocumentAsync: mocks.pickFile }));
 vi.mock("expo-image-manipulator", () => ({
   SaveFormat: { JPEG: "jpeg", PNG: "png", WEBP: "webp" },
@@ -122,6 +134,10 @@ describe("composer file attachments", () => {
     mocks.cacheUri = "file:///caches";
     mocks.pickFile.mockReset();
     mocks.pickMedia.mockReset();
+    mocks.launchCamera.mockReset();
+    mocks.requestCameraPermissions.mockReset();
+    mocks.isDevice = true;
+    vi.unstubAllEnvs();
     mocks.copy.mockReset();
     mocks.delete.mockReset();
     mocks.open.mockReset();
@@ -346,6 +362,36 @@ describe("composer file attachments", () => {
         }
       },
     );
+  });
+
+  describe("camera capture", () => {
+    it("opens the camera on a physical iOS device without dynamically importing react-native", async () => {
+      vi.stubEnv("EXPO_OS", "ios");
+      mocks.isDevice = true;
+      mocks.requestCameraPermissions.mockResolvedValue({ granted: true });
+      mocks.launchCamera.mockResolvedValue({ canceled: true, assets: null });
+
+      const result = await pickComposerMedia({ existingCount: 0, source: "camera" });
+
+      expect(result).toEqual({ attachments: [], error: null });
+      expect(mocks.requestCameraPermissions).toHaveBeenCalledTimes(1);
+      expect(mocks.launchCamera).toHaveBeenCalledWith({
+        mediaTypes: ["images"],
+        base64: false,
+        quality: 1,
+      });
+    });
+
+    it("returns a friendly error on an iOS simulator before calling launchCameraAsync", async () => {
+      vi.stubEnv("EXPO_OS", "ios");
+      mocks.isDevice = false;
+
+      const result = await pickComposerMedia({ existingCount: 0, source: "camera" });
+
+      expect(result).toEqual({ attachments: [], error: "Could not open the camera." });
+      expect(mocks.requestCameraPermissions).not.toHaveBeenCalled();
+      expect(mocks.launchCamera).not.toHaveBeenCalled();
+    });
   });
 
   describe("images chosen through the file picker", () => {

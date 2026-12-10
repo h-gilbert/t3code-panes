@@ -462,11 +462,13 @@ export async function pickComposerImages(input: { readonly existingCount: number
 export type ComposerMediaSource = "library" | "camera";
 
 async function isCameraUnavailableIosSimulator(): Promise<boolean> {
-  const [{ Platform }, { isDevice }] = await Promise.all([
-    import("react-native"),
-    import("expo-device"),
-  ]);
-  return Platform.OS === "ios" && !isDevice;
+  // Dynamic `import("react-native")` triggers Metro's `metroImportAll`, which evaluates every
+  // lazy export getter on `react-native` (including `PushNotificationIOS`, crashing on iOS).
+  if (process.env.EXPO_OS !== "ios") {
+    return false;
+  }
+  const { isDevice } = await import("expo-device");
+  return !isDevice;
 }
 
 export async function pickComposerMedia(input: {
