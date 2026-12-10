@@ -50,7 +50,9 @@ counts. Keep search, project hiding and restoration, and new-thread creation
 available. Open threads already visible in a pane are excluded from the browser
 and its counts. They become available again when that pane is cleared. Settled
 history remains available, with pane markers for settled threads still visible in
-a pane.
+a pane. Maximizing a pane stays maximized across empty-pane interactions,
+opening threads or drafts, and clearing a pane until the user explicitly restores
+the multi-pane view.
 
 ## Collaborative browser
 

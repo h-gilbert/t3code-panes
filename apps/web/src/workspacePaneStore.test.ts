@@ -285,6 +285,42 @@ describe("window workspace layouts", () => {
     expect(layout.focusedPaneIndex).toBe(2);
   });
 
+  it("keeps a maximized empty pane fullscreen across project switches, thread opens, and clears until restored", () => {
+    useWorkspacePaneStore.setState({ layoutsByProjectKey: {} });
+    const thread = scopeThreadRef("environment-1" as EnvironmentId, ThreadId.make("thread-1"));
+    const actions = useWorkspacePaneStore.getState();
+    const layout = () => selectProjectWorkspaceLayout(useWorkspacePaneStore.getState(), "window-a");
+
+    actions.setPaneCount("window-a", 4);
+    actions.toggleMaximize("window-a", 1);
+    expect(layout().maximizedPaneIndex).toBe(1);
+
+    // Switching projects or returning to All threads in the maximized empty pane stays fullscreen.
+    actions.setPaneProject("window-a", 1, "project-a");
+    expect(layout().maximizedPaneIndex).toBe(1);
+    actions.setPaneProject("window-a", 1, null);
+    expect(layout().maximizedPaneIndex).toBe(1);
+
+    // Opening an existing thread (project update + assignThread) stays fullscreen.
+    actions.setPaneProject("window-a", 1, "project-b");
+    actions.assignThread("window-a", thread, 1);
+    expect(layout().panes[1]).toEqual(thread);
+    expect(layout().maximizedPaneIndex).toBe(1);
+
+    // Clearing the pane back to empty and starting a new draft both stay fullscreen.
+    actions.clearPane("window-a", 1);
+    expect(layout().panes[1]).toBeNull();
+    expect(layout().maximizedPaneIndex).toBe(1);
+    actions.setPaneProject("window-a", 1, "project-a");
+    actions.assignDraft("window-a", "draft-1" as DraftId, 1);
+    expect(layout().panes[1]).toEqual({ draftId: "draft-1" });
+    expect(layout().maximizedPaneIndex).toBe(1);
+
+    // Explicitly toggling maximize restores the multi-pane grid.
+    actions.toggleMaximize("window-a", 1);
+    expect(layout().maximizedPaneIndex).toBeNull();
+  });
+
   it("clears a thread or draft while retaining the pane's selected project", () => {
     useWorkspacePaneStore.setState({ layoutsByProjectKey: {} });
     const actions = useWorkspacePaneStore.getState();

@@ -463,8 +463,6 @@ export const useWorkspacePaneStore = create<WorkspacePaneState>()(
               backStacks: EMPTY_PANES.map((_, i) =>
                 i === paneIndex ? [] : (layout.backStacks?.[i] ?? []),
               ),
-              maximizedPaneIndex:
-                layout.maximizedPaneIndex === paneIndex ? null : layout.maximizedPaneIndex,
             };
           }),
         ),
@@ -484,7 +482,7 @@ export const useWorkspacePaneStore = create<WorkspacePaneState>()(
                 i === paneIndex ? [] : (layout.backStacks?.[i] ?? []),
               ),
               focusedPaneIndex: paneIndex,
-              maximizedPaneIndex: null,
+              maximizedPaneIndex: layout.maximizedPaneIndex === null ? null : paneIndex,
             };
           }),
         ),
