@@ -37,8 +37,8 @@ vi.mock("~/components/ui/tooltip", () => ({
   useTooltipScrollTracker: () => null,
   useTooltipHoldPositionOnExit: () => false,
 }));
-vi.mock("~/previewMiniPlayerStore", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("~/previewMiniPlayerStore")>();
+vi.mock("../../previewMiniPlayerStore", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../previewMiniPlayerStore")>();
   return {
     ...actual,
     usePreviewMiniPlayerStore: Object.assign(
@@ -80,7 +80,10 @@ vi.mock("./closePreviewSession", () => ({ closePreviewSession: vi.fn() }));
 vi.mock("./previewBridge", () => ({ previewBridge: null }));
 
 import { ThreadPreviewMiniPlayer } from "./ThreadPreviewMiniPlayer";
-import { selectThreadPreviewMiniPlayer, usePreviewMiniPlayerStore } from "~/previewMiniPlayerStore";
+import {
+  selectThreadPreviewMiniPlayer,
+  usePreviewMiniPlayerStore,
+} from "../../previewMiniPlayerStore";
 const ref = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("thread") };
 const render = () =>
   renderToStaticMarkup(

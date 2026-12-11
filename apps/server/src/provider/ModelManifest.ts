@@ -167,7 +167,8 @@ export function resolveProviderCatalog(
 
   if (catalog.defaults?.chat !== undefined && !seen.has(catalog.defaults.chat)) return null;
 
-  return { models, defaultChatModel: catalog.defaults?.chat };
+  // CodexProvider chooses Sol from the models this account can actually use.
+  return { models, defaultChatModel: driverKind === "codex" ? undefined : catalog.defaults?.chat };
 }
 
 const ManifestCacheFile = Schema.Struct({

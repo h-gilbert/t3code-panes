@@ -153,6 +153,7 @@ vi.mock("../state/entities", () => {
       state.threads
         .filter((thread) => thread.environmentId === environmentId)
         .map((thread) => ({ environmentId, threadId: thread.id })),
+    readProjects: () => [],
     readProject: () => ({ workspaceRoot: "/project" }),
     readDelegatedUnderParent: () => new Set(),
   };

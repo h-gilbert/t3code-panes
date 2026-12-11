@@ -1,14 +1,5 @@
 import type * as Stream from "effect/Stream";
-/**
- * ModelCatalog — the model metadata a provider reads from T3's model manifest.
- *
- * The server owns the manifest itself (bundle, remote refresh, disk cache,
- * compatibility policies). A provider only sees its own catalog entry, so a
- * provider package never depends on the manifest file or how it is fetched.
- * Reads never wait on the network.
- *
- * @module provider-core/server/ModelCatalog
- */
+// Providers read their own catalog entry without waiting for a manifest refresh.
 import type {
   ModelCapabilities,
   ProviderDriverKind,
@@ -101,7 +92,7 @@ export function applyCatalogDefault(
   const requestedSlug = catalog?.defaultChatModel;
   if (requestedSlug === undefined) return models;
   const slug =
-    models.find((model) => model.slug === requestedSlug)?.slug ??
+    models.find((model) => !model.isCustom && model.slug === requestedSlug)?.slug ??
     (matching?.family === undefined
       ? undefined
       : models.find(

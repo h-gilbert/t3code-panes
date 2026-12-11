@@ -84,11 +84,26 @@ export function deniedBy(
   return policy.document?.limits?.[capability] === false ? policy.document.organization : undefined;
 }
 
+/** Links were once a setting; a policy that locked it off still switches them off. */
+const withRetiredLinksSetting = (document: ManagedPolicyDocument): ManagedPolicyDocument => {
+  const retired = document.settings?.linkedEnvironmentsEnabled;
+  if (retired === undefined) return document;
+  const { linkedEnvironmentsEnabled: _retired, ...settings } = document.settings ?? {};
+  return {
+    ...document,
+    settings,
+    ...(retired.locked && retired.value === false
+      ? { limits: { linkedEnvironments: false, ...document.limits } }
+      : {}),
+  };
+};
+
 /** Build the service from a decoded document; fails when the document cannot be enforced. */
 export const fromDocument = Effect.fn("ManagedPolicy.fromDocument")(function* (
   path: string,
-  document: ManagedPolicyDocument | undefined,
+  input: ManagedPolicyDocument | undefined,
 ) {
+  const document = input === undefined ? undefined : withRetiredLinksSetting(input);
   if (document === undefined) {
     return ManagedPolicy.of({
       path,
@@ -148,6 +163,7 @@ function summarizeLimits(
     worktreeLayoutCommands,
     projectsLocked,
     profiles,
+    linkedEnvironments,
     providers,
     updates,
   } = document.limits ?? {};
@@ -163,6 +179,7 @@ function summarizeLimits(
     ...(worktreeLayoutCommands === undefined ? {} : { worktreeLayoutCommands }),
     ...(projectsLocked === undefined ? {} : { projectsLocked }),
     ...(profiles === undefined ? {} : { profiles }),
+    ...(linkedEnvironments === undefined ? {} : { linkedEnvironments }),
     ...(providers?.allowedDrivers === undefined && Object.keys(lockedInstanceFields).length === 0
       ? {}
       : {

@@ -89,6 +89,8 @@ export const ManagedPolicyLimits = Schema.Struct({
   projectsLocked: Schema.optionalKey(Schema.Boolean),
   /** `false` hides and disables managed child profile administration on this environment. */
   profiles: Schema.optionalKey(Schema.Boolean),
+  /** `false` turns links to other environments off, existing ones included; they can still be unlinked. */
+  linkedEnvironments: Schema.optionalKey(Schema.Boolean),
   providers: Schema.optionalKey(ManagedProviderLimits),
   updates: Schema.optionalKey(ManagedUpdatesPolicy),
 });
@@ -107,6 +109,7 @@ export const ManagedPolicySummaryLimits = Schema.Struct({
   worktreeLayoutCommands: Schema.optionalKey(Schema.Boolean),
   projectsLocked: Schema.optionalKey(Schema.Boolean),
   profiles: Schema.optionalKey(Schema.Boolean),
+  linkedEnvironments: Schema.optionalKey(Schema.Boolean),
   providers: Schema.optionalKey(
     Schema.Struct({
       /** Absent means every driver is allowed. */
@@ -224,6 +227,7 @@ const CAPABILITY_LABELS = {
   previewTunnel: "opening this machine's local servers on other devices",
   worktreeLayoutCommands: "project worktree layout commands",
   profiles: "managing profiles",
+  linkedEnvironments: "linked environments",
 } as const;
 
 /** Why a capability is unavailable on an environment with `summary`, or undefined when allowed. */

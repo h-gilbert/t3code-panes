@@ -144,7 +144,9 @@ export const DEFAULT_PROVIDER_REASONING_EFFORT = "medium";
 /** First model present in model/list wins; otherwise use Codex's isDefault. */
 export const PREFERRED_DEFAULT_CODEX_MODELS: ReadonlyArray<string> = [
   DEFAULT_MODEL,
+  "gpt-6.1-sol",
   "gpt-5.6-sol",
+  "gpt-6.3-astra",
   "gpt-6-astra",
   "gpt-5.6-terra",
 ];

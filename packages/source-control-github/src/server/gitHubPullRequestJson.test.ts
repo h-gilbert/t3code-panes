@@ -22,7 +22,8 @@ import {
 } from "./gitHubPullRequestJson.ts";
 import {
   PullRequestWatchFingerprint,
-  PullRequestSummaryRepositoryPullRequestPullRequest,
+  PullRequestSummaryFields,
+  PullRequestSummaryWithStacksRepositoryPullRequestPullRequest,
 } from "./pullRequestBatches.graphql.ts";
 import {
   PullRequestActivity,
@@ -32,8 +33,9 @@ import {
 } from "./pullRequestReads.graphql.ts";
 import { ReviewThreadComments, ReviewThreads } from "./pullRequestReviews.graphql.ts";
 
-const decodePullRequestSummary = Schema.decodeUnknownSync(
-  PullRequestSummaryRepositoryPullRequestPullRequest,
+const decodePullRequestSummary = Schema.decodeUnknownSync(PullRequestSummaryFields);
+const decodePullRequestSummaryWithStacks = Schema.decodeUnknownSync(
+  PullRequestSummaryWithStacksRepositoryPullRequestPullRequest,
 );
 
 const through =
@@ -1268,7 +1270,9 @@ describe("pull request summaries", () => {
   ] as const)(
     "maps merged summaries and preserves requested stack membership (%j)",
     (stack, stackEntry, expectedStack) => {
-      const pullRequest = decodePullRequestSummary(
+      const decode =
+        stack === undefined ? decodePullRequestSummary : decodePullRequestSummaryWithStacks;
+      const pullRequest = decode(
         row({
           number: 7,
           title: "Merged",

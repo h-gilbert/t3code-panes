@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - a directory junction needs no privilege on Windows.
+// oxlint-disable effecttsgo/node-builtin-import -- a directory junction needs no privilege on Windows.
 import * as NodeFSP from "node:fs/promises";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import { expect, it } from "@effect/vitest";
@@ -54,6 +54,7 @@ const clientLaunchHarness = (input: {
   /** Where Settings saves a project's model; the legacy project field stays null. */
   readonly overrideModel?: ModelSelection;
   readonly overrideScripts?: readonly ProjectScript[];
+  readonly defaultAutoPull?: boolean;
   readonly launched: Array<ThreadLaunch.ThreadLaunchInput>;
   readonly workspaceRoot?: string;
   readonly checkWorktreeBase?: ThreadLaunch.ThreadLaunchService["Service"]["checkWorktreeBase"];
@@ -81,6 +82,7 @@ const clientLaunchHarness = (input: {
     }),
     ServerSettings.layerTest({
       fallbackModelSelection: input.fallbackModel ?? null,
+      ...(input.defaultAutoPull === undefined ? {} : { defaultAutoPull: input.defaultAutoPull }),
       ...(input.defaultRuntimeMode === undefined
         ? {}
         : { defaultRuntimeMode: input.defaultRuntimeMode }),
@@ -1137,6 +1139,7 @@ it.effect("reading a project shows the default model and actions saved in Settin
       runtimeModeCeiling: "full-access",
       overrideModel,
       overrideScripts,
+      defaultAutoPull: true,
       launched: [],
     });
     const dependencies = Layer.merge(
@@ -1144,6 +1147,7 @@ it.effect("reading a project shows the default model and actions saved in Settin
       Layer.mock(Project.ProjectService)({
         getById: (projectId) =>
           Effect.succeedSome({
+            ...deletedProject(projectId),
             id: projectId,
             title: "Client target",
             workspaceRoot: "/projects/client-target",
@@ -1175,6 +1179,7 @@ it.effect("reading a project shows the default model and actions saved in Settin
 
     expect(read.at(-1)?.result).toMatchObject({
       defaultModelSelection: overrideModel,
+      autoPull: true,
       scripts: overrideScripts,
     });
   }),

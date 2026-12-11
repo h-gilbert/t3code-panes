@@ -53,7 +53,7 @@ const make = Effect.gen(function* () {
         return Option.none();
       }
       // Without a link to the browser host, this environment keeps its own vault.
-      if (!(yield* links.enabled)) return Option.none();
+      if (links.disabled !== undefined) return Option.none();
       const link = yield* links.get(EnvironmentId.make(selected));
       return Option.map(link, (found) => found.environmentId);
     }).pipe(

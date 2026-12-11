@@ -741,6 +741,7 @@ it("opens a disclosure only when find selects a match inside it", async () => {
     searching?: boolean;
   }) {
     useThreadFindHighlights({
+      navigationId: 0,
       container,
       query: searching ? "needle" : "",
       activeRowId: "row",
@@ -789,6 +790,7 @@ it("keeps Mermaid diagrams rendered until find selects a match in their source",
   const diagram = "```mermaid\ngraph TD; Alpha-->Beta\n```";
   function Probe({ query }: { query: string }) {
     useThreadFindHighlights({
+      navigationId: 0,
       container,
       query,
       activeRowId: "row",
@@ -855,6 +857,7 @@ it.each([
     const container = document.createElement("div");
     function Probe() {
       useThreadFindHighlights({
+        navigationId: 0,
         container,
         query,
         activeRowId: "row",

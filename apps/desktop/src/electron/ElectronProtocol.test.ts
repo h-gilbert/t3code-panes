@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Act as the Vite plugin with a real ML-DSA key.
+// oxlint-disable effecttsgo/node-builtin-import -- Act as the Vite plugin with a real ML-DSA key.
 import * as NodeCrypto from "node:crypto";
 import { assert, describe, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
@@ -368,13 +368,17 @@ describe("ElectronProtocol", () => {
       yield* Effect.promise(() => firstBatch);
       assert.equal(started, 32);
       for (const release of releases) release();
-      const responses = yield* Effect.promise(() => Promise.all(requests));
+      const responses = yield* Effect.forEach(
+        requests,
+        (request) => Effect.promise(() => request),
+        { concurrency: "unbounded" },
+      );
       assert.equal(peak, 32);
       assert.equal(responses.length, 80);
       assert.isTrue(
-        (yield* Effect.promise(() =>
-          Promise.all(responses.map((response) => response.text())),
-        )).every((body) => body === "module"),
+        (yield* Effect.forEach(responses, (response) => Effect.promise(() => response.text()), {
+          concurrency: "unbounded",
+        })).every((body) => body === "module"),
       );
     }).pipe(Effect.provide(layerProtocol), Effect.scoped),
   );

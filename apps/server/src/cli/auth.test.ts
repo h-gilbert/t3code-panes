@@ -1,3 +1,4 @@
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { AuthMcpClientAccess, AuthSessionId } from "@t3tools/contracts";
@@ -19,6 +20,7 @@ import * as ServerConfig from "../config.ts";
 import { resolveCliAuthConfig } from "./config.ts";
 
 const layerCli = Layer.mergeAll(
+  FetchHttpClient.layer,
   NodeServices.layer,
   NodeCrypto.layer,
   NetService.layer,
