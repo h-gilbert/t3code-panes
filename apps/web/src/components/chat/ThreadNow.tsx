@@ -13,6 +13,7 @@ export interface ThreadNowItem {
   readonly title: ReactNode;
   readonly description?: ReactNode;
   readonly actions?: ReactNode;
+  readonly tone?: "default" | "active";
 }
 
 /** Matches ThreadStatusLine, so every line at the end of the timeline reads as one family. */
@@ -42,16 +43,29 @@ function ThreadNowLine({
     measure();
     return observeResize(text, measure);
   });
+  const active = item.tone === "active";
   return (
     <div
       role={announce ? "alert" : undefined}
-      className={cn(lineClassName, "items-baseline")}
+      className={cn(
+        lineClassName,
+        active
+          ? "mb-2 items-center gap-2 rounded-xl border border-info/20 bg-info/[0.06] px-2.5 py-1.5 text-foreground dark:border-info/25 dark:bg-info/[0.1]"
+          : "items-baseline",
+      )}
       data-thread-now-line="true"
+      data-thread-now-tone={item.tone ?? "default"}
     >
-      <span aria-hidden className="flex size-3.5 shrink-0 self-center items-center justify-center">
+      <span
+        aria-hidden
+        className={cn(
+          "flex size-3.5 shrink-0 self-center items-center justify-center",
+          active && "text-info-foreground",
+        )}
+      >
         {item.icon}
       </span>
-      <span ref={textRef} className="min-w-0 truncate">
+      <span ref={textRef} className={cn("min-w-0 truncate", active && "flex-1")}>
         {item.title}
         {item.description ? (
           <>
@@ -63,7 +77,14 @@ function ThreadNowLine({
         ) : null}
       </span>
       {item.actions ? (
-        <span className="ms-1.5 flex shrink-0 items-baseline gap-2.5">{item.actions}</span>
+        <span
+          className={cn(
+            "ms-1.5 flex shrink-0",
+            active ? "items-center gap-2" : "items-baseline gap-2.5",
+          )}
+        >
+          {item.actions}
+        </span>
       ) : null}
     </div>
   );

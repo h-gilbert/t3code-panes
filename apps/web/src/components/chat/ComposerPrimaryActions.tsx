@@ -510,12 +510,22 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
 
   const isBusyOrHeld = isSendBusy || isSendHeld;
   const sendButtonArt = stageBackdropVariant ? (
-    <span className="pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
+    <span
+      className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-full"
+      aria-hidden="true"
+    >
       <StageBackdropButtonArt variant={stageBackdropVariant} />
     </span>
   ) : null;
   // Inside the filled pill the pill carries the fill, so Send is only its glyph and hover.
   const sendSharesPill = Boolean(speechAction);
+  const showBackgroundAgentsBadge =
+    backgroundAgentsWorking &&
+    hasSendableContent &&
+    !isBusyOrHeld &&
+    !showResume &&
+    !isEditingQueuedMessage &&
+    !isRunning;
   const sendButton = (
     <button
       type={showResume ? "button" : "submit"}
@@ -523,12 +533,12 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         sendSharesPill
           ? "relative flex h-9 w-9 items-center justify-center rounded-full text-current outline-none transition-colors duration-150 enabled:cursor-pointer enabled:hover:bg-white/16 focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50 sm:h-8 sm:w-8 [&_svg]:pointer-events-none"
           : cn(
-              "relative isolate flex h-9 w-9 items-center justify-center overflow-hidden rounded-full shadow-xs transition-all duration-150 enabled:cursor-pointer enabled:inset-shadow-control-highlight hover:scale-105 active:inset-shadow-control-pressed active:shadow-none disabled:pointer-events-none disabled:shadow-none disabled:hover:scale-100 sm:h-8 sm:w-8 [&_svg]:pointer-events-none",
+              "relative isolate flex h-9 w-9 items-center justify-center rounded-full shadow-xs transition-all duration-150 enabled:cursor-pointer enabled:inset-shadow-control-highlight hover:scale-105 active:inset-shadow-control-pressed active:shadow-none disabled:pointer-events-none disabled:shadow-none disabled:hover:scale-100 sm:h-8 sm:w-8 [&_svg]:pointer-events-none",
               stageBackdropVariant
                 ? "bg-transparent text-white enabled:shadow-black/24 enabled:hover:brightness-110 disabled:opacity-64"
                 : "bg-message-action text-message-action-foreground enabled:shadow-message-action/24 hover:bg-message-action-hover disabled:bg-foreground/12 disabled:text-muted-foreground",
-              backgroundAgentsWorking &&
-                "ring-2 ring-warning/55 ring-offset-2 ring-offset-background disabled:opacity-60",
+              showBackgroundAgentsBadge &&
+                "ring-2 ring-warning/55 ring-offset-2 ring-offset-background",
             )
       }
       {...pointerFocusProps}
@@ -571,9 +581,14 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
               strokeLinejoin="round"
             />
           </svg>
-          {backgroundAgentsWorking ? (
+          {showBackgroundAgentsBadge ? (
             <span
-              className="absolute top-0.5 right-0.5 size-1.5 rounded-sm bg-warning ring-1 ring-background"
+              className={cn(
+                "pointer-events-none absolute rounded-full bg-warning ring-background",
+                sendSharesPill
+                  ? "top-0.5 right-0.5 size-2 ring-1"
+                  : "-top-1 -right-1 size-2.5 ring-2",
+              )}
               aria-hidden="true"
             />
           ) : null}

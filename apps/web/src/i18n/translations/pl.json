@@ -11872,20 +11872,6 @@
   "aae1e87a3919b642": "Może brakować mu pamięci. Wymuszone zatrzymanie kończy jego procesy.",
   "e9d48e7c2bae2f68": "Wymuszanie zatrzymania...",
   "b9a547b1936fb658": "Wymuś zatrzymanie",
-  "3ec95125ff90f5aa": [
-    "Oczekiwanie · ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "9c5f184018ed82ab": [
-    "W toku · ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "115c69de3202f664": "Otwórz",
   "58ac05b9fbce58ce": "Zatrzymywanie...",
   "4bf9327818b58241": "Zatrzymaj",

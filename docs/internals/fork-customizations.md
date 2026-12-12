@@ -187,6 +187,12 @@ In web and desktop, dropping, pasting, or choosing image attachments shows their
 previews without inserting inline image chips into the prompt, even when it
 already contains text. Preserve this when integrating upstream composer changes.
 
+The web and desktop composer hides the resting voice dictation button (keeping the single circular
+send button instead of a joined mic+send pill). When a subagent or background work is running while
+the parent thread waits, preserve the active header running pill, the active status bar above the
+composer (`ThreadNow` with live spinner and separated actions), and the unclipped warning ring/dot
+on the send button (`ComposerPrimaryActions`).
+
 ## Other custom behavior
 
 - Preserve pane workspaces, independent window restoration, thread settlement,

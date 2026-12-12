@@ -125,6 +125,7 @@ export function BackgroundWorkDetails(props: {
         // Opening a dialog that only repeats the line is noise, unless the line is cut off.
         render={
           <InlineButton
+            tone="muted"
             className={repeatsLine ? "hidden in-data-text-cut-off:inline-flex" : undefined}
           />
         }

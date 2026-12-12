@@ -17,7 +17,6 @@ import {
 } from "../state/environments";
 import { environmentUnreachableAtom } from "../state/presentation";
 import { shouldTypeToFocusComposer } from "../components/chat/composerFocusRedirect";
-// @effect-diagnostics cryptoRandomUUID:off -- Synchronous workspace drag-and-drop allocates local view identities.
 import { useAtomValue } from "@effect/atom-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import {
@@ -471,6 +470,9 @@ function RunningSubagentProviderIcon({ agent }: { readonly agent: WorkspaceRunni
   );
 }
 
+const RUNNING_SUBAGENTS_PILL_CLASS =
+  "inline-flex h-5 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-info/25 bg-info/10 px-2 text-2xs font-medium text-info-foreground outline-none transition-colors hover:bg-info/15 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:border-info/30 dark:bg-info/15 dark:hover:bg-info/20";
+
 const WorkspacePaneRunningSubagents = memo(function WorkspacePaneRunningSubagents({
   threadRef,
   openRelated,
@@ -481,24 +483,26 @@ const WorkspacePaneRunningSubagents = memo(function WorkspacePaneRunningSubagent
   const gt = useGT();
   const runningSubagents = useAtomValue(workspaceRunningSubagentsAtom(threadRef));
   return runningSubagents.length === 1 ? (
-    <Button
-      size="xs"
-      variant="ghost"
+    <button
+      type="button"
+      className={RUNNING_SUBAGENTS_PILL_CLASS}
       aria-label={gt`Open running agent: ${{ agentTitle: runningSubagents[0]!.title }}`}
       onClick={() => {
         const agent = runningSubagents[0]!;
         openRelated(scopeThreadRef(agent.environmentId, agent.id));
       }}
     >
+      <span className="size-1.5 shrink-0 rounded-full bg-info" aria-hidden />
       <RunningSubagentProviderIcon agent={runningSubagents[0]!} />
       <T>1 running</T>
-    </Button>
+    </button>
   ) : runningSubagents.length > 1 ? (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button size="xs" variant="ghost" />}
+        render={<button type="button" className={RUNNING_SUBAGENTS_PILL_CLASS} />}
         aria-label={gt`{count, plural, one {${{ count: runningSubagents.length }} running agent} other {${{ count: runningSubagents.length }} running agents}}`}
       >
+        <span className="size-1.5 shrink-0 rounded-full bg-info" aria-hidden />
         <T>
           <Var>{runningSubagents.length}</Var> running
         </T>
@@ -1268,6 +1272,7 @@ export function ProjectPaneWorkspace({
     ),
   );
   const openWorkspaceWindow = useStableCallback(() => {
+    // oxlint-disable-next-line effecttsgo/crypto-random-uuid -- Synchronous workspace window open allocates a local view identity.
     const nextWorkspace = window.crypto.randomUUID();
     // Electron routes with hash history, so the workspace id must live in the
     // fragment or the new window falls back to the shared "main" workspace.

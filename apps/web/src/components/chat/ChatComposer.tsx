@@ -2418,9 +2418,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     </div>
   ) : null;
   const speechDownload = speechInput.state.phase === "idle" ? (speechInput.download ?? null) : null;
+  // This fork hides the resting composer voice button; keep active or downloading controls if triggered.
   const speechControls =
-    // Another draft's recording dims this mic in place, so the footer keeps its width.
-    speechInput.available || speechDownload || speechInput.busyElsewhere ? (
+    speechInput.state.phase !== "idle" || speechDownload ? (
       <ComposerSpeechControls
         joined={joinsSpeechControls}
         floatingStatus

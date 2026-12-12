@@ -24,7 +24,6 @@ import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import * as DateTime from "effect/DateTime";
 import { msg, T, Var } from "gt-react";
 import {
-  CircleDashedIcon,
   CircleStopIcon,
   GitBranchIcon,
   MessageCircleIcon,
@@ -39,6 +38,7 @@ import { tickTextContent } from "~/lib/tickTextContent";
 import { isMacPlatform } from "~/lib/utils";
 import { BackgroundWorkDetails } from "./BackgroundWorkDetails";
 import { Button, InlineButton } from "../ui/button";
+import { Spinner } from "../ui/spinner";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 import type { ThreadNowItem } from "./ThreadNow";
@@ -258,11 +258,13 @@ export function backgroundWorkNowItem(
   const presentation = presentPendingBackgroundWork(input.tasks, resolve);
   if (presentation === null) return null;
   const rows = presentation.items.map((task) => {
-    const itemKey =
-      input.tasks.find((pending) => pending.taskId === task.taskId)?.nativeItemId ?? task.taskId;
+    const pending = input.tasks.find((candidate) => candidate.taskId === task.taskId);
+    const itemKey = pending?.nativeItemId ?? task.taskId;
     // Same key derivePendingBackgroundWork gives turn-item tasks; subagent items carry progress.
-    const item = input.turnItems.findLast(
-      (candidate) => (candidate.nativeItemRef?.nativeId || candidate.id) === itemKey,
+    const item = input.turnItems.findLast((candidate) =>
+      pending?.itemId !== undefined
+        ? candidate.id === pending.itemId
+        : (candidate.nativeItemRef?.nativeId || candidate.id) === itemKey,
     );
     const subagent = item?.type === "subagent" ? item : undefined;
     return {
@@ -294,25 +296,26 @@ export function backgroundWorkNowItem(
     .toSorted((left, right) => right.updatedAtMs - left.updatedAtMs)[0];
   const isCommand = (row: (typeof rows)[number]) => row.task.kind !== "subagent";
   const startedAtMs = only?.startedAtMs ?? null;
+  const singleNamed = only !== undefined && only.task.label !== only.task.kind;
   return {
     id: `background-work:${input.threadId}`,
-    icon: rows.every(isCommand) ? <TerminalIcon /> : <CircleDashedIcon />,
-    title:
-      only && typeof only.label !== "string" && only.task.label !== only.task.kind ? (
-        <>
-          {presentation.waiting ? (
-            <T>
-              Waiting · <Var>{only.label}</Var>
-            </T>
-          ) : (
-            <T>
-              Running · <Var>{only.label}</Var>
-            </T>
-          )}
-        </>
-      ) : (
-        presentation.title
-      ),
+    tone: "active",
+    icon: rows.every(isCommand) ? <TerminalIcon /> : <Spinner size="sm" aria-hidden="true" />,
+    title: singleNamed ? (
+      <>
+        <span className="font-medium text-info-foreground">
+          {presentation.waiting
+            ? resolve(msg({ context: "status of background work" })`Waiting`)
+            : resolve(msg({ context: "status of background work" })`Running`)}
+        </span>
+        <span aria-hidden className="text-muted-foreground/50">
+          {" · "}
+        </span>
+        <span className="font-medium text-foreground">{only.label}</span>
+      </>
+    ) : (
+      <span className="font-medium text-foreground">{presentation.title}</span>
+    ),
     description: only ? (
       only.activity
     ) : newest ? (
@@ -330,19 +333,19 @@ export function backgroundWorkNowItem(
     actions: (
       <>
         {startedAtMs === null ? null : (
-          <span
-            ref={tickTextContent(
-              (nowMs) => formatDuration(Math.max(1_000, nowMs - startedAtMs), m),
-              true,
-            )}
-            className="tabular-nums"
-          />
+          <>
+            <span
+              ref={tickTextContent(
+                (nowMs) => formatDuration(Math.max(1_000, nowMs - startedAtMs), m),
+                true,
+              )}
+              className="font-mono text-2xs text-muted-foreground tabular-nums"
+            />
+            <span aria-hidden className="h-3 w-px bg-border/80" />
+          </>
         )}
         {onlyThreadId === undefined ? null : (
-          <InlineButton
-            tone="muted"
-            onClick={() => onOpenThread(onlyThreadId, only?.environmentId)}
-          >
+          <InlineButton onClick={() => onOpenThread(onlyThreadId, only?.environmentId)}>
             <T>Open</T>
           </InlineButton>
         )}
@@ -354,7 +357,11 @@ export function backgroundWorkNowItem(
           onOpenThread={onOpenThread}
           lineLabel={only?.task.label}
         />
-        <InlineButton disabled={input.stopDisabled} onClick={() => void input.onStop()}>
+        <InlineButton
+          tone="destructive"
+          disabled={input.stopDisabled}
+          onClick={() => void input.onStop()}
+        >
           {input.stopping ? <T>Stopping...</T> : <T context="verb, stops background work">Stop</T>}
         </InlineButton>
       </>
