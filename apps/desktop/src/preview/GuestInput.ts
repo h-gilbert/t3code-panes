@@ -20,8 +20,8 @@ const FOCUSED_DOCUMENT = `(() => {
   }
 })()`;
 
-/** The cross-site frame element holding the document's focus, past same-site frames; null if none does. */
-const FOCUSED_CROSS_SITE_FRAME = `(() => {
+/** The first focused frame outside the current origin; null if none does. */
+const FOCUSED_CROSS_ORIGIN_FRAME = `(() => {
   let doc = document;
   for (;;) {
     const active = doc.activeElement;
@@ -137,33 +137,11 @@ export const trackFrameTarget = (
   }
 };
 
-type NodeInfo = { readonly node?: { readonly frameId?: string } };
-
-/** The session of the cross-site frame holding focus, if any. */
-const focusedFrameSession = async (
-  debuggee: Electron.Debugger,
-  frames: Map<string, string>,
-  sessionId: string | undefined = undefined,
-  depth = 0,
-): Promise<string | undefined> => {
-  if (depth > 4) return sessionId;
-  const active = (await debuggee
-    .sendCommand("Runtime.evaluate", { expression: "document.activeElement" }, sessionId)
-    .catch(() => null)) as { readonly result?: { readonly objectId?: string } } | null;
-  const objectId = active?.result?.objectId;
-  if (!objectId) return sessionId;
-  const described = (await debuggee
-    .sendCommand("DOM.describeNode", { objectId }, sessionId)
-    .catch(() => null)) as NodeInfo | null;
-  void debuggee.sendCommand("Runtime.releaseObject", { objectId }, sessionId).catch(() => {});
-  const child = described?.node?.frameId ? frames.get(described.node.frameId) : undefined;
-  return child ? focusedFrameSession(debuggee, frames, child, depth + 1) : sessionId;
-};
-
-const evaluate = async (debuggee: Electron.Debugger, expression: string) => {
+const evaluate = async (debuggee: Electron.Debugger, expression: string, contextId?: number) => {
   const reply = (await debuggee.sendCommand("Runtime.evaluate", {
     expression,
     returnByValue: true,
+    ...(contextId === undefined ? {} : { contextId }),
   })) as { readonly result?: { readonly value?: unknown } };
   return reply.result?.value;
 };
@@ -257,13 +235,10 @@ export const routeMouseToFrame =
     return { ...routed, onDetach };
   };
 
-/** Finds the cross-site frame holding an unfocused guest's focus, if it has a session; null when none does. */
-export type KeyRoute = (params: Record<string, unknown>) => Promise<FrameRoute | null>;
+export type KeyRoute = (
+  params: Record<string, unknown>,
+) => Promise<FrameRoute | { contextId: number } | null>;
 
-/**
- * Direct input cannot reach a cross-site frame, and the page session's CDP keys follow window
- * focus into the app. The focused frame's own session delivers them to that frame.
- */
 export const routeKeysToFrame =
   (
     debuggee: Electron.Debugger,
@@ -271,14 +246,15 @@ export const routeKeysToFrame =
     onDetach: FrameDetachWatch,
   ): KeyRoute =>
   async (params) => {
-    if (frameSessions.size === 0) return null;
-    const sessionId = await Effect.runPromise(
+    const target = await Effect.runPromise(
       Effect.promise(() => locateFocusedFrame(debuggee, frameSessions)).pipe(
         Effect.timeoutOption(ROUTE_DEADLINE),
         Effect.map(Option.getOrNull),
       ),
     );
-    if (!sessionId) return null;
+    if (!target) return null;
+    if (target.contextId !== undefined) return { contextId: target.contextId };
+    const { sessionId } = target;
     const commands = editingCommands(params);
     return { params: commands ? { ...params, commands } : params, sessionId, onDetach };
   };
@@ -288,24 +264,45 @@ const locateFocusedFrame = async (
   frameSessions: ReadonlyMap<string, string>,
 ) => {
   let sessionId: string | undefined;
+  let contextId: number | undefined;
   for (let depth = 0; depth < MAX_FRAME_DEPTH; depth++) {
     try {
-      const { result } = (await debuggee.sendCommand(
+      const { result, exceptionDetails } = (await debuggee.sendCommand(
         "Runtime.evaluate",
-        { expression: FOCUSED_CROSS_SITE_FRAME },
+        {
+          expression: FOCUSED_CROSS_ORIGIN_FRAME,
+          ...(contextId === undefined ? {} : { contextId }),
+        },
         sessionId,
-      )) as { readonly result: { readonly objectId?: string } };
-      if (result.objectId === undefined) return sessionId ?? null;
+      )) as { result: { objectId?: string }; exceptionDetails?: unknown };
+      if (exceptionDetails) return null;
       const { objectId } = result;
+      if (objectId === undefined) {
+        if (sessionId) return { sessionId };
+        return contextId === undefined ? null : { contextId };
+      }
       const { node } = (await debuggee
         .sendCommand("DOM.describeNode", { objectId }, sessionId)
         .finally(() => {
           debuggee.sendCommand("Runtime.releaseObject", { objectId }, sessionId).catch(() => {});
-        })) as { readonly node: { readonly frameId?: string } };
-      // A cross-site frame's target id is its frame id.
-      const frameSession = node.frameId === undefined ? undefined : frameSessions.get(node.frameId);
-      if (frameSession === undefined) return null;
-      sessionId = frameSession;
+        })) as { node: { frameId?: string; contentDocument?: unknown } };
+      if (!node.frameId) return null;
+      const child = frameSessions.get(node.frameId);
+      if (child) {
+        sessionId = child;
+        contextId = undefined;
+        continue;
+      }
+      // Cross-origin siblings can share a renderer. Only CDP's local contentDocument
+      // distinguishes that case from a remote frame whose session is missing.
+      if (!node.contentDocument) return null;
+      const world = (await debuggee.sendCommand(
+        "Page.createIsolatedWorld",
+        { frameId: node.frameId, worldName: "t3-preview-key-target" },
+        sessionId,
+      )) as { executionContextId?: number };
+      if (typeof world.executionContextId !== "number") return null;
+      contextId = world.executionContextId;
     } catch {
       return null;
     }
@@ -425,8 +422,10 @@ const sendKeyCommand = async (
   webContents: Electron.WebContents,
   debuggee: Electron.Debugger,
   params: Record<string, unknown>,
+  contextId: number | undefined,
   beforeDispatch: (() => void) | undefined,
 ) => {
+  const evaluateTarget = (expression: string) => evaluate(debuggee, expression, contextId);
   const commands = editingCommands(params) ?? [];
   const previous = keyCommands.get(webContents) ?? Promise.resolve();
   const current = previous
@@ -434,8 +433,7 @@ const sendKeyCommand = async (
     .then(async () => {
       // The window's capture listener sees the keydown before any page listener can stop it.
       if (commands.length > 0) {
-        await evaluate(
-          debuggee,
+        await evaluateTarget(
           `(() => { const view = ${FOCUSED_DOCUMENT}?.defaultView; if (!view) return 0;
             const watch = { view, event: null, listener: (event) => { watch.event ??= event; } };
             ${KEY_DOWN} = watch; view.addEventListener("keydown", watch.listener, true); return 0; })()`,
@@ -447,12 +445,11 @@ const sendKeyCommand = async (
         beforeDispatch?.();
         for (const event of toKeyboardInputEvents(params)) webContents.sendInputEvent(event);
       } catch (error) {
-        if (commands.length > 0) await evaluate(debuggee, `${release}, 0`);
+        if (commands.length > 0) await evaluateTarget(`${release}, 0`);
         throw error;
       }
       // Runs after the page handles the keys, so the reply also waits for them.
-      await evaluate(
-        debuggee,
+      await evaluateTarget(
         commands.length === 0
           ? "0"
           : `(() => { if (${release}?.event?.defaultPrevented) return 0;
@@ -526,17 +523,16 @@ export const sendPageCommand = async (
     beforeDispatch?.();
     return debuggee.sendCommand(method, params);
   }
+  let contextId: number | undefined;
   if ((await evaluate(debuggee, `${FOCUSED_DOCUMENT} !== null`)) !== true) {
-    const routed = routeKeys ? await routeKeys(params) : null;
-    if (routed) {
+    const route = routeKeys ?? routeKeysToFrame(debuggee, frames ?? new Map(), ignoreFrameDetach);
+    const routed = await route(params);
+    if (!routed) throw new Error(CROSS_SITE_FOCUS_MESSAGE);
+    if ("sessionId" in routed) {
       beforeDispatch?.();
       return sendToFrame(debuggee, method, routed);
     }
-    const target =
-      !routeKeys && frames?.size ? await focusedFrameSession(debuggee, frames) : undefined;
-    if (target === undefined) throw new Error(CROSS_SITE_FOCUS_MESSAGE);
-    beforeDispatch?.();
-    return debuggee.sendCommand(method, params, target);
+    contextId = routed.contextId;
   }
   switch (method) {
     case "Input.insertText":
@@ -544,7 +540,7 @@ export const sendPageCommand = async (
       await webContents.insertText(typeof params["text"] === "string" ? params["text"] : "");
       return {};
     case "Input.dispatchKeyEvent":
-      return sendKeyCommand(webContents, debuggee, params, beforeDispatch);
+      return sendKeyCommand(webContents, debuggee, params, contextId, beforeDispatch);
     default:
       throw new Error(`${method} needs the preview to have focus.`);
   }

@@ -3,6 +3,7 @@ import * as NodeVM from "node:vm";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
+  routeKeysToFrame,
   routeMouseToFrame,
   sendPageCommand,
   toKeyboardInputEvents,
@@ -58,7 +59,7 @@ describe("preview guest input", () => {
           if (method === "Runtime.evaluate" && typeof params?.["expression"] === "string")
             return params["expression"].endsWith("!== null")
               ? { result: { value: false } }
-              : { result: { objectId: sessionId ? "inner" : "iframe-element" } };
+              : { result: { objectId: sessionId ? undefined : "iframe-element" } };
           return {};
         },
       );
@@ -97,6 +98,43 @@ describe("preview guest input", () => {
         "frame-session",
       );
     });
+  });
+
+  it("delivers keys to a cross-origin frame only when it shares the guest renderer", async () => {
+    const guest = makeGuest({ focused: false, focusedDocument: false });
+    let local = false;
+    const debuggee = {
+      sendCommand: async (method: string, params: Record<string, unknown>) => {
+        if (method === "Runtime.evaluate") {
+          if (String(params.expression).endsWith("!== null")) return { result: { value: false } };
+          return { result: params.contextId === 7 ? {} : { objectId: "iframe" } };
+        }
+        if (method === "DOM.describeNode")
+          return { node: { frameId: "child", contentDocument: local ? {} : undefined } };
+        if (method === "Page.createIsolatedWorld") return { executionContextId: 7 };
+        return {};
+      },
+    } as unknown as Electron.Debugger;
+    const route = routeKeysToFrame(debuggee, new Map(), () => () => {});
+    const type = () =>
+      sendPageCommand(
+        guest.webContents as unknown as Electron.WebContents,
+        debuggee,
+        "Input.dispatchKeyEvent",
+        { type: "keyDown", key: "a", text: "a" },
+        undefined,
+        undefined,
+        undefined,
+        route,
+      );
+    await expect(type()).rejects.toThrow("cross-site frame");
+    expect(guest.webContents.sendInputEvent).not.toHaveBeenCalled();
+    local = true;
+    await type();
+    expect(guest.webContents.sendInputEvent.mock.calls).toEqual([
+      [{ type: "rawKeyDown", keyCode: "a", modifiers: [] }],
+      [{ type: "char", keyCode: "a", modifiers: [] }],
+    ]);
   });
 
   it("types into an unfocused guest's own page, not the app's focused field", async () => {
