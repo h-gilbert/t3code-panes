@@ -147,6 +147,9 @@ vi.mock("electron", () => ({
   nativeImage: {
     createFromPath,
   },
+  screen: {
+    getAllDisplays: () => [{ bounds: { x: 0, y: 0, width: 1280, height: 800 } }],
+  },
   shell: {
     showItemInFolder,
   },
@@ -1184,6 +1187,78 @@ describe("PreviewManager", () => {
           yield* manager.closeTab("tab_edit_menu");
           expect(preview.off).toHaveBeenCalledWith("context-menu", contextMenu);
           expect(preview.off).toHaveBeenCalledWith("before-input-event", expect.any(Function));
+        }),
+      ),
+  );
+
+  effectIt.effect(
+    "suppresses native context menus on the offscreen capture host and hidden windows",
+    () =>
+      withManager((manager) =>
+        Effect.gen(function* () {
+          const captureHostWindow = {
+            isDestroyed: () => false,
+            isVisible: () => true,
+            isMinimized: () => false,
+            once: vi.fn(),
+            getBounds: () => ({ x: -1680, y: 0, width: 1280, height: 800 }),
+            setBounds: vi.fn(),
+            webContents: { id: 901, isDestroyed: () => false, setBackgroundThrottling: vi.fn() },
+          };
+          yield* manager.setBrowserCaptureHost(captureHostWindow as never);
+          const preview = makeFaviconWebContents();
+          browserWindowFromWebContents.mockReturnValue(captureHostWindow as never);
+          fromId.mockReturnValue({
+            ...(preview.webContents as Electron.WebContents),
+            hostWebContents: captureHostWindow.webContents,
+          } as never);
+          yield* manager.createTab("tab_capture_menu");
+          yield* manager.registerWebview("tab_capture_menu", 42);
+          const contextMenu = preview.listeners.get("context-menu")!;
+          const event = { preventDefault: vi.fn() };
+          contextMenu(
+            event as never,
+            {
+              editFlags: {
+                canUndo: false,
+                canRedo: false,
+                canCut: false,
+                canCopy: true,
+                canPaste: false,
+                canSelectAll: true,
+              },
+            } as never,
+          );
+          yield* Effect.yieldNow;
+          yield* Effect.yieldNow;
+          expect(event.preventDefault).toHaveBeenCalledOnce();
+          expect(menuPopup).not.toHaveBeenCalled();
+
+          // A hidden regular app window must also never open a blocking native popup menu.
+          const hiddenWindow = {
+            isDestroyed: () => false,
+            isVisible: () => false,
+            isMinimized: () => false,
+          };
+          browserWindowFromWebContents.mockReturnValue(hiddenWindow as never);
+          const hiddenEvent = { preventDefault: vi.fn() };
+          contextMenu(
+            hiddenEvent as never,
+            {
+              editFlags: {
+                canUndo: false,
+                canRedo: false,
+                canCut: false,
+                canCopy: true,
+                canPaste: false,
+                canSelectAll: true,
+              },
+            } as never,
+          );
+          yield* Effect.yieldNow;
+          yield* Effect.yieldNow;
+          expect(hiddenEvent.preventDefault).toHaveBeenCalledOnce();
+          expect(menuPopup).not.toHaveBeenCalled();
         }),
       ),
   );
@@ -6111,6 +6186,47 @@ describe("PreviewManager", () => {
           expect(upload).toMatchObject({ failure: { reason: "no-file-chooser" } });
         }),
       ),
+    );
+
+    effectIt.effect(
+      "never opens desktop showOpenDialog for server tabs and keeps capture-host file pickers intercepted",
+      () =>
+        withManager((manager) =>
+          Effect.gen(function* () {
+            const captureHostWindow = {
+              isDestroyed: () => false,
+              isVisible: () => true,
+              isMinimized: () => false,
+              once: vi.fn(),
+              getBounds: () => ({ x: -1680, y: 0, width: 1280, height: 800 }),
+              setBounds: vi.fn(),
+              webContents: { id: 902, isDestroyed: () => false, setBackgroundThrottling: vi.fn() },
+            };
+            yield* manager.setBrowserCaptureHost(captureHostWindow as never);
+            const sendCommand = vi.fn(async () => undefined);
+            const browser = makeGuest(sendCommand);
+            const guest = Object.assign(browser.guest, {
+              hostWebContents: captureHostWindow.webContents,
+            });
+            browserWindowFromWebContents.mockReturnValue(captureHostWindow as never);
+            fromId.mockReturnValue(guest as never);
+            yield* manager.createTab("tab_server_upload", {
+              serverTab: { threadId: "thread-1", tabId: "server-tab-1" },
+            });
+            yield* manager.registerWebview("tab_server_upload", 42);
+            yield* settle;
+
+            // Capture-host guests keep file-chooser interception armed so Chromium cannot open
+            // an unreachable offscreen Open dialog.
+            expect(sendCommand).toHaveBeenCalledWith("Page.setInterceptFileChooserDialog", {
+              enabled: true,
+            });
+            browser.openFileChooser("selectSingle");
+            yield* settle;
+            yield* settle;
+            expect(showOpenDialog).not.toHaveBeenCalled();
+          }),
+        ),
     );
   });
 

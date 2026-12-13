@@ -215,23 +215,46 @@ const SELECT_MENU_LABEL_LIMIT = 150;
  * Returns null where the native popup should open, including selects in frames.
  */
 const GUARD_SELECT_AT_POINT_SCRIPT = `(x, y, optionLimit) => {
-  let element = document.elementFromPoint(x, y);
-  while (element && element.shadowRoot) {
-    const inner = element.shadowRoot.elementFromPoint(x, y);
-    if (!inner || inner === element) break;
-    element = inner;
+  let doc = document;
+  let px = x;
+  let py = y;
+  let offsetX = 0;
+  let offsetY = 0;
+  let element = null;
+  for (let depth = 0; depth < 10 && doc; depth += 1) {
+    element = doc.elementFromPoint(px, py);
+    while (element && element.shadowRoot) {
+      const inner = element.shadowRoot.elementFromPoint(px, py);
+      if (!inner || inner === element) break;
+      element = inner;
+    }
+    if (!element || (element.tagName !== "IFRAME" && element.tagName !== "FRAME")) break;
+    try {
+      const childDoc = element.contentDocument;
+      if (!childDoc) return null;
+      const rect = element.getBoundingClientRect();
+      offsetX += rect.left;
+      offsetY += rect.top;
+      px -= rect.left;
+      py -= rect.top;
+      doc = childDoc;
+    } catch {
+      return null;
+    }
   }
+  if (element && element.tagName === "LABEL" && element.control) element = element.control;
   if (element && element.tagName === "OPTION") element = element.closest("select");
   if (!element || element.tagName !== "SELECT") return null;
   if (element.multiple || element.size > 1 || element.matches(":disabled")) return null;
+  const view = element.ownerDocument?.defaultView ?? window;
   // A customizable select draws its picker in the page, where the stream already shows it.
   if (
-    getComputedStyle(element).appearance === "base-select" &&
-    getComputedStyle(element, "::picker(select)").appearance === "base-select"
+    view.getComputedStyle(element).appearance === "base-select" &&
+    view.getComputedStyle(element, "::picker(select)").appearance === "base-select"
   )
     return null;
   if (element.options.length > optionLimit) return null;
-  const state = { select: element, pressed: false, cancelled: false };
+  const state = { select: element, pressed: false, cancelled: false, offsetX, offsetY };
   let settled = false;
   const settle = (event) => {
     if (settled || !event.composedPath().includes(element)) return;
@@ -255,13 +278,45 @@ const GUARD_SELECT_AT_POINT_SCRIPT = `(x, y, optionLimit) => {
       };
     }
   };
-  addEventListener("mousedown", watch, true);
-  addEventListener("mousedown", settle);
+  view.addEventListener("mousedown", watch, true);
+  view.addEventListener("mousedown", settle);
   state.stop = () => {
-    removeEventListener("mousedown", watch, true);
-    removeEventListener("mousedown", settle);
+    view.removeEventListener("mousedown", watch, true);
+    view.removeEventListener("mousedown", settle);
   };
   return state;
+}`;
+/** Returns a handle for the currently focused native dropdown select so keys cannot open an OS menu. */
+const FOCUSED_SELECT_HANDLE_SCRIPT = `(optionLimit) => {
+  let doc = document;
+  let offsetX = 0;
+  let offsetY = 0;
+  let element = null;
+  for (let depth = 0; depth < 10 && doc; depth += 1) {
+    element = doc.activeElement;
+    while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
+    if (!element || (element.tagName !== "IFRAME" && element.tagName !== "FRAME")) break;
+    try {
+      const childDoc = element.contentDocument;
+      if (!childDoc) return null;
+      const rect = element.getBoundingClientRect();
+      offsetX += rect.left;
+      offsetY += rect.top;
+      doc = childDoc;
+    } catch {
+      return null;
+    }
+  }
+  if (!element || element.tagName !== "SELECT") return null;
+  if (element.multiple || element.size > 1 || element.matches(":disabled")) return null;
+  const view = element.ownerDocument?.defaultView ?? window;
+  if (
+    view.getComputedStyle(element).appearance === "base-select" &&
+    view.getComputedStyle(element, "::picker(select)").appearance === "base-select"
+  )
+    return null;
+  if (element.options.length > optionLimit) return null;
+  return { select: element, pressed: true, cancelled: false, offsetX, offsetY };
 }`;
 /** Describes a pressed select in viewport CSS px and keeps the offered options. */
 const OFFER_SELECT_MENU_SCRIPT = `function (labelLimit, optionLimit) {
@@ -281,8 +336,8 @@ const OFFER_SELECT_MENU_SCRIPT = `function (labelLimit, optionLimit) {
       disabled: option.matches(":disabled"),
     })),
     selectedIndex: this.offered.indexOf(select.options[select.selectedIndex]),
-    x: left,
-    y: top,
+    x: left + (this.offsetX || 0),
+    y: top + (this.offsetY || 0),
     width,
     height,
   };
@@ -3649,7 +3704,9 @@ const make = Effect.gen(function* () {
           timeoutMs: Math.max(1, Math.floor(deadlineMs - performance.now())),
         };
         await recordAction(tab, "click", () =>
-          ServerBrowserPage.click(tab.page, clickInput, pointerFor(tab)),
+          ServerBrowserPage.click(tab.page, clickInput, pointerFor(tab), {
+            guardNativeSelect: tab.desktop !== null,
+          }),
         );
         return undefined;
       }
@@ -3679,7 +3736,9 @@ const make = Effect.gen(function* () {
       }
       case "press":
         return recordAction(tab, "press", () =>
-          ServerBrowserPage.press(tab.page, input as PreviewAutomationPressInput),
+          ServerBrowserPage.press(tab.page, input as PreviewAutomationPressInput, {
+            guardNativeSelect: tab.desktop !== null,
+          }),
         );
       case "scroll":
         return recordAction(tab, "scroll", () =>
@@ -3993,6 +4052,28 @@ const make = Effect.gen(function* () {
           await session.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, modifiers });
           viewer.pressedKeys.delete(code || key);
           return;
+        }
+        // On macOS, Space / Arrow keys / F4 on a focused native <select> open a blocking NSMenu.
+        // Offer the viewer's streamed selectMenu instead of dispatching the native popup trigger.
+        if (
+          !tab.dialog &&
+          (key === " " ||
+            key === "Space" ||
+            key === "ArrowDown" ||
+            key === "ArrowUp" ||
+            key === "F4")
+        ) {
+          const focusedSelect = await session
+            .send("Runtime.evaluate", {
+              expression: `(${FOCUSED_SELECT_HANDLE_SCRIPT})(${SELECT_MENU_OPTION_LIMIT})`,
+            })
+            .then((reply) => reply.result.objectId ?? null)
+            .catch(() => null);
+          if (focusedSelect) {
+            await offerSelectMenu(session, viewer, focusedSelect);
+            releaseSelectHandle(viewer, session, focusedSelect);
+            return;
+          }
         }
         const command = editingCommand(key, modifiers);
         const copying =

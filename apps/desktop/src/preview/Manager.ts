@@ -1452,10 +1452,35 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     yield* Scope.close(control.scope, Exit.void).pipe(Effect.ignore);
   });
 
+  let browserCaptureHost: BrowserWindow | null = null;
+  const REMOTE_CONTEXT_MENU_SUPPRESS_MS = 500;
+  const remoteMouseInputCounts = new Map<number, number>();
+  const remoteMouseInputUntil = new Map<number, number>();
+
+  const isHiddenHostWindow = (window: BrowserWindow | null | undefined): boolean =>
+    window == null ||
+    window.isDestroyed() ||
+    window === browserCaptureHost ||
+    window.isVisible?.() === false ||
+    window.isMinimized?.() === true;
+
+  const isCaptureHostGuest = (wc: Electron.WebContents): boolean =>
+    browserCaptureHost !== null &&
+    !browserCaptureHost.isDestroyed() &&
+    wc.hostWebContents === browserCaptureHost.webContents;
+
+  const isRemoteMouseInputActive = (webContentsId: number): boolean => {
+    if ((remoteMouseInputCounts.get(webContentsId) ?? 0) > 0) return true;
+    const until = remoteMouseInputUntil.get(webContentsId);
+    if (until === undefined) return false;
+    if (clock.currentTimeMillisUnsafe() <= until) return true;
+    remoteMouseInputUntil.delete(webContentsId);
+    return false;
+  };
+
   /**
-   * Interception swallows every picker in a controlled guest. An agent-driven
-   * tab keeps the picker for `preview_upload`; anyone else gets an open dialog
-   * standing in for Chromium's own.
+   * Keeps agent pickers for `preview_upload` and falls back to an open dialog
+   * for local desktop tabs; server tabs own file-chooser interception via Playwright.
    */
   const handleFileChooser = Effect.fn("PreviewManager.handleFileChooser")(
     function* (
@@ -1466,11 +1491,15 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       const tabId = yield* tabIdForWebContents(wc.id);
       const backendNodeId = params["backendNodeId"];
       if (!tabId || typeof backendNodeId !== "number") return;
+      const tab = (yield* SynchronizedRef.get(tabsRef)).get(tabId);
+      if (tab?.serverTab !== undefined) return;
       const chooser = { backendNodeId, multiple: params["mode"] === "selectMultiple" };
       if (isAgentDriven(tabId)) {
         pendingFileChoosers.set(tabId, chooser);
         return;
       }
+      const owner = BrowserWindow.fromWebContents(wc.hostWebContents ?? wc);
+      if (owner && isHiddenHostWindow(owner)) return;
       const context = { operation: "chooseFilesForHuman", tabId, webContentsId: wc.id };
       const resolved = (yield* attemptPromise(context, () =>
         wcDebugger.sendCommand("DOM.resolveNode", { backendNodeId }),
@@ -1497,7 +1526,6 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         accept: attributes?.result?.value?.accept ?? "",
         directory: attributes?.result?.value?.directory ?? false,
       });
-      const owner = BrowserWindow.fromWebContents(wc.hostWebContents ?? wc);
       const selection = yield* attemptPromise(context, () =>
         owner && !owner.isDestroyed()
           ? dialog.showOpenDialog(owner, options)
@@ -1656,6 +1684,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
               const tab = Array.from(SynchronizedRef.getUnsafe(tabsRef).values()).find(
                 (candidate) => candidate.webContentsId === wc.id,
               );
+              if (tab?.serverTab !== undefined) return;
               const backendNodeId = params["backendNodeId"];
               if (tab && isAgentDriven(tab.tabId) && typeof backendNodeId === "number") {
                 // Record the receipt before the input command resolves. Forking
@@ -1727,12 +1756,20 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
                 ),
               { concurrency: "unbounded", discard: true },
             );
-            // No native file dialog opens while the agent drives this guest.
-            // Pickers arrive as Page.fileChooserOpened; see handleFileChooser.
-            yield* attemptPromise(
-              { operation: "initializeDebugger.interceptFileChooser", webContentsId: wc.id },
-              () => wcDebugger.sendCommand("Page.setInterceptFileChooserDialog", { enabled: true }),
+            // Server tabs mounted in visible windows let Playwright toggle file-chooser
+            // interception so local clicks use the OS picker; hidden capture-host guests,
+            // offscreen popups, and legacy desktop tabs always intercept so no unreachable
+            // native picker opens offscreen.
+            const controlTab = Array.from(SynchronizedRef.getUnsafe(tabsRef).values()).find(
+              (candidate) => candidate.webContentsId === wc.id,
             );
+            if (controlTab?.serverTab === undefined || isCaptureHostGuest(wc)) {
+              yield* attemptPromise(
+                { operation: "initializeDebugger.interceptFileChooser", webContentsId: wc.id },
+                () =>
+                  wcDebugger.sendCommand("Page.setInterceptFileChooserDialog", { enabled: true }),
+              );
+            }
             // An opaque base lets Chromium paint its dark canvas for pages with no background.
             yield* attemptPromise(
               { operation: "initializeDebugger.defaultBackground", webContentsId: wc.id },
@@ -2609,8 +2646,11 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       runFork(
         attempt({ operation: "contextMenu.popup", tabId, webContentsId: wc.id }, () => {
           if (wc.isDestroyed()) return;
+          // On macOS Menu.popup() runs a synchronous AppKit tracking loop on the main thread.
+          // Never open it for hidden/offscreen hosts or CDP-driven remote/agent right-clicks.
+          if (isRemoteMouseInputActive(wc.id)) return;
           const window = BrowserWindow.fromWebContents(wc.hostWebContents ?? wc);
-          if (!window || window.isDestroyed()) return;
+          if (isHiddenHostWindow(window) || !window) return;
           const flags = params.editFlags;
           Menu.buildFromTemplate([
             editItem("Undo", "undo", flags.canUndo),
@@ -2643,6 +2683,8 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
         wc.off("focus", focused);
         wc.off("blur", blurred);
         leavingGuests.delete(wc.id);
+        remoteMouseInputCounts.delete(wc.id);
+        remoteMouseInputUntil.delete(wc.id);
         wc.off("did-start-navigation", navigationStarted);
         wc.off("will-prevent-unload", unloadBlocked);
         wc.off("did-navigate", syncNavigation);
@@ -2795,7 +2837,6 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     });
   });
 
-  let browserCaptureHost: BrowserWindow | null = null;
   /** Keeps the hidden capture host at least as large as every page a viewer streams. */
   const fitBrowserCaptureHost = Effect.gen(function* () {
     const host = browserCaptureHost;
@@ -3930,17 +3971,42 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
             // Bringing an agent's guest forward must never activate a pane/window.
             if (method === "Page.bringToFront" || method === "Target.activateTarget")
               return Promise.resolve({});
-            const dispatch = () =>
-              sendPageCommand(
-                wc,
-                control.debugger,
-                method,
-                params,
-                sessionId,
-                routeMouse,
-                beforeDispatch,
-                routeKeys,
-              );
+            // Keep file-chooser interception enabled on the offscreen capture host so Chromium
+            // can never open an unreachable native Open dialog there.
+            if (
+              method === "Page.setInterceptFileChooserDialog" &&
+              params["enabled"] === false &&
+              isCaptureHostGuest(wc)
+            )
+              return Promise.resolve({});
+            const trackRemoteMouse = method === "Input.dispatchMouseEvent";
+            const dispatch = async () => {
+              if (trackRemoteMouse) {
+                remoteMouseInputCounts.set(wc.id, (remoteMouseInputCounts.get(wc.id) ?? 0) + 1);
+              }
+              try {
+                return await sendPageCommand(
+                  wc,
+                  control.debugger,
+                  method,
+                  params,
+                  sessionId,
+                  routeMouse,
+                  beforeDispatch,
+                  routeKeys,
+                );
+              } finally {
+                if (trackRemoteMouse) {
+                  const next = (remoteMouseInputCounts.get(wc.id) ?? 1) - 1;
+                  if (next <= 0) remoteMouseInputCounts.delete(wc.id);
+                  else remoteMouseInputCounts.set(wc.id, next);
+                  remoteMouseInputUntil.set(
+                    wc.id,
+                    clock.currentTimeMillisUnsafe() + REMOTE_CONTEXT_MENU_SUPPRESS_MS,
+                  );
+                }
+              }
+            };
             const send = async () => {
               const renderer =
                 afterAttach.hostWebContentsId === null
@@ -5907,6 +5973,8 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     }
     // Popups inherit Electron's unrestricted window handler; block nested popups to bound the chain.
     contents.setWindowOpenHandler(() => ({ action: "deny" }));
+    // Offscreen server popups must never open a blocking native context menu on the host.
+    contents.on("context-menu", (event) => event.preventDefault());
     contents.setIgnoreMenuShortcuts(true);
     contents.once("destroyed", () => {
       if (!window.isDestroyed()) window.destroy();
@@ -5949,6 +6017,8 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
               },
               send: (method, params, sessionId, routeMouse, beforeDispatch, routeKeys) => {
                 if (method === "Page.bringToFront" || method === "Target.activateTarget")
+                  return Promise.resolve({});
+                if (method === "Page.setInterceptFileChooserDialog" && params["enabled"] === false)
                   return Promise.resolve({});
                 const dispatch = attemptPromise(
                   { operation: `popup.${method}`, tabId: label, webContentsId: contents.id },

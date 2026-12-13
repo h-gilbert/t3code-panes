@@ -3391,6 +3391,70 @@ it.live("a click on a native select offers its options to the viewer and takes i
   ).pipe(Effect.provide(layer)),
 );
 
+it.live(
+  "a keyboard press on a focused native select offers its options to the viewer instead of opening a native picker",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { viewer, output, evaluate } = yield* realSelectPage(
+          `<select id="choice"><option>Alpha</option><option selected>Beta</option></select>`,
+        );
+        yield* evaluate(`document.getElementById("choice").focus()`);
+        yield* viewer.input({ type: "key", action: "down", key: " ", code: "Space", keyCode: 32 });
+        const offers = yield* output("selectMenu");
+        expect(offers).toEqual([
+          expect.objectContaining({
+            _tag: "selectMenu",
+            selectedIndex: 1,
+            options: [
+              { label: "Alpha", disabled: false },
+              { label: "Beta", disabled: false },
+            ],
+          }),
+        ]);
+        expect(yield* evaluate(`document.getElementById("choice").matches(":open")`)).toBe(false);
+      }),
+    ).pipe(Effect.provide(layer)),
+);
+
+it.effect(
+  "refuses agent clicks and menu-opening key presses on a native select on a desktop host",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { broker } = yield* ready;
+        desktopRendersNext = true;
+        const opened = yield* broker.invoke<PreviewAutomationStatus>({
+          scope,
+          operation: "open",
+          input: { reuseExistingTab: false, show: false },
+        });
+        const tabId = PreviewTabId.make(opened.tabId!);
+        const page = desktopConnections[0]!.context.page;
+        const click = vi.fn(async () => {});
+        page.locator.mockReturnValue({
+          scrollIntoViewIfNeeded: async () => {},
+          boundingBox: async () => ({ x: 10, y: 20, width: 100, height: 30 }),
+          evaluate: vi.fn(async () => true),
+          click,
+        } as never);
+        const clickError = yield* Effect.flip(
+          broker.invoke<void>({ scope, tabId, operation: "click", input: { locator: "select" } }),
+        );
+        expect(clickError).toMatchObject({ _tag: "PreviewAutomationExecutionError" });
+        expect(clickError.message).toContain('Use action "select"');
+        expect(click).not.toHaveBeenCalled();
+
+        page.evaluate.mockResolvedValueOnce(true as never);
+        const pressError = yield* Effect.flip(
+          broker.invoke<void>({ scope, tabId, operation: "press", input: { key: "Space" } }),
+        );
+        expect(pressError).toMatchObject({ _tag: "PreviewAutomationExecutionError" });
+        expect(pressError.message).toContain('Use action "select"');
+      }),
+    ).pipe(Effect.provide(layer)),
+);
+
 it.effect("a desktop tab reports the size the desktop draws after a resize", () =>
   Effect.scoped(
     Effect.gen(function* () {

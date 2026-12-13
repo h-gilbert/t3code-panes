@@ -933,18 +933,134 @@ export const snapshot = (input: SnapshotInput) =>
 export const snapshotMetadata = (input: SnapshotInput) =>
   runSnapshot(input, true) as Promise<PreviewAutomationSnapshotMetadata>;
 
+const NATIVE_SELECT_CLICK_ERROR =
+  'Cannot click a native <select> on a desktop browser host because it opens a blocking OS menu. Use action "select" with values instead.';
+
+const NATIVE_SELECT_OPEN_KEYS = new Set([" ", "Space", "ArrowDown", "ArrowUp", "F4"]);
+
+// Serialized into the page's main world, so it must not reference module scope.
+const isNativeSelectTarget = (element: BrowserElement) => {
+  type SelectLike = {
+    readonly tagName: string;
+    readonly multiple?: boolean;
+    readonly size?: number;
+    readonly disabled?: boolean;
+    readonly control?: SelectLike | null;
+    readonly ownerDocument?: {
+      readonly defaultView?: {
+        getComputedStyle(target: unknown, pseudo?: string): { readonly appearance?: string };
+      } | null;
+    };
+    closest?(selector: string): SelectLike | null;
+    matches?(selector: string): boolean;
+  };
+  let target: SelectLike | null = element as unknown as SelectLike;
+  if (target.tagName === "LABEL" && target.control) target = target.control;
+  if (target && target.tagName === "OPTION") target = target.closest?.("select") ?? null;
+  if (!target || target.tagName !== "SELECT") return false;
+  if (target.multiple || (target.size ?? 0) > 1 || target.disabled || target.matches?.(":disabled"))
+    return false;
+  const view = target.ownerDocument?.defaultView;
+  if (
+    view &&
+    view.getComputedStyle(target).appearance === "base-select" &&
+    view.getComputedStyle(target, "::picker(select)").appearance === "base-select"
+  ) {
+    return false;
+  }
+  return true;
+};
+
+// Page-side source: the server compiles without DOM types.
+const NATIVE_SELECT_AT_POINT_SCRIPT = `({ x, y }) => {
+  let doc = document;
+  let px = x;
+  let py = y;
+  let element = null;
+  for (let depth = 0; depth < 10 && doc; depth += 1) {
+    element = doc.elementFromPoint(px, py);
+    while (element && element.shadowRoot) {
+      const inner = element.shadowRoot.elementFromPoint(px, py);
+      if (!inner || inner === element) break;
+      element = inner;
+    }
+    if (!element || (element.tagName !== "IFRAME" && element.tagName !== "FRAME")) break;
+    try {
+      const childDoc = element.contentDocument;
+      if (!childDoc) break;
+      const rect = element.getBoundingClientRect();
+      px -= rect.left;
+      py -= rect.top;
+      doc = childDoc;
+    } catch {
+      return false;
+    }
+  }
+  if (element && element.tagName === "LABEL" && element.control) element = element.control;
+  if (element && element.tagName === "OPTION") element = element.closest("select");
+  if (!element || element.tagName !== "SELECT") return false;
+  if (element.multiple || element.size > 1 || element.disabled || element.matches(":disabled"))
+    return false;
+  const view = element.ownerDocument?.defaultView;
+  if (
+    view &&
+    view.getComputedStyle(element).appearance === "base-select" &&
+    view.getComputedStyle(element, "::picker(select)").appearance === "base-select"
+  ) {
+    return false;
+  }
+  return true;
+}`;
+
+const NATIVE_SELECT_FOCUSED_SCRIPT = `(() => {
+  let doc = document;
+  let element = null;
+  for (let depth = 0; depth < 10 && doc; depth += 1) {
+    element = doc.activeElement;
+    while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
+    if (!element || (element.tagName !== "IFRAME" && element.tagName !== "FRAME")) break;
+    try {
+      const childDoc = element.contentDocument;
+      if (!childDoc) return false;
+      doc = childDoc;
+    } catch {
+      return false;
+    }
+  }
+  if (!element || element.tagName !== "SELECT") return false;
+  if (element.multiple || element.size > 1 || element.disabled || element.matches(":disabled"))
+    return false;
+  const view = element.ownerDocument?.defaultView;
+  if (
+    view &&
+    view.getComputedStyle(element).appearance === "base-select" &&
+    view.getComputedStyle(element, "::picker(select)").appearance === "base-select"
+  ) {
+    return false;
+  }
+  return true;
+})()`;
+
 /** Return when a dialog opens; waiting for the action to finish would block until dialog resolution. */
 export const click = async (
   page: Page,
   input: PreviewAutomationClickInput,
   pointer: PointerReporter = noPointer,
+  options?: { readonly guardNativeSelect?: boolean },
 ): Promise<{ readonly x: number; readonly y: number }> => {
   // One deadline across steps keeps the reply inside the broker's grace; Playwright reads 0 as none.
   const deadline = Date.now() + (input.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   const remaining = () => Math.max(1, deadline - Date.now());
   const locator = targetLocator(page, input);
   try {
-    return await clickTarget(page, locator, input, remaining, pointer);
+    return await clickTarget(
+      page,
+      locator,
+      input,
+      remaining,
+      pointer,
+      options?.guardNativeSelect === true,
+    );
   } catch (cause) {
     throw locator === null ? cause : await namedTargetTimeout(locator, input, cause);
   }
@@ -997,10 +1113,32 @@ const clickTarget = async (
   input: PreviewAutomationClickInput,
   timeout: () => number,
   pointer: PointerReporter,
+  guardNativeSelect: boolean,
 ) => {
   const point = await targetPoint(page, locator, input, timeout);
+  const button = input.button ?? "left";
+  if (guardNativeSelect && button === "left") {
+    const isNativeSelect =
+      locator === null
+        ? typeof page.evaluate === "function"
+          ? await page
+              .evaluate(`(${NATIVE_SELECT_AT_POINT_SCRIPT})(${JSON.stringify(point)})`)
+              .catch(() => false)
+          : false
+        : typeof locator.evaluate === "function"
+          ? await locator
+              .evaluate(isNativeSelectTarget, undefined, { timeout: timeout() })
+              .catch(() => false)
+          : false;
+    if (isNativeSelect === true) {
+      throw new ServerBrowserOperationError({
+        tag: "PreviewAutomationExecutionError",
+        message: NATIVE_SELECT_CLICK_ERROR,
+      });
+    }
+  }
   await pointer(point, "click");
-  const options = { button: input.button ?? "left", clickCount: input.clickCount ?? 1 } as const;
+  const options = { button, clickCount: input.clickCount ?? 1 } as const;
   const clicked =
     locator === null
       ? page.mouse.click(point.x, point.y, options)
@@ -1410,7 +1548,24 @@ export const setInputFiles = async (
   return true;
 };
 
-export const press = async (page: Page, input: PreviewAutomationPressInput) => {
+export const press = async (
+  page: Page,
+  input: PreviewAutomationPressInput,
+  options?: { readonly guardNativeSelect?: boolean },
+) => {
+  if (
+    options?.guardNativeSelect === true &&
+    NATIVE_SELECT_OPEN_KEYS.has(input.key) &&
+    typeof page.evaluate === "function"
+  ) {
+    const focusedSelect = await page.evaluate(NATIVE_SELECT_FOCUSED_SCRIPT).catch(() => false);
+    if (focusedSelect === true) {
+      throw new ServerBrowserOperationError({
+        tag: "PreviewAutomationExecutionError",
+        message: NATIVE_SELECT_CLICK_ERROR,
+      });
+    }
+  }
   await page.keyboard.press([...(input.modifiers ?? []), input.key].join("+"));
 };
 
