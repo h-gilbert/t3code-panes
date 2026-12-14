@@ -46,6 +46,7 @@ import {
   pullRequestRoutingConnectionKey,
 } from "./pullRequestRoutingPermissions.ts";
 import {
+  allowInsecureDirectRoutes,
   connectionRouteId,
   connectionRoutes,
   credentialConnectionId,
@@ -55,6 +56,7 @@ import {
   hasSavedBearerRoute,
   isRelayLearnedRoute,
   mergeLearnedRoutes,
+  routeHttpBaseUrl,
   routesAfterRemoving,
   routesAfterSignOut,
   routesWithLabel,
@@ -111,6 +113,14 @@ export class EnvironmentRegistry extends Context.Service<
       ReadonlyMap<EnvironmentId, ConnectionCatalogEntry>
     >;
     readonly networkStatus: SubscriptionRef.SubscriptionRef<NetworkStatus>;
+    /** Latest direct endpoints reported while connected over an SSH route. */
+    readonly sshReportedEndpoints?: SubscriptionRef.SubscriptionRef<
+      ReadonlyMap<EnvironmentId, ReadonlyArray<ReportedEndpoint>>
+    >;
+    /** Origins the user explicitly removed from this environment, skipped by SSH LAN auto-upgrade. */
+    readonly dismissedSshUpgradeOrigins?: (
+      environmentId: EnvironmentId,
+    ) => Effect.Effect<ReadonlySet<string>>;
     readonly start: Effect.Effect<void>;
     /**
      * Succeeds with `false` and changes nothing for a platform-managed environment. `adopt` is the
@@ -302,6 +312,57 @@ export const make = Effect.gen(function* () {
   const entries =
     yield* SubscriptionRef.make<ReadonlyMap<EnvironmentId, ConnectionCatalogEntry>>(initialEntries);
   const networkStatus = yield* SubscriptionRef.make(yield* connectivity.status);
+  const sshReportedEndpoints = yield* SubscriptionRef.make<
+    ReadonlyMap<EnvironmentId, ReadonlyArray<ReportedEndpoint>>
+  >(new Map());
+  const dismissedSshUpgradeOriginsRef = yield* Ref.make<
+    ReadonlyMap<EnvironmentId, ReadonlySet<string>>
+  >(new Map());
+  const normalizedOrigin = (httpBaseUrl: string | null): string | null => {
+    if (httpBaseUrl === null) return null;
+    try {
+      return new URL(httpBaseUrl).origin;
+    } catch {
+      return null;
+    }
+  };
+  const clearSshReportedEndpoints = (environmentId: EnvironmentId) =>
+    SubscriptionRef.update(sshReportedEndpoints, (current) => {
+      if (!current.has(environmentId)) return current;
+      const next = new Map(current);
+      next.delete(environmentId);
+      return next;
+    });
+  const clearDismissedSshUpgradeOrigins = (environmentId: EnvironmentId) =>
+    Ref.update(dismissedSshUpgradeOriginsRef, (current) => {
+      if (!current.has(environmentId)) return current;
+      const next = new Map(current);
+      next.delete(environmentId);
+      return next;
+    });
+  const dismissSshUpgradeOrigin = (environmentId: EnvironmentId, origin: string) =>
+    Ref.update(dismissedSshUpgradeOriginsRef, (current) => {
+      const existing = current.get(environmentId);
+      if (existing?.has(origin) === true) return current;
+      const nextOrigins = new Set(existing);
+      nextOrigins.add(origin);
+      return new Map(current).set(environmentId, nextOrigins);
+    });
+  const undismissSshUpgradeOrigin = (environmentId: EnvironmentId, origin: string) =>
+    Ref.update(dismissedSshUpgradeOriginsRef, (current) => {
+      const existing = current.get(environmentId);
+      if (existing === undefined || !existing.has(origin)) return current;
+      const nextOrigins = new Set(existing);
+      nextOrigins.delete(origin);
+      const next = new Map(current);
+      if (nextOrigins.size === 0) next.delete(environmentId);
+      else next.set(environmentId, nextOrigins);
+      return next;
+    });
+  const dismissedSshUpgradeOrigins = (environmentId: EnvironmentId) =>
+    Ref.get(dismissedSshUpgradeOriginsRef).pipe(
+      Effect.map((current) => current.get(environmentId) ?? new Set<string>()),
+    );
   const serviceScopes = yield* SubscriptionRef.make<
     ReadonlyMap<EnvironmentId, EnvironmentServiceScope>
   >(new Map());
@@ -663,6 +724,12 @@ export const make = Effect.gen(function* () {
         yield* Ref.update(persistedEnvironmentIds, (current) =>
           new Set(current).add(environmentId),
         );
+        if (registration._tag === "BearerConnectionRegistration") {
+          const origin = normalizedOrigin(registration.profile.httpBaseUrl);
+          if (origin !== null) {
+            yield* undismissSshUpgradeOrigin(environmentId, origin);
+          }
+        }
         yield* installEntryLocked(entry);
         return true;
       }),
@@ -870,6 +937,8 @@ export const make = Effect.gen(function* () {
             return next;
           });
           yield* closeServiceScope(environmentId);
+          yield* clearSshReportedEndpoints(environmentId);
+          yield* clearDismissedSshUpgradeOrigins(environmentId);
           yield* SubscriptionRef.update(entries, (current) => {
             const next = new Map(current);
             next.delete(environmentId);
@@ -966,6 +1035,8 @@ export const make = Effect.gen(function* () {
       return next;
     });
     yield* closeServiceScope(environmentId);
+    yield* clearSshReportedEndpoints(environmentId);
+    yield* clearDismissedSshUpgradeOrigins(environmentId);
     yield* Effect.all(
       [
         cache.clear(environmentId).pipe(
@@ -1005,8 +1076,7 @@ export const make = Effect.gen(function* () {
     );
 
   // Plain HTTP routes are unusable from an HTTPS page, which blocks mixed content.
-  const allowInsecureRoutes =
-    typeof globalThis.location === "undefined" || globalThis.location.protocol !== "https:";
+  const allowInsecureRoutes = allowInsecureDirectRoutes();
 
   /**
    * Learned routes reuse the active route's credential, so they do not revoke pull request routing
@@ -1027,6 +1097,21 @@ export const make = Effect.gen(function* () {
         }
         const entry = (yield* SubscriptionRef.get(entries)).get(input.environmentId);
         if (entry === undefined) return Option.none<ConnectionCatalogEntry>();
+        if (input.activeRoute.target._tag === "SshConnectionTarget") {
+          const fingerprint = (endpoints: ReadonlyArray<ReportedEndpoint>) =>
+            endpoints
+              .map((endpoint) => `${endpoint.kind ?? ""}\0${endpoint.httpBaseUrl}`)
+              .join("\n");
+          yield* SubscriptionRef.update(sshReportedEndpoints, (current) => {
+            const existing = current.get(input.environmentId);
+            if (existing !== undefined && fingerprint(existing) === fingerprint(input.reported)) {
+              return current;
+            }
+            return new Map(current).set(input.environmentId, input.reported);
+          });
+          return Option.none<ConnectionCatalogEntry>();
+        }
+        yield* clearSshReportedEndpoints(input.environmentId);
         const routes = mergeLearnedRoutes({
           entry,
           activeRoute: input.activeRoute,
@@ -1089,6 +1174,12 @@ export const make = Effect.gen(function* () {
         if (route === undefined) return;
         const remaining = routesAfterRemoving(routes, routeId);
         if (remaining.length === 0) return yield* removeLocked(environmentId);
+        if (route.target._tag === "BearerConnectionTarget") {
+          const origin = normalizedOrigin(routeHttpBaseUrl(route));
+          if (origin !== null) {
+            yield* dismissSshUpgradeOrigin(environmentId, origin);
+          }
+        }
         yield* replaceRoutesLocked(entry, remaining);
         const profile = Option.getOrNull(route.profile);
         if (profile !== null && isSshConnectionProfile(profile)) {
@@ -1365,6 +1456,8 @@ export const make = Effect.gen(function* () {
   return EnvironmentRegistry.of({
     entries,
     networkStatus,
+    sshReportedEndpoints,
+    dismissedSshUpgradeOrigins,
     start,
     register,
     relayGeneration: Ref.get(relayGeneration),

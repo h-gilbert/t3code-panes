@@ -1,3 +1,4 @@
+import { type EnvironmentId } from "@t3tools/contracts";
 import type { RelayEnvironmentStatusResponse } from "@t3tools/contracts/relay";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -7,13 +8,22 @@ import * as Option from "effect/Option";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { RelayConnectionRegistration } from "./catalog.ts";
 import { orchestrationProtocolCompatibilityError } from "./compatibility.ts";
+import * as Connectivity from "./connectivity.ts";
 import { RelayConnectionTarget } from "./model.ts";
 
 import * as ConnectionResolver from "./resolver.ts";
 import * as ConnectionDriver from "./driver.ts";
 import * as EnvironmentRegistry from "./registry.ts";
 import * as ConnectionOnboarding from "./onboarding.ts";
-import { connectionRoutes, hasRelayRoute, isRelayLearnedRoute } from "./routes.ts";
+import {
+  allowInsecureDirectRoutes,
+  connectionRoutes,
+  hasRelayRoute,
+  isRelayLearnedRoute,
+  sshDirectLanCandidates,
+  type ReportedEndpoint,
+} from "./routes.ts";
+import * as ConnectionWakeups from "./wakeups.ts";
 import * as PlatformConnectionSource from "../platform/source.ts";
 import * as RelayEnvironmentDiscovery from "../relay/discovery.ts";
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
@@ -142,6 +152,82 @@ export const adoptDiscoveredEnvironments = Effect.fn("connection.adoptDiscovered
   },
 );
 
+/**
+ * Upgrades SSH-connected environments to a direct LAN route when the host reports a reachable
+ * LAN endpoint and supports DPoP-key-bound pairing. Retries on network changes and foreground
+ * wakeups so returning home automatically switches off SSH.
+ */
+const watchSshLanUpgrades = Effect.fn("connection.watchSshLanUpgrades")(function* () {
+  const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+  const onboarding = yield* ConnectionOnboarding.ConnectionOnboarding;
+  const connectivity = yield* Connectivity.Connectivity;
+  const wakeups = yield* ConnectionWakeups.ConnectionWakeups;
+  const reported = registry.sshReportedEndpoints;
+  if (reported === undefined) return;
+  const scope = yield* Effect.scope;
+  const inFlight = new Set<EnvironmentId>();
+
+  const attempt = Effect.fn("connection.watchSshLanUpgrades.attempt")(function* (
+    environmentId: EnvironmentId,
+    endpoints: ReadonlyArray<ReportedEndpoint>,
+  ) {
+    if (inFlight.has(environmentId)) return;
+    const saved = (yield* SubscriptionRef.get(registry.entries)).get(environmentId);
+    if (saved === undefined || !saved.enabled) return;
+    const ignoredOrigins =
+      registry.dismissedSshUpgradeOrigins === undefined
+        ? undefined
+        : yield* registry.dismissedSshUpgradeOrigins(environmentId);
+    if (
+      sshDirectLanCandidates({
+        entry: saved,
+        reported: endpoints,
+        allowInsecure: allowInsecureDirectRoutes(),
+        ...(ignoredOrigins === undefined ? {} : { ignoredOrigins }),
+      }).length === 0
+    ) {
+      return;
+    }
+    inFlight.add(environmentId);
+    yield* onboarding
+      .upgradeSshToLan({
+        environmentId,
+        endpoints,
+        ...(ignoredOrigins === undefined ? {} : { ignoredOrigins }),
+      })
+      .pipe(
+        Effect.ensuring(Effect.sync(() => void inFlight.delete(environmentId))),
+        Effect.forkIn(scope),
+      );
+  });
+
+  const attemptAll = Effect.gen(function* () {
+    if ((yield* connectivity.status) === "offline") return;
+    const current = yield* SubscriptionRef.get(reported);
+    for (const [environmentId, endpoints] of current.entries()) {
+      yield* attempt(environmentId, endpoints);
+    }
+  });
+
+  yield* Stream.mergeAll(
+    [
+      SubscriptionRef.changes(reported).pipe(Stream.as("reported" as const)),
+      wakeups.changes.pipe(
+        Stream.filter(
+          (reason) => reason === "network-changed" || ConnectionWakeups.resetsRetryBackoff(reason),
+        ),
+        Stream.as("wakeup" as const),
+      ),
+      connectivity.changes.pipe(
+        Stream.changes,
+        Stream.filter((status) => status === "online"),
+        Stream.as("online" as const),
+      ),
+    ],
+    { concurrency: "unbounded" },
+  ).pipe(Stream.runForEach(() => attemptAll));
+});
+
 export type ConnectionLayerOptions = RpcSession.RpcSessionOptions &
   RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorizationOptions & {
     readonly routeOrder?: ConnectionDriver.RouteOrder;
@@ -170,6 +256,7 @@ export function layerWithOptions(options: ConnectionLayerOptions) {
       const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
       const platformSource = yield* PlatformConnectionSource.PlatformConnectionSource;
       yield* watchDiscoveredCompatibility().pipe(Effect.forkScoped);
+      yield* watchSshLanUpgrades().pipe(Effect.forkScoped);
       yield* registry.start;
       // Platform environments are applied first, or this machine's own environment, which the
       // account also lists, would be saved as a T3 Connect one. An empty scan is a local backend

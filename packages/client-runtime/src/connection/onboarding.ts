@@ -14,6 +14,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 
 import {
@@ -53,12 +54,15 @@ import * as EnvironmentSupervisor from "./supervisor.ts";
 import { executeConnectedEnvironmentHttpRequest } from "../state/environmentHttpAuth.ts";
 import { orchestrationProtocolCompatibilityError } from "./compatibility.ts";
 import {
+  allowInsecureDirectRoutes,
   connectionRouteId,
   connectionRoutes,
   isRelayLearnedRoute,
   routeEntry,
   signsInThroughConnect,
+  sshDirectLanCandidates,
   sshTargetKey,
+  type ReportedEndpoint,
 } from "./routes.ts";
 
 export interface PairingConnectionInput {
@@ -78,6 +82,12 @@ export interface DirectPairingInput {
   readonly environmentId: EnvironmentId;
   /** A route T3 Connect found (`isRelayLearnedRoute`). */
   readonly routeId: string;
+}
+
+export interface SshLanUpgradeInput {
+  readonly environmentId: EnvironmentId;
+  readonly endpoints: ReadonlyArray<ReportedEndpoint>;
+  readonly ignoredOrigins?: ReadonlySet<string>;
 }
 
 export interface BearerConnectionUpdateInput {
@@ -108,6 +118,12 @@ export class ConnectionOnboarding extends Context.Service<
     readonly pairDirectly: (
       input: DirectPairingInput,
     ) => Effect.Effect<void, ConnectionAttemptError | Persistence.ConnectionPersistenceError>;
+    /**
+     * Probes LAN endpoints reported by an SSH-connected environment and, when one answers as the
+     * same environment, mints a DPoP-key-bound pairing code over SSH and saves the direct route.
+     * Never throws; returns `true` when a direct LAN route was registered.
+     */
+    readonly upgradeSshToLan: (input: SshLanUpgradeInput) => Effect.Effect<boolean>;
     readonly updateBearer: (
       input: BearerConnectionUpdateInput,
     ) => Effect.Effect<void, ConnectionAttemptError | Persistence.ConnectionPersistenceError>;
@@ -252,6 +268,7 @@ const registerPairingConnection = Effect.fn(
 });
 
 const DIRECT_PAIRING_REQUEST_TIMEOUT_MS = 8_000;
+const SSH_LAN_PROBE_TIMEOUT_MS = 2_500;
 
 /** Whether a host can bind a pairing code to this device's key and renew what it redeems. */
 export function supportsDirectPairing(
@@ -259,6 +276,16 @@ export function supportsDirectPairing(
 ): boolean {
   return (
     descriptor?.capabilities.sessionKeyPairing === true &&
+    descriptor.capabilities.accessTokenRenewal === true
+  );
+}
+
+/** Whether a host can bind a pairing code to a caller-supplied DPoP key thumbprint. */
+function supportsProofKeyPairing(
+  descriptor: Pick<ExecutionEnvironmentDescriptor, "capabilities"> | undefined,
+): boolean {
+  return (
+    descriptor?.capabilities.proofKeyPairing === true &&
     descriptor.capabilities.accessTokenRenewal === true
   );
 }
@@ -367,6 +394,151 @@ const pairDirectlyConnection = Effect.fn("clientRuntime.connection.onboarding.pa
     if (!(yield* registry.register(registration, { directPairing }))) {
       return yield* directPairingError(msg("You signed out of T3 Connect while pairing."));
     }
+  },
+);
+
+const upgradeSshToLanConnection = Effect.fn("clientRuntime.connection.onboarding.upgradeSshToLan")(
+  function* (input: SshLanUpgradeInput) {
+    const signer = yield* Effect.serviceOption(ManagedRelay.ManagedRelayDpopSigner);
+    if (Option.isNone(signer)) return false;
+
+    const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+    const saved = (yield* SubscriptionRef.get(registry.entries)).get(input.environmentId);
+    if (saved === undefined || !saved.enabled) return false;
+
+    const candidates = sshDirectLanCandidates({
+      entry: saved,
+      reported: input.endpoints,
+      allowInsecure: allowInsecureDirectRoutes(),
+      ...(input.ignoredOrigins === undefined ? {} : { ignoredOrigins: input.ignoredOrigins }),
+    });
+    if (candidates.length === 0) return false;
+
+    const canUpgradeOverSsh = yield* registry
+      .run(
+        input.environmentId,
+        Effect.gen(function* () {
+          const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
+          const prepared = Option.getOrNull(yield* SubscriptionRef.get(supervisor.prepared));
+          return (
+            prepared !== null &&
+            prepared.target._tag === "SshConnectionTarget" &&
+            supportsProofKeyPairing(prepared.descriptor)
+          );
+        }),
+      )
+      .pipe(Effect.orElseSucceed(() => false));
+    if (!canUpgradeOverSsh) return false;
+
+    const proofKeyThumbprint = yield* signer.value.thumbprint.pipe(Effect.option);
+    if (Option.isNone(proofKeyThumbprint)) return false;
+
+    // Probe candidate LAN addresses before minting any pairing code so away-from-home
+    // sessions never leave unused pairing links on the host.
+    const probeResults = yield* Effect.forEach(
+      candidates,
+      (httpBaseUrl) =>
+        fetchRemoteEnvironmentDescriptor({
+          httpBaseUrl,
+          timeoutMs: SSH_LAN_PROBE_TIMEOUT_MS,
+        }).pipe(
+          Effect.provideService(FetchHttpClient.RequestInit, { cache: "no-store" }),
+          Effect.map((descriptor) =>
+            descriptor.environmentId === input.environmentId &&
+            orchestrationProtocolCompatibilityError(descriptor) === null
+              ? httpBaseUrl
+              : null,
+          ),
+          Effect.orElseSucceed(() => null),
+        ),
+      { concurrency: "unbounded" },
+    );
+    const reachableUrl = probeResults.find((url): url is string => url !== null);
+    if (reachableUrl === undefined) return false;
+
+    const mintCode = Effect.gen(function* () {
+      const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
+      const prepared = Option.getOrNull(yield* SubscriptionRef.get(supervisor.prepared));
+      if (
+        prepared === null ||
+        prepared.target._tag !== "SshConnectionTarget" ||
+        !supportsProofKeyPairing(prepared.descriptor)
+      ) {
+        return null;
+      }
+      return yield* executeConnectedEnvironmentHttpRequest({
+        group: "auth",
+        method: "POST",
+        url: (urls) => urls.pairingCredential(),
+        timeoutMs: DIRECT_PAIRING_REQUEST_TIMEOUT_MS,
+        request: ({ client, headers }) =>
+          client.pairingCredential({
+            headers,
+            payload: { proofKeyThumbprint: proofKeyThumbprint.value },
+          }),
+      });
+    });
+
+    const issued = yield* registry.run(input.environmentId, mintCode).pipe(
+      Effect.catch((error) =>
+        Effect.logDebug("Could not mint a LAN pairing code over SSH.", {
+          environmentId: input.environmentId,
+          error,
+        }).pipe(Effect.as(null)),
+      ),
+    );
+    if (issued === null) return false;
+
+    const revokeUnusedCode = registry
+      .run(
+        input.environmentId,
+        executeConnectedEnvironmentHttpRequest({
+          group: "auth",
+          method: "POST",
+          url: (urls) => urls.revokePairingLink(),
+          timeoutMs: DIRECT_PAIRING_REQUEST_TIMEOUT_MS,
+          request: ({ client, headers }) =>
+            client.revokePairingLink({ headers, payload: { id: issued.id } }),
+        }),
+      )
+      .pipe(Effect.ignore);
+
+    const paired = yield* preparePairingRegistration({
+      host: reachableUrl,
+      pairingCode: issued.credential,
+      expectedEnvironmentId: input.environmentId,
+    }).pipe(
+      Effect.tapError(() => revokeUnusedCode),
+      Effect.catch((error) =>
+        Effect.logDebug("Could not redeem SSH-minted LAN pairing code.", {
+          environmentId: input.environmentId,
+          httpBaseUrl: reachableUrl,
+          error,
+        }).pipe(Effect.as(null)),
+      ),
+    );
+    if (paired === null || paired.credential._tag !== "DpopConnectionCredential") {
+      return false;
+    }
+
+    const latest = (yield* SubscriptionRef.get(registry.entries)).get(input.environmentId);
+    if (latest === undefined || !latest.enabled) return false;
+    const latestDismissed =
+      registry.dismissedSshUpgradeOrigins === undefined
+        ? undefined
+        : yield* registry.dismissedSshUpgradeOrigins(input.environmentId);
+    const pairedOrigin = new URL(paired.profile.httpBaseUrl).origin;
+    if (latestDismissed?.has(pairedOrigin) === true) return false;
+
+    return yield* registry.register(paired).pipe(
+      Effect.catch((error) =>
+        Effect.logDebug("Could not save SSH-upgraded LAN route.", {
+          environmentId: input.environmentId,
+          httpBaseUrl: paired.profile.httpBaseUrl,
+          error,
+        }).pipe(Effect.as(false)),
+      ),
+    );
   },
 );
 
@@ -568,6 +740,14 @@ export const make = Effect.gen(function* () {
     pairDirectly: Effect.fnUntraced(
       function* (input) {
         return yield* pairDirectlyConnection(input);
+      },
+      Effect.provideService(EnvironmentRegistry.EnvironmentRegistry, registry),
+      Effect.provideService(ClientCapabilities.ClientPresentation, presentation),
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+    ),
+    upgradeSshToLan: Effect.fnUntraced(
+      function* (input) {
+        return yield* upgradeSshToLanConnection(input);
       },
       Effect.provideService(EnvironmentRegistry.EnvironmentRegistry, registry),
       Effect.provideService(ClientCapabilities.ClientPresentation, presentation),

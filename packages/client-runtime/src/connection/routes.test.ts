@@ -23,6 +23,7 @@ import {
   routeKeepsItsHost,
   routesAfterRemoving,
   sendsTokenInClear,
+  sshDirectLanCandidates,
   upsertRoute,
   usableRoutes,
 } from "./routes.ts";
@@ -349,5 +350,42 @@ describe("learned routes", () => {
       expect(profileOf(route)).toMatchObject({ authorization: "t3-connect" });
       expect(connectionRouteId(route.target)).not.toContain("@");
     }
+  });
+});
+
+describe("sshDirectLanCandidates", () => {
+  const sshOnly: ConnectionCatalogEntry = {
+    target: new RelayConnectionTarget({ environmentId: ENVIRONMENT_ID, label: "Jeff" }),
+    profile: Option.none(),
+    enabled: true,
+  };
+
+  it("keeps only unseen LAN endpoints allowed by the page protocol and dismissal set", () => {
+    const entry = entryWithRoutes(sshOnly, [
+      direct("bearer:saved", "http://192.168.1.50:3773/"),
+      { target: sshOnly.target, profile: Option.none() },
+    ]);
+    const reported = [
+      { kind: "lan", httpBaseUrl: "http://192.168.1.50:3773/" },
+      { kind: "lan", httpBaseUrl: "http://192.168.1.109:3773/" },
+      { kind: "lan", httpBaseUrl: "http://192.168.1.110:3773/" },
+      { kind: "tailnet", httpBaseUrl: "http://100.72.44.26:3773/" },
+      { kind: "lan", httpBaseUrl: "http://127.0.0.1:3773/" },
+    ];
+    expect(
+      sshDirectLanCandidates({
+        entry,
+        reported,
+        allowInsecure: true,
+        ignoredOrigins: new Set(["http://192.168.1.110:3773"]),
+      }),
+    ).toEqual(["http://192.168.1.109:3773/"]);
+    expect(
+      sshDirectLanCandidates({
+        entry,
+        reported,
+        allowInsecure: false,
+      }),
+    ).toEqual([]);
   });
 });

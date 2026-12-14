@@ -171,6 +171,19 @@ it.effect("sets the selected browser session cookies through the HTTP route", ()
           );
           expect(unboundKeyResponse.status).toBe(400);
           expect(await unboundKeyResponse.json()).toMatchObject({ reason: "session_key_required" });
+
+          const invalidProofKeyResponse = await environmentA.handler(
+            postJson(
+              "/api/auth/pairing-token",
+              { proofKeyThumbprint: "not-a-valid-thumbprint" },
+              { cookie: devCookieHeader },
+            ),
+            requestContext,
+          );
+          expect(invalidProofKeyResponse.status).toBe(400);
+          expect(await invalidProofKeyResponse.json()).toMatchObject({
+            reason: "invalid_proof_key",
+          });
           const pairing = (await pairingResponse.json()) as { credential: string };
           const restrictedResponse = await environmentA.handler(
             postJson("/api/auth/browser-session", { credential: pairing.credential }),
@@ -242,6 +255,44 @@ it.live("checks token-endpoint DPoP proofs without writing replay state", () =>
           expect(badProof.status).toBe(401);
           expect(badProof.headers.get("www-authenticate")).toBe("DPoP");
           expect(written).toEqual([]);
+
+          const browserSession = await environment.handler(
+            postJson("/api/auth/browser-session", { credential: DEV_TOKEN }),
+            requestContext,
+          );
+          const devCookieHeader =
+            browserSession.headers
+              .getSetCookie()
+              .find((cookie) => cookie.startsWith("t3_dev_session_"))
+              ?.split(";", 1)[0] ?? "";
+          const otherKey = makeDpopKey();
+          const boundPairingResponse = await environment.handler(
+            postJson(
+              "/api/auth/pairing-token",
+              { proofKeyThumbprint: key.thumbprint },
+              { cookie: devCookieHeader },
+            ),
+            requestContext,
+          );
+          expect(boundPairingResponse.status).toBe(200);
+          const boundPairing = (await boundPairingResponse.json()) as { credential: string };
+          const wrongKeyRedeem = await environment.handler(
+            tokenRequest(
+              boundPairing.credential,
+              otherKey.sign({ method: "POST", url, token: "", iat }),
+            ),
+            requestContext,
+          );
+          expect(wrongKeyRedeem.status).toBe(401);
+          const rightKeyRedeem = await environment.handler(
+            tokenRequest(
+              boundPairing.credential,
+              key.sign({ method: "POST", url, token: "", iat }),
+            ),
+            requestContext,
+          );
+          expect(rightKeyRedeem.status).toBe(200);
+          expect(await rightKeyRedeem.json()).toMatchObject({ token_type: "DPoP" });
         }),
       (environment) => Effect.promise(() => environment.dispose()),
     );

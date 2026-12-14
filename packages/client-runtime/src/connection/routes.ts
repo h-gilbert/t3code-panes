@@ -454,6 +454,54 @@ export interface ReportedEndpoint {
   readonly kind?: string;
 }
 
+/** Plain HTTP routes are unusable from an HTTPS page, which blocks mixed content. */
+export function allowInsecureDirectRoutes(): boolean {
+  return typeof globalThis.location === "undefined" || globalThis.location.protocol !== "https:";
+}
+
+/**
+ * Reported LAN endpoints an SSH-connected environment can auto-upgrade to.
+ * Excludes loopback, non-LAN endpoints, addresses already saved on the environment,
+ * plain HTTP when the page disallows mixed content, and any origins the user dismissed.
+ */
+export function sshDirectLanCandidates(input: {
+  readonly entry: ConnectionCatalogEntry;
+  readonly reported: ReadonlyArray<ReportedEndpoint>;
+  readonly allowInsecure: boolean;
+  readonly ignoredOrigins?: ReadonlySet<string>;
+}): ReadonlyArray<string> {
+  const known = new Set(
+    connectionRoutes(input.entry).flatMap((route) => {
+      const url = routeHttpBaseUrl(route);
+      if (url === null) return [];
+      try {
+        return [new URL(url).origin];
+      } catch {
+        return [url.replace(/\/+$/, "")];
+      }
+    }),
+  );
+  const seen = new Set<string>();
+  const candidates: Array<string> = [];
+  for (const endpoint of input.reported) {
+    if (endpoint.kind !== "lan") continue;
+    let url: URL;
+    try {
+      url = new URL(endpoint.httpBaseUrl);
+    } catch {
+      continue;
+    }
+    if (url.protocol !== "http:" && url.protocol !== "https:") continue;
+    if (url.protocol === "http:" && !input.allowInsecure) continue;
+    if (directAddressKind(url.hostname) !== "lan") continue;
+    if (known.has(url.origin) || seen.has(url.origin)) continue;
+    if (input.ignoredOrigins?.has(url.origin) === true) continue;
+    seen.add(url.origin);
+    candidates.push(`${url.origin}/`);
+  }
+  return candidates;
+}
+
 function withNetwork(route: ConnectionRoute, tailscale: boolean): ConnectionRoute {
   const profile = Option.getOrNull(route.profile);
   if (profile?._tag !== "BearerConnectionProfile") return route;

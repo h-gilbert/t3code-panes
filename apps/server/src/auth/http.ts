@@ -44,6 +44,8 @@ import { deriveAuthClientMetadata } from "./utils.ts";
 import { checkRequestDpopProof } from "./dpop.ts";
 import { requestUrl } from "../requestUrl.ts";
 
+const DPOP_THUMBPRINT_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
 const CREDENTIAL_RESPONSE_HEADERS = {
   "cache-control": "no-store",
   pragma: "no-cache",
@@ -574,13 +576,22 @@ export const layer = HttpApiBuilder.group(
             }
             const bindToSessionKey =
               args.payload.purpose !== "peer-link" && args.payload.bindToSessionKey === true;
+            const requestedProofKeyThumbprint =
+              args.payload.purpose !== "peer-link" ? args.payload.proofKeyThumbprint : undefined;
             if (bindToSessionKey && !session.proofKeyThumbprint) {
               return yield* failEnvironmentInvalidRequest("session_key_required");
             }
-            return yield* serverAuth.issuePairingCredential(
-              args.payload,
-              bindToSessionKey ? session.proofKeyThumbprint : undefined,
-            );
+            if (
+              requestedProofKeyThumbprint !== undefined &&
+              (!DPOP_THUMBPRINT_PATTERN.test(requestedProofKeyThumbprint) ||
+                (bindToSessionKey && requestedProofKeyThumbprint !== session.proofKeyThumbprint))
+            ) {
+              return yield* failEnvironmentInvalidRequest("invalid_proof_key");
+            }
+            const boundProofKeyThumbprint = bindToSessionKey
+              ? session.proofKeyThumbprint
+              : requestedProofKeyThumbprint;
+            return yield* serverAuth.issuePairingCredential(args.payload, boundProofKeyThumbprint);
           },
           Effect.catchIf(EnvironmentAuth.isServerAuthInternalError, (error) =>
             failEnvironmentInternal("pairing_credential_issuance_failed", error),

@@ -536,6 +536,12 @@ export const AuthCreatePairingCredentialInput = Schema.Union([
      * read off a plain-HTTP network is useless to anyone else. Hosts advertise `sessionKeyPairing`.
      */
     bindToSessionKey: Schema.optionalKey(Schema.Literal(true)),
+    /**
+     * Only a proof from this DPoP key thumbprint can redeem the code. Used by non-DPoP sessions
+     * (such as SSH) that want a key-bound pairing code safe to redeem over a plain-HTTP LAN.
+     * Hosts advertise `proofKeyPairing`.
+     */
+    proofKeyThumbprint: Schema.optionalKey(TrimmedNonEmptyString),
   }),
   Schema.Struct({
     ...pairingCredentialFields,

@@ -278,3 +278,16 @@ keeping attachment overflow held. Queue edits retain the original model selectio
   `t3_profiles_list`, `t3_profile_manage`, and `t3_profile_configure`
   (`apps/server/src/mcp/toolkits/profiles/`), including across linked environments via
   `environmentId` and using `request_secret` (`passwordSecretRef`) for password logins.
+
+## SSH-to-LAN route auto-upgrade
+
+- Servers advertise `proofKeyPairing: true` and accept `proofKeyThumbprint` on
+  `POST /api/auth/pairing-token` (`apps/server/src/auth/http.ts`) so non-DPoP sessions such as SSH
+  can mint one-time pairing codes bound to the client's ES256 DPoP key.
+- When connected over an `SshConnectionTarget`, `watchSshLanUpgrades`
+  (`packages/client-runtime/src/connection/layer.ts`) probes reported `lan` `directEndpoints`
+  (when the client allows plain HTTP and the user did not explicitly remove that origin), mints a
+  DPoP-key-bound code over SSH only after the LAN address answers with the matching
+  `environmentId`, redeems it directly for a renewable DPoP session, and registers the LAN route
+  ahead of SSH so traffic (including `/api/preview-stream`) stays on the local network at home and
+  falls back to SSH when away.
