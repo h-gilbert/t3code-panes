@@ -175,6 +175,13 @@ sections. Explicit manual active ordering takes precedence over the default acti
 This differs from the web and desktop creation-based default order. Keep the
 private iOS source in sync when changing this behavior.
 
+Mobile thread rows also do not use upstream's "needs attention vs. read" title
+dimming: only busy rows (`preparing`, `working`, `waiting`, when unselected) recede
+to `0.55` opacity with regular-weight titles (`shouldFadeThreadRow`), while
+finished `ready` threads stay at full foreground contrast and medium weight
+whether read or unread (settled/snoozed slim rows stay muted). Keep both
+`apps/mobile` and `apps/mobile-nitro`—and the private iOS source—in sync.
+
 ## Conversation layout
 
 The composer occupies layout space below the timeline after the first message.

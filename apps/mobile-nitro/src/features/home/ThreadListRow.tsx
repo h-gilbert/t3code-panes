@@ -41,7 +41,6 @@ import {
 } from "@t3tools/client-runtime/state/thread-provider-instance";
 import type { EnvironmentThreadSearchMatch } from "@t3tools/client-runtime/state/thread-search";
 import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
-import { shouldRecedeThreadListRow } from "@t3tools/client-runtime/state/thread-status";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import {
   isDefaultSidebarRowLayout,
@@ -497,25 +496,19 @@ function preloadRowIcons(theme: Theme, tone: ThreadRowTone) {
 }
 
 type StatusThread = Parameters<typeof resolveThreadListV2RowStatus>[0] &
-  Pick<EnvironmentThreadShell, "goal" | "runtime" | "titleRegeneration">;
+  Pick<EnvironmentThreadShell, "goal" | "runtime">;
 
 /** What a card shows of its thread's state; the list row and the Thread rows preview share it. */
 function threadCardStatus(
   thread: StatusThread,
   wokeAt: string | null,
-  { selected, syncing = false, multiSelected }: CardContext,
+  { selected, syncing = false }: CardContext,
 ) {
   const status = resolveThreadListV2RowStatus(thread);
   const isUnread = status === "ready" && threadHasUnseenCompletion(thread);
   const showsWoke = status === "ready" && wokeAt !== null;
   const busy = status === "preparing" || status === "working" || status === "waiting";
-  const recede = shouldRecedeThreadListRow({
-    status,
-    isUnread,
-    isWoke: showsWoke,
-    isActive: false,
-    isSelected: selected,
-  });
+  const fade = busy && !selected;
   return {
     status,
     showsWoke,
@@ -531,15 +524,10 @@ function threadCardStatus(
         ? (thread.latestRun?.completedAt ?? null)
         : resolveThreadWorkingStartedAt(thread),
     showsTimer: busy,
-    recede,
-    muteTitle:
-      status === "ready" &&
-      recede &&
-      !multiSelected &&
-      !syncing &&
-      thread.titleRegeneration == null,
+    // Only busy rows recede so finished threads stay visually distinct regardless of read state.
+    recede: fade,
     // The card dims while its thread is busy.
-    fade: busy && !selected,
+    fade,
     // Busy rows already fade, and rows that ask for something stay clear.
     syncDimmed: syncing && status === "ready",
   };
@@ -654,7 +642,7 @@ type CardContext = Pick<
   | "rowLayout"
   | "selected"
   | "syncing"
-> & { readonly multiSelected?: boolean };
+>;
 
 type ThreadPrBadge = NonNullable<ReturnType<typeof threadPrBadge>>;
 
@@ -774,7 +762,6 @@ export function threadCardLines(props: ThreadCardProps, theme: Theme, m: Message
         tone,
         environmentId: thread.environmentId,
         title: thread.title,
-        titleColor: card.muteTitle ? tone.muted : tone.foreground,
         titleDimmed: thread.titleRegeneration != null,
         recede: card.recede,
         fade: card.fade,
@@ -990,7 +977,7 @@ function defaultThreadCard(
           fontSize={16}
           lineHeight={TITLE_LINE_HEIGHT}
           fontWeight={card.recede ? "regular" : "medium"}
-          color={card.muteTitle ? tone.muted : tone.foreground}
+          color={tone.foreground}
           numberOfLines={2}
           layout={CARD_TITLE_LAYOUT}
           style={
@@ -1584,9 +1571,7 @@ function ThreadListRowView(props: ThreadRowData) {
             fontSize={16}
             lineHeight={TITLE_LINE_HEIGHT}
             fontWeight={inFolder && !folderCard?.recede ? "medium" : "regular"}
-            color={
-              tone.status ?? (inFolder && !folderCard?.muteTitle ? tone.foreground : tone.muted)
-            }
+            color={tone.status ?? (inFolder ? tone.foreground : tone.muted)}
             numberOfLines={1}
             iosRenderer="core-text"
             style={regenerating || folderCard?.fade ? OPACITY_DIM_STYLE : OPACITY_FULL_STYLE}

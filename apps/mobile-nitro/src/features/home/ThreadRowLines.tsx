@@ -127,9 +127,8 @@ export interface ThreadRowItemContent {
   readonly tone?: { readonly foreground: string; readonly tertiary: string; readonly time: string };
   readonly environmentId: EnvironmentId;
   readonly title: string;
-  readonly titleColor?: string;
   readonly titleDimmed?: boolean;
-  /** Draws the title at regular weight: the row is busy, or read with nothing new. */
+  /** Draws the title at regular weight while the row is busy. */
   readonly recede?: boolean;
   /** Dims the whole card while its thread is busy. */
   readonly fade?: boolean;
@@ -210,7 +209,7 @@ export function renderThreadRowToken(
           fontSize={16}
           lineHeight={TITLE_LINE_HEIGHT}
           fontWeight={content.recede === true ? "regular" : "medium"}
-          color={content.titleColor ?? foreground}
+          color={foreground}
           numberOfLines={token.form === "truncate" ? 1 : 2}
           ellipsizeMode="tail"
           {...(TITLE_TEXT_LAYOUT === undefined ? {} : { layout: TITLE_TEXT_LAYOUT })}
