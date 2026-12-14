@@ -367,32 +367,13 @@ describe("composer file attachments", () => {
   });
 
   describe("camera capture", () => {
-    it("opens the camera on a physical iOS device without dynamically importing react-native", async () => {
-      vi.stubEnv("EXPO_OS", "ios");
-      mocks.isDevice = true;
-      mocks.requestCameraPermissions.mockResolvedValue({ granted: true });
-      mocks.launchCamera.mockResolvedValue({ canceled: true, assets: null });
+    it("delegates camera capture through takePhoto without dynamically importing react-native", async () => {
+      const takePhoto = vi.fn().mockResolvedValue({ canceled: true, assets: null });
 
-      const result = await pickComposerMedia({ existingCount: 0, source: "camera" });
+      const result = await pickComposerMedia({ existingCount: 0, source: { takePhoto } });
 
       expect(result).toEqual({ attachments: [], error: null });
-      expect(mocks.requestCameraPermissions).toHaveBeenCalledTimes(1);
-      expect(mocks.launchCamera).toHaveBeenCalledWith({
-        mediaTypes: ["images"],
-        base64: false,
-        quality: 1,
-      });
-    });
-
-    it("returns a friendly error on an iOS simulator before calling launchCameraAsync", async () => {
-      vi.stubEnv("EXPO_OS", "ios");
-      mocks.isDevice = false;
-
-      const result = await pickComposerMedia({ existingCount: 0, source: "camera" });
-
-      expect(result).toEqual({ attachments: [], error: "Could not open the camera." });
-      expect(mocks.requestCameraPermissions).not.toHaveBeenCalled();
-      expect(mocks.launchCamera).not.toHaveBeenCalled();
+      expect(takePhoto).toHaveBeenCalledTimes(1);
     });
   });
 

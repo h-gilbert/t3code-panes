@@ -29,7 +29,7 @@ Configure defaults in **Settings → Browser**:
 
 Agents can open tabs, navigate, click, type, inspect accessibility snapshots, and take screenshots using T3 Code's `preview_*` tools.
 
-- Toggle **Settings → Browser → Agent browser access** (per environment or project override; takes effect when the next agent session starts).
+- Toggle **Settings → Browser → Agent browser access** (per environment or project override; takes effect when the next agent session starts). When it is off, T3 Code also stops turning on [Claude in Chrome](./providers-claude.md#claude-in-chrome) automatically. Your own Claude in Chrome settings, such as `--chrome`, still apply.
 - **Auto-show floating preview** is off by default, so agent browser work stays in the background.
   Enable it in **Settings → Browser** to show agent-opened previews in the pane. You can also ask an
   agent to show a particular tab or keep it hidden.

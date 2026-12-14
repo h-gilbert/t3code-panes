@@ -1,4 +1,3 @@
-import { ClientSettingsPatch } from "./settings.ts";
 import { describe, expect, it } from "vite-plus/test";
 
 import * as Schema from "effect/Schema";
@@ -26,7 +25,6 @@ import {
   withIdleCompaction,
 } from "./settings.ts";
 import { PROJECT_SCOPED_SERVER_SETTING_KEYS } from "./settings.ts";
-const decodeClientSettingsPatch = Schema.decodeUnknownSync(ClientSettingsPatch);
 
 const decodeClientSettings = Schema.decodeUnknownSync(ClientSettingsSchema);
 
@@ -147,23 +145,23 @@ describe("storage cleanup settings", () => {
 });
 
 describe("ClientSettings rich text composer", () => {
-  it("keeps math opt-in and preserves its preference through patches and persistence", () => {
+  it("keeps math opt-in and preserves its preference through persistence", () => {
     expect(decodeClientSettings({}).mathRenderingEnabled).toBe(false);
     for (const mathRenderingEnabled of [true, false]) {
       const preference = { mathRenderingEnabled };
-      expect(decodeClientSettingsPatch(preference)).toEqual(preference);
+      expect(decodeClientSettings(preference).mathRenderingEnabled).toBe(mathRenderingEnabled);
       expect(encodeClientSettings(decodeClientSettings(preference))).toMatchObject(preference);
     }
-    expect(() => decodeClientSettingsPatch({ mathRenderingEnabled: "yes" })).toThrow();
+    expect(() => decodeClientSettings({ mathRenderingEnabled: "yes" })).toThrow();
   });
   it("enables rich text for new and existing settings without a saved preference", () => {
     expect(decodeClientSettings({}).composerRichTextEnabled).toBe(true);
     expect(decodeClientSettings({ sendShortcut: "mod-enter" }).composerRichTextEnabled).toBe(true);
   });
 
-  it("preserves an explicit opt-out through patches and persistence", () => {
+  it("preserves an explicit opt-out through persistence", () => {
     const preference = { composerRichTextEnabled: false };
-    expect(decodeClientSettingsPatch(preference)).toEqual(preference);
+    expect(decodeClientSettings(preference).composerRichTextEnabled).toBe(false);
     expect(encodeClientSettings(decodeClientSettings(preference))).toMatchObject(preference);
   });
 });
@@ -439,21 +437,17 @@ describe("voice settings", () => {
     expect(decodeClientSettings({}).speechSilenceFiltering).toBe(true);
     expect(decodeClientSettings({}).speechStreaming).toBe(true);
     expect(decodeClientSettings({ speechStreaming: false }).speechStreaming).toBe(false);
-    expect(decodeClientSettingsPatch({ speechStreaming: false })).toEqual({
-      speechStreaming: false,
-    });
-    expect(decodeClientSettingsPatch({ speechSilenceFiltering: false })).toEqual({
-      speechSilenceFiltering: false,
-    });
+    expect(decodeClientSettings({ speechSilenceFiltering: false }).speechSilenceFiltering).toBe(
+      false,
+    );
     for (const key of Object.keys(imported)) {
       expect(decodeClientSettings(imported)).not.toHaveProperty(key);
-      expect(decodeClientSettingsPatch(imported)).not.toHaveProperty(key);
     }
   });
 
   it("keeps the correction cue personal and project vocabulary on the environment", () => {
     expect(decodeClientSettings({}).speechCorrectionWord).toBe("");
-    expect(() => decodeClientSettingsPatch({ speechCorrectionWord: "x".repeat(51) })).toThrow();
+    expect(() => decodeClientSettings({ speechCorrectionWord: "x".repeat(51) })).toThrow();
     expect(DEFAULT_SERVER_SETTINGS.speechProjectCustomWords).toEqual([]);
     expect(PROJECT_SCOPED_SERVER_SETTING_KEYS).toContain("speechProjectCustomWords");
   });

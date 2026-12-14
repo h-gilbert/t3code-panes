@@ -8,7 +8,13 @@ import { DeviceMiniPlayer } from "./DeviceMiniPlayer";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { FILL_PREVIEW_VIEWPORT, type ScopedThreadRef } from "@t3tools/contracts";
 import { Maximize2Icon, Minimize2Icon, PictureInPicture2, XIcon } from "lucide-react";
-import { type PointerEvent as ReactPointerEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+  type PointerEvent as ReactPointerEvent,
+  use,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { commitBrowserViewportChange } from "~/browser/browserViewportActions";
 import type { BrowserViewportResizeDirection } from "~/browser/browserViewportLayout";
@@ -22,9 +28,12 @@ import { useRendersServerTabNatively } from "~/browser/previewRuntime";
 import { ServerBrowserSurface } from "~/browser/ServerBrowserSurface";
 import { Button } from "~/components/ui/button";
 import { toastManager } from "~/components/ui/toast";
-import { useThreadPreviewState } from "~/previewStateStore";
+import { OwnerWindowContext } from "~/lib/ownerWindow";
+import { useThreadPreviewState, whenPreviewTabKnown } from "~/previewStateStore";
 import {
+  browserMiniPlayerSource,
   previewMiniPlayerSourceKey,
+  previewMiniPlayerSourceThreadRef,
   type PreviewMiniPlayerState,
   selectThreadPreviewMiniPlayer,
   usePreviewMiniPlayerStore,
@@ -116,11 +125,25 @@ const RESIZE_HANDLES: ReadonlyArray<{
 interface BrowserProps {
   readonly threadRef: ScopedThreadRef;
   readonly tabId: string;
+  readonly miniPlayer: PreviewMiniPlayerState;
 }
 
-function BrowserMiniPlayer({ threadRef, tabId }: BrowserProps) {
+function BrowserMiniPlayer({
+  threadRef: hostRef,
+  tabId,
+  miniPlayer: initialMiniPlayer,
+}: BrowserProps) {
   const gt = useGT();
   const resolve = useMessages();
+  const view = use(OwnerWindowContext) ?? (typeof window === "undefined" ? null : window);
+  const miniPlayer = usePreviewMiniPlayerStore((state) =>
+    selectThreadPreviewMiniPlayer(state.byThreadKey, hostRef),
+  );
+  const threadRef = previewMiniPlayerSourceThreadRef(
+    hostRef,
+    (miniPlayer ?? initialMiniPlayer).source,
+  );
+  const foreign = threadRef !== hostRef;
   const httpBaseUrl = useEnvironmentHttpBaseUrl(threadRef.environmentId);
   const [anchorLayout, setAnchorLayout] = useState(0);
   const rootRef = useRef<HTMLElement | null>(null);
@@ -129,11 +152,8 @@ function BrowserMiniPlayer({ threadRef, tabId }: BrowserProps) {
   const pendingPositionRef = useRef<{ x: number; y: number } | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const resizeRef = useRef<ResizeState | null>(null);
-  const miniPlayer = usePreviewMiniPlayerStore((state) =>
-    selectThreadPreviewMiniPlayer(state.byThreadKey, threadRef),
-  );
   const inFront = usePreviewMiniPlayerStore(
-    (state) => state.frontThreadKey === scopedThreadKey(threadRef),
+    (state) => state.frontThreadKey === scopedThreadKey(hostRef),
   );
   const windowLayer = inFront ? 120 : 110;
   const previewState = useThreadPreviewState(threadRef);
@@ -169,7 +189,7 @@ function BrowserMiniPlayer({ threadRef, tabId }: BrowserProps) {
     reportFailure: false,
   });
   const closeBrowser = () => {
-    usePreviewMiniPlayerStore.getState().close(threadRef);
+    usePreviewMiniPlayerStore.getState().close(hostRef);
     void closePreviewSession({
       closePreview,
       snapshot,
@@ -196,17 +216,17 @@ function BrowserMiniPlayer({ threadRef, tabId }: BrowserProps) {
 
   const toggleMaximized = () => {
     if (compact && !maximized) resetViewportToWindow();
-    usePreviewMiniPlayerStore.getState().setMaximized(threadRef, tabId, !maximized);
+    usePreviewMiniPlayerStore.getState().setMaximized(hostRef, tabId, !maximized);
   };
 
   const toggleFloating = () => {
     const store = usePreviewMiniPlayerStore.getState();
     if (compact && !floating) resetViewportToWindow();
     if (!floating && !miniPlayer?.size) {
-      store.resize(threadRef, tabId, { width: 800, height: 560 });
+      store.resize(hostRef, tabId, { width: 800, height: 560 });
     }
-    store.setFloating(threadRef, tabId, !floating);
-    store.setMaximized(threadRef, tabId, false);
+    store.setFloating(hostRef, tabId, !floating);
+    store.setMaximized(hostRef, tabId, false);
   };
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Observe the pane anchor DOM size for compact preview placement.
@@ -218,14 +238,14 @@ function BrowserMiniPlayer({ threadRef, tabId }: BrowserProps) {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Clamp the floating window to the browser viewport on resize.
   useLayoutEffect(() => {
-    if (!floating || maximized || !hasPreview) return;
+    if (!floating || maximized || !hasPreview || !view) return;
     const clampAndMove = () => {
       const root = rootRef.current;
       if (!root) return;
-      const container = { width: window.innerWidth, height: window.innerHeight };
+      const container = { width: view.innerWidth, height: view.innerHeight };
       const current = selectThreadPreviewMiniPlayer(
         usePreviewMiniPlayerStore.getState().byThreadKey,
-        threadRef,
+        hostRef,
       );
       const nextSize = clampPreviewMiniPlayerSize(
         current?.size ?? PREVIEW_MINI_PLAYER_DEFAULT_SIZE,
@@ -240,26 +260,27 @@ function BrowserMiniPlayer({ threadRef, tabId }: BrowserProps) {
         container,
         nextSize,
       );
-      usePreviewMiniPlayerStore.getState().resize(threadRef, tabId, nextSize);
-      usePreviewMiniPlayerStore.getState().move(threadRef, tabId, nextPosition);
+      usePreviewMiniPlayerStore.getState().resize(hostRef, tabId, nextSize);
+      usePreviewMiniPlayerStore.getState().move(hostRef, tabId, nextPosition);
     };
     clampAndMove();
-    window.addEventListener("resize", clampAndMove);
-    return () => window.removeEventListener("resize", clampAndMove);
-  }, [floating, hasPreview, maximized, tabId, threadRef]);
+    view.addEventListener("resize", clampAndMove);
+    return () => view.removeEventListener("resize", clampAndMove);
+  }, [floating, hasPreview, hostRef, maximized, tabId, view]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Cancel pending browser animation frames when the drag surface changes or unmounts.
   useLayoutEffect(
     () => {
       return () => {
-        if (dragFrameRef.current !== null) cancelAnimationFrame(dragFrameRef.current);
+        if (dragFrameRef.current !== null)
+          (view ?? window).cancelAnimationFrame(dragFrameRef.current);
         dragFrameRef.current = null;
         pendingPositionRef.current = null;
         dragRef.current = null;
       };
     },
     // eslint-disable-next-line react/exhaustive-effect-dependencies -- Changing the surface or its presentation must cancel the previous drag even before another pointer event.
-    [tabId, threadRef, floating, maximized],
+    [tabId, hostRef, floating, maximized, view],
   );
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -276,8 +297,8 @@ function BrowserMiniPlayer({ threadRef, tabId }: BrowserProps) {
       playerY: rootRect.top,
       width: rootRect.width,
       height: rootRect.height,
-      containerWidth: window.innerWidth,
-      containerHeight: window.innerHeight,
+      containerWidth: view?.innerWidth ?? 0,
+      containerHeight: view?.innerHeight ?? 0,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
     event.preventDefault();
@@ -300,22 +321,22 @@ function BrowserMiniPlayer({ threadRef, tabId }: BrowserProps) {
     );
     pendingPositionRef.current = next;
     if (dragFrameRef.current !== null) return;
-    dragFrameRef.current = requestAnimationFrame(() => {
+    dragFrameRef.current = (view ?? window).requestAnimationFrame(() => {
       dragFrameRef.current = null;
       const pending = pendingPositionRef.current;
       pendingPositionRef.current = null;
-      if (pending) usePreviewMiniPlayerStore.getState().move(threadRef, tabId, pending);
+      if (pending) usePreviewMiniPlayerStore.getState().move(hostRef, tabId, pending);
     });
   };
 
   const endDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (dragRef.current?.pointerId !== event.pointerId) return;
     dragRef.current = null;
-    if (dragFrameRef.current !== null) cancelAnimationFrame(dragFrameRef.current);
+    if (dragFrameRef.current !== null) (view ?? window).cancelAnimationFrame(dragFrameRef.current);
     dragFrameRef.current = null;
     const pending = pendingPositionRef.current;
     pendingPositionRef.current = null;
-    if (pending) usePreviewMiniPlayerStore.getState().move(threadRef, tabId, pending);
+    if (pending) usePreviewMiniPlayerStore.getState().move(hostRef, tabId, pending);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
@@ -358,11 +379,11 @@ function BrowserMiniPlayer({ threadRef, tabId }: BrowserProps) {
       start: { x: resize.playerX, y: resize.playerY, width: resize.width, height: resize.height },
       direction: resize.direction,
       delta: { x: event.clientX - resize.pointerX, y: event.clientY - resize.pointerY },
-      container: { width: window.innerWidth, height: window.innerHeight },
+      container: { width: view?.innerWidth ?? 0, height: view?.innerHeight ?? 0 },
     });
     const store = usePreviewMiniPlayerStore.getState();
-    store.resize(threadRef, tabId, { width: next.width, height: next.height });
-    store.move(threadRef, tabId, { x: next.x, y: next.y });
+    store.resize(hostRef, tabId, { width: next.width, height: next.height });
+    store.move(hostRef, tabId, { x: next.x, y: next.y });
   };
 
   const endResize = (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -383,7 +404,7 @@ function BrowserMiniPlayer({ threadRef, tabId }: BrowserProps) {
       data-preview-mini-player={tabId}
       data-preview-presentation={maximized ? "fullscreen" : floating ? "window" : "mini"}
       onPointerDownCapture={() => {
-        if (!compact) usePreviewMiniPlayerStore.getState().bringToFront(threadRef);
+        if (!compact) usePreviewMiniPlayerStore.getState().bringToFront(hostRef);
       }}
       className={
         maximized
@@ -440,7 +461,13 @@ function BrowserMiniPlayer({ threadRef, tabId }: BrowserProps) {
             value={tabId}
             className="min-w-0 flex-1 truncate bg-transparent pl-1 text-2xs text-muted-foreground outline-none"
             onPointerDown={(event) => event.stopPropagation()}
-            onChange={(event) => showBrowserInset(threadRef, event.target.value)}
+            onChange={(event) =>
+              foreign
+                ? usePreviewMiniPlayerStore
+                    .getState()
+                    .open(hostRef, browserMiniPlayerSource(event.target.value, threadRef.threadId))
+                : showBrowserInset(hostRef, event.target.value)
+            }
           >
             {Object.values(previewState.sessions).map((session) => (
               <option key={session.tabId} value={session.tabId}>
@@ -541,7 +568,15 @@ function BrowserMiniPlayer({ threadRef, tabId }: BrowserProps) {
               // The inset scales the page down; resizing it would reflow the page to phone width.
               followSize={false}
               controlPosition="bottom"
-              onPopup={(popupTabId) => showPreviewPopup(threadRef, popupTabId, "floating")}
+              onPopup={(popupTabId) =>
+                foreign
+                  ? whenPreviewTabKnown(threadRef, popupTabId, () =>
+                      usePreviewMiniPlayerStore
+                        .getState()
+                        .open(hostRef, browserMiniPlayerSource(popupTabId, threadRef.threadId)),
+                    )
+                  : showPreviewPopup(threadRef, popupTabId, "floating")
+              }
               className="size-full"
             />
           </div>
@@ -612,7 +647,12 @@ export function ThreadPreviewMiniPlayer({
 }) {
   const { source } = miniPlayer;
   return source.kind === "browser" ? (
-    <BrowserMiniPlayer key={source.tabId} threadRef={threadRef} tabId={source.tabId} />
+    <BrowserMiniPlayer
+      key={source.tabId}
+      threadRef={threadRef}
+      tabId={source.tabId}
+      miniPlayer={miniPlayer}
+    />
   ) : (
     <DeviceMiniPlayer
       key={previewMiniPlayerSourceKey(source)}

@@ -33,6 +33,7 @@ import * as DesktopManagedPolicy from "../../app/DesktopManagedPolicy.ts";
 import * as DesktopWslEnvironment from "../../wsl/DesktopWslEnvironment.ts";
 import * as ElectronDialog from "../../electron/ElectronDialog.ts";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
+import * as DesktopWindow from "../../window/DesktopWindow.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 import {
@@ -493,9 +494,14 @@ describe("pasteAsText", () => {
         assert.equal(paste.mock.calls.length, 1);
       }).pipe(
         Effect.provide(
-          Layer.mock(ElectronWindow.ElectronWindow)({
-            main: Effect.succeedSome(window),
-          }),
+          Layer.mergeAll(
+            Layer.mock(ElectronWindow.ElectronWindow)({
+              main: Effect.succeedSome(window),
+            }),
+            Layer.mock(DesktopWindow.DesktopWindow)({
+              threadPopout: () => Effect.succeedNone,
+            }),
+          ),
         ),
       );
     },
@@ -523,7 +529,14 @@ describe("pasteAsText", () => {
       yield* pasteAsText.handler(undefined, { sender: { id: 73 } });
       assert.equal(paste.mock.calls.length, 1);
     }).pipe(
-      Effect.provide(Layer.mock(ElectronWindow.ElectronWindow)({ main: Effect.succeedSome(main) })),
+      Effect.provide(
+        Layer.mergeAll(
+          Layer.mock(ElectronWindow.ElectronWindow)({ main: Effect.succeedSome(main) }),
+          Layer.mock(DesktopWindow.DesktopWindow)({
+            threadPopout: () => Effect.succeedNone,
+          }),
+        ),
+      ),
     );
   });
 });
@@ -652,6 +665,7 @@ describe("readMedia", () => {
       );
       const main = {
         webContents: { id: 1, session: { fetch } },
+        isDestroyed: () => false,
       } as unknown as Electron.BrowserWindow;
 
       const result = yield* readMedia

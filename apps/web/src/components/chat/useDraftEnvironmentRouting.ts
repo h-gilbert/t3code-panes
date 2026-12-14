@@ -162,7 +162,13 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
   });
   const readRefs = useAtomCommand(vcsEnvironment.readRefs, { reportFailure: false });
   const { openScratchProject } = useScratchProject();
-  const needsLoadBalancing = automaticEnvironment && !draftThread?.loadBalancedEnvironmentId;
+  const balancedId = draftThread?.loadBalancedEnvironmentId;
+  const needsLoadBalancing =
+    automaticEnvironment &&
+    (!balancedId ||
+      (!composerHasAttachments &&
+        !draftThread?.promotedTo &&
+        environmentById.get(balancedId)?.connection.phase !== "connected"));
   const loadBalancingCandidates = automaticEnvironment
     ? logicalProjectEnvironments
         .filter((candidate) => {
@@ -470,7 +476,12 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
     environmentChangeRef.current = null;
     setBusyEnvironmentChange(null);
     loadBalancing.refresh(
-      logicalProjectEnvironments.map((environment) => environment.environmentId),
+      logicalProjectEnvironments
+        .filter(
+          ({ environmentId }) =>
+            environmentById.get(environmentId)?.connection.phase === "connected",
+        )
+        .map(({ environmentId }) => environmentId),
     );
     const draft = getDraftSession(draftId);
     setDraftThreadContext(draftId, {
@@ -482,7 +493,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
   };
   const onAutoEnvironmentStable = useStableCallback(onAutoEnvironment);
   const autoEnvironmentLabel = automaticEnvironment
-    ? draftThread?.loadBalancedEnvironmentId
+    ? !needsLoadBalancing
       ? gt`Auto balance`
       : loadBalancing.pending
         ? gt`Checking machines…`

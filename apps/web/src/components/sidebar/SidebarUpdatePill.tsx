@@ -1,13 +1,16 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
 import { type DesktopBridge, type DesktopUpdateState } from "@t3tools/contracts";
-import { TriangleAlertIcon } from "lucide-react";
+import { desktopDownloadPage } from "@t3tools/shared/cliRelease";
+import * as Schema from "effect/Schema";
+import { ArrowUpCircleIcon, TriangleAlertIcon } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { type ComponentProps, type ReactNode, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { isElectron } from "../../env";
 import { m } from "../../i18n/messages";
+import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { cn } from "../../lib/utils";
 import { ensureLocalApi } from "../../localApi";
@@ -25,6 +28,7 @@ import {
   getDesktopUpdateInstallConfirmationMessage,
   installDesktopUpdate,
   isDesktopUpdateButtonDisabled,
+  manualUpdateGuidance,
   resolveDesktopUpdateButtonAction,
   shouldShowArm64IntelBuildWarning,
   shouldToastDesktopUpdateActionResult,
@@ -33,7 +37,14 @@ import { showDesktopUpdateDownloadedToast } from "../desktopUpdate.toast";
 import { useDesktopUpdateServers } from "../useDesktopUpdateServers";
 import { useCheckProviderUpdates } from "../ProviderUpdatesAction";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
-import { Popover, PopoverCreateHandle, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { Button } from "../ui/button";
+import {
+  Popover,
+  PopoverCreateHandle,
+  PopoverPopup,
+  PopoverTitle,
+  PopoverTrigger,
+} from "../ui/popover";
 import { SidebarMenuItem } from "../ui/sidebar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
@@ -199,6 +210,52 @@ export async function installLocalUpdate(
   }
 }
 
+function ManualUpdateNotice({
+  version,
+  channel,
+}: {
+  version: string;
+  channel: DesktopUpdateState["channel"];
+}) {
+  const gt = useGT();
+  const messages = useMessages();
+  const [dismissed, dismiss] = useLocalStorage("t3code:dismissed-manual-update", "", Schema.String);
+  if (dismissed === version) return null;
+  const title = gt`Update ${{ version }} available`;
+  return (
+    <SidebarMenuItem data-sidebar-update="" className="ms-auto shrink-0">
+      <Popover>
+        <PopoverTrigger
+          render={
+            <Button
+              variant="warning-outline"
+              size="icon-sm-pill"
+              aria-label={gt`Manual update required`}
+            />
+          }
+        >
+          <ArrowUpCircleIcon />
+        </PopoverTrigger>
+        <PopoverPopup side="top" align="end" width="md">
+          <PopoverTitle>{title}</PopoverTitle>
+          <p className="mt-2 text-sm text-muted-foreground">{messages(manualUpdateGuidance)}</p>
+          <div className="mt-3 flex justify-end gap-2">
+            <Button size="sm" variant="ghost" onClick={() => dismiss(version)}>
+              <T>Dismiss</T>
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => void ensureLocalApi().shell.openExternal(desktopDownloadPage(channel))}
+            >
+              <T>Open downloads</T>
+            </Button>
+          </div>
+        </PopoverPopup>
+      </Popover>
+    </SidebarMenuItem>
+  );
+}
+
 export function SidebarUpdatePill() {
   return <SidebarUpdateControl />;
 }
@@ -225,7 +282,7 @@ function SidebarUpdateControl({ overlay = false }: { readonly overlay?: boolean 
   const releaseNotesTriggerId = useId();
   const prefersReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
 
-  const updateStatus = state?.status;
+  const updateStatus = state?.enabled ? state.status : undefined;
   const [isCheckAnimationLatched, setIsCheckAnimationLatched] = useState(
     () => !prefersReducedMotion && updateStatus === "checking",
   );
@@ -259,7 +316,7 @@ function SidebarUpdateControl({ overlay = false }: { readonly overlay?: boolean 
   const isRunningEverything = run !== null;
   const showCheckIcon = shouldShowDesktopUpdateCheckIcon({
     isAnimationLatched: isCheckAnimationLatched,
-    isChecking: state?.status === "checking" || isCheckingProviders,
+    isChecking: updateStatus === "checking" || isCheckingProviders,
     prefersReducedMotion,
   });
   const { iconStatus, showUpdateDetails, showUpdateIconState } = resolveSidebarUpdatePresentation({
@@ -433,7 +490,7 @@ function SidebarUpdateControl({ overlay = false }: { readonly overlay?: boolean 
   const handleCheckAnimationIteration = () => {
     setIsCheckAnimationLatched(
       shouldContinueDesktopUpdateCheckAnimation({
-        isChecking: state?.status === "checking" || isCheckingProviders,
+        isChecking: updateStatus === "checking" || isCheckingProviders,
         prefersReducedMotion,
       }),
     );
@@ -446,7 +503,7 @@ function SidebarUpdateControl({ overlay = false }: { readonly overlay?: boolean 
     "shrink-0",
     overlay
       ? "pointer-events-auto max-w-[calc(100%-1.5rem)] rounded-full border border-border bg-background shadow-lg [-webkit-app-region:no-drag]"
-      : "ml-auto",
+      : "ms-auto [[data-sidebar-update]+&]:ms-0",
   );
   const overlayLabel = isDownloading
     ? state?.downloadPercent == null
@@ -457,6 +514,8 @@ function SidebarUpdateControl({ overlay = false }: { readonly overlay?: boolean 
       : action === "install"
         ? gt`Restart to update`
         : gt`Download update`;
+  const manualVersion =
+    state?.status === "manual" && !updatesDenial ? state.availableVersion : null;
   const confirmDialog = (
     <UpdateEverythingDialog
       open={isConfirmingEverything}
@@ -465,6 +524,11 @@ function SidebarUpdateControl({ overlay = false }: { readonly overlay?: boolean 
       serversOnly={localUpdateVersion === null}
       providerCount={everything.providerCount}
       rows={everything.rows}
+      notes={
+        manualVersion
+          ? [gt`Update T3 Code to ${{ version: manualVersion }} manually on this machine.`]
+          : []
+      }
       restarts={everything.restarts}
       checking={providerCheck === "dialog"}
       onConfirm={() => void runEverything()}
@@ -473,7 +537,7 @@ function SidebarUpdateControl({ overlay = false }: { readonly overlay?: boolean 
 
   const canShowIdleDesktopUpdate =
     isElectron &&
-    state !== null &&
+    state?.enabled === true &&
     getDesktopUpdateDisabledReason(state, updatesDenial, messages) === null;
 
   let control: ReactNode = null;
@@ -497,6 +561,7 @@ function SidebarUpdateControl({ overlay = false }: { readonly overlay?: boolean 
             : { status: "waiting" };
       control = (
         <Container
+          data-sidebar-update={overlay ? undefined : ""}
           className={cn(
             containerClassName,
             "@container/sidebar-update flex min-w-8",
@@ -581,7 +646,7 @@ function SidebarUpdateControl({ overlay = false }: { readonly overlay?: boolean 
       );
 
       control = (
-        <Container className={containerClassName}>
+        <Container data-sidebar-update={overlay ? undefined : ""} className={containerClassName}>
           <Popover
             handle={releaseNotesPopoverHandle}
             open={releaseNotesOpen && showReleaseNotesPopover}
@@ -660,6 +725,9 @@ function SidebarUpdateControl({ overlay = false }: { readonly overlay?: boolean 
 
   return (
     <>
+      {!overlay && manualVersion && state && !run ? (
+        <ManualUpdateNotice version={manualVersion} channel={state.channel} />
+      ) : null}
       {control}
       {confirmDialog}
     </>

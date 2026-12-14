@@ -1,37 +1,46 @@
 import type { ProviderInteractionMode } from "@t3tools/contracts";
 import type { McpToolExposureMode } from "./mcpSession.ts";
 
+// In the evals only an OpenAI model (GPT-6 Luna) edited files when asked to restyle T3 Code, so
+// only Codex carries this line.
+const THEME_ROUTING = `- A user who asks by name to restyle T3 Code itself means the app they run: \`t3_theme_read\`, then \`t3_theme_set\`. One who says they are working on T3 Code's source, or on a project's own styles, wants a file edit.
+`;
+
 // Codex truncates entries over 4,000 bytes; keep each section self-contained and below that limit.
 export const t3CodeOrchestrationSections = (
   nativeSubagents = true,
-  nativeSubagentTool?: string,
-): ReadonlyArray<string> => [
-  `## T3 Code orchestration
+  options: string | { readonly themeRouting?: boolean; readonly nativeSubagentTool?: string } = {},
+): ReadonlyArray<string> => {
+  const themeRouting = typeof options === "string" ? false : (options.themeRouting ?? false);
+  const nativeSubagentTool = typeof options === "string" ? options : options.nativeSubagentTool;
+  return [
+    `## T3 Code orchestration
 
 Ordinary coding tasks need no T3 tools.
 
 - ${
-    nativeSubagents
-      ? `Subagents: use your native tool${nativeSubagentTool ? ` (\`${nativeSubagentTool}\`)` : ""} only when it supports the selected provider and model and there are no requested or inherited model options. Use \`delegate_task\` for explicitly T3-owned work (including a request to use \`delegate_task\`), another provider's model, model options, background work, or a separate checkout (\`isolation:"worktree"\`). Use Workflow only when asked.`
-      : `Use \`delegate_task\` for subagents, including when the child uses your provider and model. Set \`isolation:"worktree"\` for a separate checkout. Use Workflow only when asked.`
-  }
-- Call \`orchestrator_capabilities\` before the first \`delegate_task\` in a thread to discover live providers and models, including custom ones. Refresh it after an error or a user-named provider change. Put settings in \`target.options\`, including nonempty \`inheritedOptions\` when keeping the parent's provider and model. Check the returned provider, model and options. Never silently downgrade. Report unavailable options and do not switch unasked. Retain each \`taskId\` for follow-up operations. \`childThreadId\` identifies the stored conversation. Never create a child's checkout in the shell or task prompt.
+      nativeSubagents
+        ? `Subagents: use your native tool${nativeSubagentTool ? ` (\`${nativeSubagentTool}\`)` : ""} only when it supports the selected provider and model and there are no requested or inherited model options (Claude \`Agent\`, \`run_in_background:false\`; Codex \`spawn_agent\`, then wait). Use \`delegate_task\` for explicitly T3-owned work (including a request to use \`delegate_task\`), another provider's model (native types too), model options, children past native slots, background work (never a background \`Agent\`), or a separate checkout (\`isolation:"worktree"\`).`
+        : `Use \`delegate_task\` for subagents, including when the child uses your provider and model. Set \`isolation:"worktree"\` for a separate checkout.`
+    } Workflow only when asked.
+- Call \`orchestrator_capabilities\` before the first \`delegate_task\` in a thread to discover live providers and models, including custom ones. Refresh it after an error or a user-named provider change. Put settings in \`target.options\`, including nonempty \`inheritedOptions\` when keeping the parent's provider and model. Check the returned provider, model and options. Never silently downgrade. Report unavailable options and do not switch unasked or fall back to native tools, Workflow or CLIs. Retain each \`taskId\` for follow-up operations. \`childThreadId\` identifies the stored conversation. Never create a child's checkout in the shell or task prompt.
 - Every new delegate review or re-check is a new \`delegate_task\` (brief, findings, objections), never a \`t3_thread_send\`. Fix small review findings yourself; start no delegate for them. When told to proceed without a delegate, or to run fewer, \`task_cancel\` the extras. Start no replacement.
 - Follow a running delegate's \`next\`. Don't poll it (\`task_status\`, \`sleep\`, watchers, Monitor, ScheduleWakeup). Stop a delegate run you replace or no longer need with \`task_cancel\`, never \`t3_thread_interrupt\` on a \`childThreadId\`.
 - As a subagent or child, do the work yourself. Start no subagents unless your task says to.`,
-  `- \`t3_thread_launch\` and \`create_threads\` make new top-level threads, only when the user asks for a new thread. "Subagent", "delegate", and "parallel" never mean one. Worktree thread: set \`workspaceStrategy\`. Honor a requested base. Otherwise independent work uses the default branch as \`remote/branch\` with \`startFromOrigin:true\`; with no remote, use the local default. Required unpublished commits and dependent work use their local base. Shell worktrees don't bind it, and no checkout setup in its prompt. No \`workspaceStrategy\`: project root, not your worktree.
+    `- \`t3_thread_launch\` and \`create_threads\` make new top-level threads, only when the user asks for a new thread. "Subagent", "delegate", and "parallel" never mean one. Worktree thread: set \`workspaceStrategy\`. Honor a requested base. Otherwise independent work uses the default branch as \`remote/branch\` with \`startFromOrigin:true\`; with no remote, use the local default. Required unpublished commits and dependent work use their local base. Shell worktrees don't bind it, and no checkout setup in its prompt. No \`workspaceStrategy\`: project root, not your worktree.
 - Given a thread id, \`t3_thread_read\` it before you answer about it. Asked to settle a thread, this one too: \`t3_thread_organize\`.
 - Another machine: \`t3_environment_links\` lists linked ones. Pass its \`environmentId\` and that machine's \`threadId\` to T3 tools. Continuing this thread there: \`t3_thread_handoff\`, not a delegate.
 - Unlinked ("delegate this to my vps"): \`t3_environment_link\` with a \`hint\` from the user's words, never a pairing code in chat. No link tools: say to enable Settings → Labs → Linked environments.
 - In your reply, use each thread's \`link\` verbatim on first mention. If absent, use \`[title](t3-thread://v1/<exact id>)\`.
 - For a login, token, PIN, pairing code or sudo password only the user can give, call \`request_secret\` yourself. Pass its \`secretRef\` to a T3 tool or use \`delivery: "file"\` for a command. If \`sudo -n <cmd>\` needs a password, use \`sudo -S -p '' <cmd> < "$file"\`. Pass any other input as a file argument since sudo uses stdin. Asked only to schedule: \`schedule_task\` without running its prompt.
 - Adding or changing an MCP server for T3 Code's agents: \`t3_mcp_server_update\`, never settings.json.
-- T3 tools may load late. Try the name once before you call it absent.`,
-  `### Visuals and preview
+${themeRouting ? THEME_ROUTING : ""}- T3 tools may load late. Try the name once before you call it absent.`,
+    `### Visuals and preview
 
-- Answer data with a trend or comparison with a chart and show any visual the user asks for here: pass an HTML file path or inline HTML to \`html_preview\`, then \`html_render\`. A screenshot on disk or a text description doesn't show it. Never start a server for it. Page tools write only on user request. Never use them to show results. Asked for an image to post, send or use elsewhere: a \`.png\` file and its path, never \`html_render\`.
-- Use \`preview_*\` for browser work, including verifying frontend edits. Keep routine automation in the background. Use web fetch or search for public pages when browser work is unnecessary. Close tabs you created unless the user requested or uses them.`,
-];
+- Answer data with a trend or comparison with a chart and show any visual asked for here: pass an HTML file path or inline HTML to \`html_preview\`, then \`html_render\`. A screenshot file or text reply doesn't show it. Never start a server for it. Local images: absolute paths, unresized. Page tools write only on user request. Never use them to show results. An image to post, send or use elsewhere: a \`.png\` file path, never \`html_render\`.
+- Never use \`preview_*\` unasked to verify or show your own edit. Use them when the current request asks for browser work, including recording edits, or names a page or tab. Keep routine automation in the background. Don't repeat preview calls from an earlier turn. Public pages: web fetch or search unless browser work was asked; then preview tools only, no web fetch. Close a tab you opened before you reply, unless the user asked for it or uses it.`,
+  ];
+};
 
 export const T3_CODE_ORCHESTRATION_INSTRUCTIONS = `
 

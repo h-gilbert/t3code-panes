@@ -241,9 +241,8 @@ function resolveWindowOriginPrimaryTarget(): PrimaryEnvironmentTarget {
 }
 
 function resolveDesktopPrimaryTarget(
-  bootstraps?: ReadonlyArray<DesktopEnvironmentBootstrap>,
+  desktopBootstrap: DesktopEnvironmentBootstrap | null = getDesktopLocalEnvironmentBootstrap(),
 ): PrimaryEnvironmentTarget | null {
-  const desktopBootstrap = getDesktopLocalEnvironmentBootstrap(bootstraps);
   if (!desktopBootstrap) {
     return null;
   }
@@ -295,18 +294,15 @@ export function resolvePrimaryEnvironmentHttpUrl(
   return url.toString();
 }
 
-/**
- * Null only for desktop with its local environment disabled; other hosts fall back to page origin.
- * Pass `bootstraps` already read from the bridge to skip another synchronous IPC read.
- */
+/** Null only for desktop with its local environment disabled; other hosts fall back to page origin. */
 export function readPrimaryEnvironmentTarget(
-  bootstraps?: ReadonlyArray<DesktopEnvironmentBootstrap>,
+  desktopBootstrap?: DesktopEnvironmentBootstrap | null,
 ): PrimaryEnvironmentTarget | null {
   if (isLocalEnvironmentDisabled()) {
     return null;
   }
   return (
-    resolveDesktopPrimaryTarget(bootstraps) ??
+    resolveDesktopPrimaryTarget(desktopBootstrap) ??
     resolveConfiguredPrimaryTarget() ??
     resolveWindowOriginPrimaryTarget()
   );

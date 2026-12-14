@@ -17,6 +17,7 @@ import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderL
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
 import * as PubSub from "effect/PubSub";
 import * as ServerConfig from "../config.ts";
+import { ServerSettingsService } from "../serverSettings.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as ProviderRegistry from "./ProviderRegistry.ts";
 import * as Fiber from "effect/Fiber";
@@ -257,8 +258,12 @@ it.effect("a remote policy refresh preserves a newer health result on the regist
         ProviderRegistry.layer.pipe(
           Layer.provide(layerDependencies),
           Layer.provide(
-            Layer.mock(ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator)({}),
+            Layer.succeed(
+              ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator,
+              {} as ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator["Service"],
+            ),
           ),
+          Layer.provide(ServerSettingsService.layerTest()),
         ),
       ),
       // A login shell that prints nothing, so the refresh never takes PATH from the developer's profile.
