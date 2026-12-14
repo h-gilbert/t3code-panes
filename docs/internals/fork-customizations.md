@@ -218,6 +218,10 @@ on the send button (`ComposerPrimaryActions`).
   `docs/operations/local-ios-updates.md` and its existing policy checks. Send the private
   `ios` origin only when the destination advertises `iosTurnOrigin`; older servers reject
   that value, so use `mobile` there.
+- On compact iOS (iPhone, without split-view columns), switching back to the Chats (`threads`) tab
+  from Usage or another tab must land on the threads list (`Home`) rather than auto-reopening the
+  last viewed thread from the current launch (`workspace-tab-navigation.ts`). Keep split-view column
+  reopening on iPad intact.
 - Secret requests can save a reusable login or token to the environment's credential
   vault, shared through the browser host. Saved values keep their exact bytes; never trim
   them. Upstream's secret-provider references answer one-off secrets only, so credential
