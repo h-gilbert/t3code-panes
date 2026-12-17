@@ -1,7 +1,6 @@
 import * as NetService from "@t3tools/shared/Net";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-// @effect-diagnostics nodeBuiltinImport:off - verifies OS locks across real processes.
-// @effect-diagnostics preferSchemaOverJson:off - quotes trusted literals in a child-process test script.
+// oxlint-disable effecttsgo/node-builtin-import -- verifies OS locks across real processes.
 import { assert, describe, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeServices from "@effect/platform-node/NodeServices";

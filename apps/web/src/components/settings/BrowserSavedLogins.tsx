@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { part, plural, T, useGT, Var } from "gt-react";
+import { useEffect, useEffectEvent, useState } from "react";
 import {
   DEFAULT_BROWSER_PROFILE_ID,
   resolveBrowserProfiles,
@@ -37,6 +38,7 @@ export function BrowserSavedLoginsManager({
   readonly profiles: ReadonlyArray<BrowserProfile>;
   readonly initialEnvironmentId: string;
 }) {
+  const gt = useGT();
   const [environmentId, setEnvironmentId] = useState(initialEnvironmentId);
   const [profileId, setProfileId] = useState<string>(DEFAULT_BROWSER_PROFILE_ID);
   const [saved, setSaved] = useState<ReadonlyArray<DesktopBrowserCredentialSummary>>([]);
@@ -44,6 +46,9 @@ export function BrowserSavedLoginsManager({
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  const reportLoadError = useEffectEvent(() =>
+    setMessage(gt`Could not load saved logins. Try again.`),
+  );
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loads credential metadata from the OS-backed store, without reading passwords
   useEffect(() => {
@@ -58,7 +63,7 @@ export function BrowserSavedLoginsManager({
       () => {
         if (cancelled) return;
         setLoading(false);
-        setMessage("Could not load saved logins. Try again.");
+        reportLoadError();
       },
     );
     return () => {
@@ -68,8 +73,17 @@ export function BrowserSavedLoginsManager({
 
   const scopeLabel = (
     entry: Pick<DesktopBrowserCredentialSummary, "environmentId" | "profile" | "profileId">,
-  ) =>
-    `${environments.find((environment) => environment.environmentId === entry.environmentId)?.label ?? "Unavailable environment"} · ${entry.profile ?? profiles.find((profile) => profile.id === (entry.profileId ?? DEFAULT_BROWSER_PROFILE_ID))?.name ?? "Unavailable profile"}`;
+  ) => {
+    const environmentLabel =
+      environments.find((environment) => environment.environmentId === entry.environmentId)
+        ?.label ?? gt`Unavailable environment`;
+    const profileLabel =
+      entry.profile ??
+      profiles.find((profile) => profile.id === (entry.profileId ?? DEFAULT_BROWSER_PROFILE_ID))
+        ?.name ??
+      gt`Unavailable profile`;
+    return `${environmentLabel} · ${profileLabel}`;
+  };
 
   const addDraft = () => {
     if (!environmentId) return;
@@ -95,7 +109,7 @@ export function BrowserSavedLoginsManager({
     const pending = drafts.filter((row) => row.url || row.username || row.password);
     if (pending.length === 0) return;
     if (pending.some((row) => !row.url.trim() || !row.username.trim() || !row.password)) {
-      setMessage("Enter a website, username and password for each login.");
+      setMessage(gt`Enter a website, username and password for each login.`);
       return;
     }
     const keys = new Set<string>();
@@ -104,7 +118,9 @@ export function BrowserSavedLoginsManager({
       try {
         origin = new URL(row.url.trim()).origin;
       } catch {
-        setMessage("Enter a full website address, such as https://accounts.google.com.");
+        setMessage(
+          gt`Enter a full website address, such as ${{ url: "https://accounts.google.com" }}.`,
+        );
         return;
       }
       const key = JSON.stringify([
@@ -115,7 +131,7 @@ export function BrowserSavedLoginsManager({
         row.username.trim(),
       ]);
       if (keys.has(key)) {
-        setMessage("Keep one password per website and username in each environment and profile.");
+        setMessage(gt`Keep one password per website and username in each environment and profile.`);
         return;
       }
       keys.add(key);
@@ -144,10 +160,11 @@ export function BrowserSavedLoginsManager({
         .filter((row) => !completed.has(row.id))
         .map((row) => ({ ...row, failed: failed.has(row.id) })),
     );
+    const count = successful.length;
     setMessage(
       failed.size
-        ? "Some logins could not be saved. Check their website addresses and try again."
-        : `Saved ${successful.length} login${successful.length === 1 ? "" : "s"}.`,
+        ? gt`Some logins could not be saved. Check their website addresses and try again.`
+        : gt`Saved ${plural({ count }, { one: part`${{ count }} login`, other: part`${{ count }} logins` })}.`,
     );
     setBusy(false);
   };
@@ -159,7 +176,7 @@ export function BrowserSavedLoginsManager({
       () => null,
     );
     if (entries) setSaved(entries);
-    setMessage(entries ? "" : "Could not load saved logins. Try again.");
+    setMessage(entries ? "" : gt`Could not load saved logins. Try again.`);
     setLoading(false);
   };
 
@@ -170,22 +187,29 @@ export function BrowserSavedLoginsManager({
       () => false,
     );
     if (removed) setSaved((entries) => entries.filter((entry) => entry.id !== id));
-    setMessage(removed ? "Login removed." : "Could not remove the login. Try again.");
+    setMessage(removed ? gt`Login removed.` : gt`Could not remove the login. Try again.`);
     setBusy(false);
   };
 
   return (
     <div className="space-y-4 p-3 sm:p-4">
       <p className="text-sm text-muted-foreground">
-        Passwords are encrypted on this computer. Agents can fill them without seeing them. Changes
-        here do not sign you out of websites.
+        <T>
+          Passwords are encrypted on this computer. Agents can fill them without seeing them.
+          Changes here do not sign you out of websites.
+        </T>
       </p>
       <p className="text-sm text-muted-foreground">
-        Use each site's sign-in address, such as https://accounts.google.com for Google.
+        <T>
+          Use each site's sign-in address, such as <Var>{"https://accounts.google.com"}</Var> for
+          Google.
+        </T>
       </p>
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
-          <p className="text-xs text-muted-foreground">New logins available to</p>
+          <p className="text-xs text-muted-foreground">
+            <T>New logins available to</T>
+          </p>
           <Select
             value={environmentId}
             onValueChange={(value) => {
@@ -193,10 +217,10 @@ export function BrowserSavedLoginsManager({
             }}
             disabled={busy}
           >
-            <SelectTrigger aria-label="Environment for new logins">
+            <SelectTrigger aria-label={gt`Environment for new logins`}>
               <SelectValue>
                 {environments.find((environment) => environment.environmentId === environmentId)
-                  ?.label ?? "Choose environment"}
+                  ?.label ?? gt`Choose environment`}
               </SelectValue>
             </SelectTrigger>
             <SelectPopup>
@@ -209,7 +233,9 @@ export function BrowserSavedLoginsManager({
           </Select>
         </div>
         <div className="space-y-1">
-          <p className="text-xs text-muted-foreground">Browser profile</p>
+          <p className="text-xs text-muted-foreground">
+            <T>Browser profile</T>
+          </p>
           <Select
             value={profileId}
             onValueChange={(value) => {
@@ -217,9 +243,9 @@ export function BrowserSavedLoginsManager({
             }}
             disabled={busy}
           >
-            <SelectTrigger aria-label="Profile for new logins">
+            <SelectTrigger aria-label={gt`Profile for new logins`}>
               <SelectValue>
-                {profiles.find((profile) => profile.id === profileId)?.name ?? "Choose profile"}
+                {profiles.find((profile) => profile.id === profileId)?.name ?? gt`Choose profile`}
               </SelectValue>
             </SelectTrigger>
             <SelectPopup>
@@ -234,7 +260,7 @@ export function BrowserSavedLoginsManager({
           </Select>
         </div>
         <Button variant="outline" onClick={addDraft} disabled={busy || loading || !environmentId}>
-          Add login
+          <T>Add login</T>
         </Button>
       </div>
       {drafts.length > 0 && (
@@ -248,11 +274,13 @@ export function BrowserSavedLoginsManager({
           {drafts.map((row, index) => (
             <fieldset key={row.id} disabled={busy} className="space-y-2 rounded-md border p-3">
               <legend className="px-1 text-xs text-muted-foreground">
-                Login {index + 1} · {scopeLabel(row)}
+                <T>
+                  Login <Var>{index + 1}</Var> · <Var>{scopeLabel(row)}</Var>
+                </T>
               </legend>
               <div className="grid gap-2 sm:grid-cols-3">
                 <Input
-                  aria-label={`Website ${index + 1}`}
+                  aria-label={gt`Website ${{ number: index + 1 }}`}
                   placeholder="https://accounts.google.com"
                   value={row.url}
                   disabled={saved.some((entry) => entry.id === row.id)}
@@ -260,16 +288,16 @@ export function BrowserSavedLoginsManager({
                   onChange={(event) => changeDraft(row.id, "url", event.target.value)}
                 />
                 <Input
-                  aria-label={`Username ${index + 1}`}
-                  placeholder="Username or email"
+                  aria-label={gt`Username ${{ number: index + 1 }}`}
+                  placeholder={gt`Username or email`}
                   value={row.username}
                   disabled={saved.some((entry) => entry.id === row.id)}
                   autoComplete="off"
                   onChange={(event) => changeDraft(row.id, "username", event.target.value)}
                 />
                 <Input
-                  aria-label={`Password ${index + 1}`}
-                  placeholder="Password"
+                  aria-label={gt`Password ${{ number: index + 1 }}`}
+                  placeholder={gt`Password`}
                   type="password"
                   autoComplete="new-password"
                   value={row.password}
@@ -279,7 +307,7 @@ export function BrowserSavedLoginsManager({
               <div className="flex items-center justify-between gap-2">
                 {row.failed ? (
                   <p role="alert" className="text-xs text-error">
-                    Could not save this login.
+                    <T>Could not save this login.</T>
                   </p>
                 ) : (
                   <span />
@@ -290,20 +318,22 @@ export function BrowserSavedLoginsManager({
                   type="button"
                   onClick={() => setDrafts((rows) => rows.filter((draft) => draft.id !== row.id))}
                 >
-                  Discard login {index + 1}
+                  <T>
+                    Discard login <Var>{index + 1}</Var>
+                  </T>
                 </Button>
               </div>
             </fieldset>
           ))}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={busy || loading}>
-              {busy ? "Saving…" : "Save all logins"}
+              {busy ? gt`Saving…` : gt`Save all logins`}
             </Button>
             <Button type="button" variant="outline" disabled={busy || loading} onClick={addDraft}>
-              Add another login
+              <T>Add another login</T>
             </Button>
             <Button type="button" variant="outline" disabled={busy} onClick={() => setDrafts([])}>
-              Discard unsaved logins
+              <T>Discard unsaved logins</T>
             </Button>
           </div>
         </form>
@@ -314,18 +344,24 @@ export function BrowserSavedLoginsManager({
         </p>
       )}
       {loading ? (
-        <p className="text-sm text-muted-foreground">Loading saved logins…</p>
+        <p className="text-sm text-muted-foreground">
+          <T>Loading saved logins…</T>
+        </p>
       ) : (
         <>
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-medium">Saved logins ({saved.length})</h3>
+            <h3 className="text-sm font-medium">
+              <T>
+                Saved logins (<Var>{saved.length}</Var>)
+              </T>
+            </h3>
             <Button variant="ghost" size="xs" disabled={busy} onClick={() => void refresh()}>
-              Refresh
+              <T>Refresh</T>
             </Button>
           </div>
           {saved.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              No logins saved yet. Add several above, then save them together.
+              <T>No logins saved yet. Add several above, then save them together.</T>
             </p>
           ) : (
             saved
@@ -367,7 +403,7 @@ export function BrowserSavedLoginsManager({
                         ])
                       }
                     >
-                      Replace password
+                      <T>Replace password</T>
                     </Button>
                     <Button
                       variant="ghost"
@@ -375,7 +411,7 @@ export function BrowserSavedLoginsManager({
                       disabled={busy}
                       onClick={() => void removeSaved(entry.id)}
                     >
-                      Remove
+                      <T>Remove</T>
                     </Button>
                   </div>
                 </div>
@@ -388,6 +424,7 @@ export function BrowserSavedLoginsManager({
 }
 
 export function BrowserSavedLoginsSetting() {
+  const gt = useGT();
   const { environments } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const profiles = resolveBrowserProfiles(
@@ -395,7 +432,7 @@ export function BrowserSavedLoginsSetting() {
   );
   const store = window.desktopBridge?.preview?.browserCredentials;
   return (
-    <SettingsSection id="browser-saved-logins" title="Saved logins">
+    <SettingsSection id="browser-saved-logins" title={gt`Saved logins`}>
       {store ? (
         <BrowserSavedLoginsManager
           store={store}
@@ -405,7 +442,7 @@ export function BrowserSavedLoginsSetting() {
         />
       ) : (
         <p className="p-4 text-sm text-muted-foreground">
-          Open Browser settings in the desktop app to manage encrypted logins.
+          <T>Open Browser settings in the desktop app to manage encrypted logins.</T>
         </p>
       )}
     </SettingsSection>

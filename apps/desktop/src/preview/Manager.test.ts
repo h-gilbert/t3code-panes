@@ -1340,11 +1340,14 @@ describe("PreviewManager", () => {
   );
 
   effectIt.effect.each([
-    ["darwin", true, false, true],
-    ["linux", false, true, true],
+    ["darwin", true, false, "r", "KeyR", true],
+    ["linux", false, true, "r", "KeyR", true],
+    ["linux", false, true, "к", "KeyR", true],
+    ["linux", false, true, "p", "KeyR", false],
+    ["linux", false, true, "'", "KeyR", false],
   ] as const)(
-    "reloads the preview only on the platform refresh chord: %s meta=%s ctrl=%s",
-    ([platform, meta, control, expected]) =>
+    "reloads the preview only on the platform refresh chord: %s meta=%s ctrl=%s key=%s code=%s",
+    ([platform, meta, control, key, code, expected]) =>
       withManager(
         (manager) =>
           Effect.gen(function* () {
@@ -1355,7 +1358,7 @@ describe("PreviewManager", () => {
             const preventDefault = vi.fn();
             preview.listeners.get("before-input-event")!(
               { preventDefault } as never,
-              { type: "keyDown", key: "r", meta, control, shift: false, alt: false } as never,
+              { type: "keyDown", key, code, meta, control, shift: false, alt: false } as never,
             );
             expect(preventDefault).toHaveBeenCalledTimes(expected ? 1 : 0);
             expect(preview.reload).toHaveBeenCalledTimes(expected ? 1 : 0);
@@ -3763,7 +3766,9 @@ describe("PreviewManager", () => {
             expect(listeners.has("focusin")).toBe(true);
             delivered.push(method);
           }
-          return method === "Runtime.evaluate" ? { result: { value: true } } : {};
+          return method === "Runtime.evaluate"
+            ? { result: { type: "object", subtype: "null", value: null } }
+            : {};
         });
         fromId.mockImplementation((id) => (id === renderer.id ? renderer : guest) as never);
         const serverTab = { threadId: "thread-1", tabId: "server-tab-1" };

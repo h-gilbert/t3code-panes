@@ -1,10 +1,10 @@
-import type { ReactNode } from "react";
 import type { ProjectIconColor } from "@t3tools/contracts";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import {
   getProjectFaviconResourceKey,
   isProjectFaviconFallbackUrl,
 } from "@t3tools/shared/projectFavicon";
+import type { ProjectIconOverride, ThreadGroup } from "@t3tools/contracts";
 import {
   BotIcon,
   BookOpenIcon,
@@ -19,6 +19,7 @@ import {
   Globe2Icon,
   ImageIcon,
   Layers3Icon,
+  ListTreeIcon,
   MonitorIcon,
   MusicIcon,
   PackageIcon,
@@ -29,7 +30,7 @@ import {
   TerminalIcon,
   VideoIcon,
 } from "lucide-react";
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { createElement, lazy, Suspense, useState } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import { projectFaviconCache } from "../assets/projectFaviconCache";
@@ -130,29 +131,19 @@ interface ProjectFaviconProps {
 }
 
 function renderExplicitProjectIcon(
-  project: ProjectFaviconProject,
+  icon: ProjectIconOverride | null | undefined,
   className?: string,
 ): ReactNode | null {
-  if (project.projectIcon?.kind === "monogram") {
+  if (icon?.kind === "monogram") {
+    return <ProjectMonogram text={icon.text} color={icon.color} className={className} />;
+  }
+  if (icon?.kind === "emoji") {
     return (
-      <ProjectMonogram
-        text={project.projectIcon.text}
-        color={project.projectIcon.color}
-        className={className}
-      />
+      <ProjectFaviconFallback className={className} icon={FolderCodeIcon} emoji={icon.emoji} />
     );
   }
-  if (project.projectIcon?.kind === "emoji") {
-    return (
-      <ProjectFaviconFallback
-        className={className}
-        icon={FolderCodeIcon}
-        emoji={project.projectIcon.emoji}
-      />
-    );
-  }
-  if (project.projectIcon?.kind === "lucide") {
-    const colorClassName = projectIconColorClassName(project.projectIcon.color);
+  if (icon?.kind === "lucide") {
+    const colorClassName = projectIconColorClassName(icon.color);
     const iconClassName = cn(
       "inline-flex size-3.5 shrink-0 items-center justify-center",
       colorClassName,
@@ -161,10 +152,7 @@ function renderExplicitProjectIcon(
     return (
       <span aria-hidden="true" className={iconClassName}>
         <Suspense fallback={<DynamicProjectIconFallback />}>
-          <LucideProjectIcon
-            name={project.projectIcon.name}
-            className={cn("size-full", colorClassName)}
-          />
+          <LucideProjectIcon name={icon.name} className={cn("size-full", colorClassName)} />
         </Suspense>
       </span>
     );
@@ -173,7 +161,7 @@ function renderExplicitProjectIcon(
 }
 
 export function ProjectFavicon(input: ProjectFaviconProps) {
-  const explicit = renderExplicitProjectIcon(input.project, input.className);
+  const explicit = renderExplicitProjectIcon(input.project.projectIcon, input.className);
   if (explicit !== null) return explicit;
   if (input.defer) return <DeferredAutomaticProjectFavicon {...input} />;
   return <AutomaticProjectFavicon {...input} />;
@@ -184,7 +172,7 @@ function previewProjectIcon(input: ProjectFaviconProps): ReactNode {
     ? [input.project, ...input.fallbackProjects]
     : [input.project];
   for (const candidate of candidates) {
-    const explicit = renderExplicitProjectIcon(candidate, input.className);
+    const explicit = renderExplicitProjectIcon(candidate.projectIcon, input.className);
     if (explicit !== null) return explicit;
     const cached = projectFaviconCache.peek({
       environmentId: candidate.environmentId,
@@ -416,5 +404,17 @@ function ProjectFaviconImage({
         />
       ) : null}
     </>
+  );
+}
+
+export function ProjectIconGlyph(props: { icon: ProjectIconOverride; className: string }) {
+  return renderExplicitProjectIcon(props.icon, props.className);
+}
+
+export function ThreadGroupIcon(props: { icon: ThreadGroup["icon"]; className: string }) {
+  return props.icon ? (
+    <ProjectIconGlyph icon={props.icon} className={props.className} />
+  ) : (
+    <ListTreeIcon className={props.className} />
   );
 }

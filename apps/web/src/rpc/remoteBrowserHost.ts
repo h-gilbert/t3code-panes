@@ -104,7 +104,10 @@ export function remoteBrowserHostAtom(options: {
               Effect.raceFirst(Deferred.await(failed)),
             );
         }),
-      ).pipe(Effect.retry(Schedule.spaced("2 seconds"))),
+      ).pipe(
+        // oxlint-disable-next-line t3code/no-unbounded-retry -- maintains the remote browser host lease across transfer failures until the atom is disposed on unmount
+        Effect.retry(Schedule.spaced("2 seconds")),
+      ),
     )
     .pipe(Atom.setIdleTTL(0));
 }

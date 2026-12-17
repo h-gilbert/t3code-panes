@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Extracts Playwright's installed Node bundle for browser injection.
+// oxlint-disable effecttsgo/node-builtin-import -- Extracts Playwright's installed Node bundle for browser injection.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeModule from "node:module";
 import * as NodePath from "node:path";

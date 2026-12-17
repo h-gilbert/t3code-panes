@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off - This browser screenshot view runs without an Effect runtime.
+/* oxlint-disable effecttsgo/global-date -- This browser screenshot view runs without an Effect runtime */
 import type { DeviceStreamClient, DeviceStreamEvents, DeviceStreamTarget } from "./stream.ts";
 import { withDeviceHubQuery } from "./hubAccess.ts";
 

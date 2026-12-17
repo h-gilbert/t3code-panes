@@ -1,5 +1,6 @@
 import type { ModelSelection, ServerProviderModel } from "@t3tools/contracts";
 import { getProviderOptionCurrentValue, getProviderOptionDescriptors } from "@t3tools/shared/model";
+import { T, useGT, Var } from "gt-react";
 import {
   Menu,
   MenuPopup,
@@ -46,12 +47,16 @@ export function DefaultModelThinkingBudgetPicker(props: {
   onChange: (selection: ModelSelection) => void;
   onClear?: () => void;
 }) {
+  const gt = useGT();
   const descriptors = getDefaultModelThinkingBudgetDescriptors(props.model, props.selection);
   return (
     <Menu open={props.open} onOpenChange={props.onOpenChange}>
       <MenuPopup anchor={props.anchor} align="start" side="right" data-model-picker-content="true">
         <div className="px-2 py-1.5 text-xs text-muted-foreground">
-          Default · {props.model?.shortName ?? props.model?.name ?? props.selection.model}
+          <T>
+            Default ·{" "}
+            <Var>{props.model?.shortName ?? props.model?.name ?? props.selection.model}</Var>
+          </T>
         </div>
         {descriptors.map((descriptor) => {
           const value = getProviderOptionCurrentValue(descriptor);
@@ -59,8 +64,8 @@ export function DefaultModelThinkingBudgetPicker(props: {
             descriptor.type === "select"
               ? descriptor.options
               : [
-                  { id: "true", label: "On" },
-                  { id: "false", label: "Off" },
+                  { id: "true", label: gt`On` },
+                  { id: "false", label: gt`Off` },
                 ];
           return (
             <div key={descriptor.id}>
@@ -94,7 +99,9 @@ export function DefaultModelThinkingBudgetPicker(props: {
         {props.onClear ? (
           <>
             <MenuSeparator />
-            <MenuItem onClick={props.onClear}>Clear default model</MenuItem>
+            <MenuItem onClick={props.onClear}>
+              <T>Clear default model</T>
+            </MenuItem>
           </>
         ) : null}
       </MenuPopup>

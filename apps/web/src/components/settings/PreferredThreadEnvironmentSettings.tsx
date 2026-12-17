@@ -1,3 +1,4 @@
+import { useGT } from "gt-react";
 import { usePrimarySettings, useUpdatePrimarySettings } from "../../hooks/useSettings";
 import type { EnvironmentPresentation } from "../../state/environments";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -8,23 +9,24 @@ export function PreferredThreadEnvironmentSettings({
 }: {
   environments: ReadonlyArray<EnvironmentPresentation>;
 }) {
+  const gt = useGT();
   const preferred = usePrimarySettings((settings) => settings.preferredThreadEnvironmentId);
   const update = useUpdatePrimarySettings();
   const items = [
-    { value: "", label: "No preference" },
+    { value: "", label: gt`No preference` },
     ...environments.map((environment) => ({
       value: environment.environmentId,
       label: environment.label,
     })),
     ...(preferred && !environments.some((environment) => environment.environmentId === preferred)
-      ? [{ value: preferred, label: "Unavailable environment" }]
+      ? [{ value: preferred, label: gt`Unavailable environment` }]
       : []),
   ];
   return (
-    <SettingsSection title="New threads">
+    <SettingsSection title={gt`New threads`}>
       <SettingsRow
-        title="Preferred environment"
-        description="Start new threads here when the project and provider are available. Otherwise use the usual destination. Shared across connected environments; explicit machine choices are preserved."
+        title={gt`Preferred environment`}
+        description={gt`Start new threads here when the project and provider are available. Otherwise use the usual destination. Shared across connected environments; explicit machine choices are preserved.`}
         control={
           <Select
             items={items}
@@ -33,7 +35,7 @@ export function PreferredThreadEnvironmentSettings({
               if (value !== null) update({ preferredThreadEnvironmentId: value || null });
             }}
           >
-            <SelectTrigger aria-label="Preferred environment for new threads">
+            <SelectTrigger aria-label={gt`Preferred environment for new threads`}>
               <SelectValue />
             </SelectTrigger>
             <SelectPopup>

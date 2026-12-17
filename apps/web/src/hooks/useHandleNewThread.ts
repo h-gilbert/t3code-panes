@@ -1,5 +1,4 @@
-import { msg, part, plural } from "gt-react";
-import { m } from "../i18n/messages";
+import { mSource as m, msg, part, plural } from "gt-react";
 import { preferredThreadProject } from "@t3tools/client-runtime/preferred-thread-environment";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import { useCurrentThreadTarget } from "./useCurrentThreadTarget";

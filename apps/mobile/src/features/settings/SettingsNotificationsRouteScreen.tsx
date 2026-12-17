@@ -5,12 +5,10 @@ import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScroll
 import { useAuth } from "@clerk/expo";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import * as Notifications from "expo-notifications";
-import { useNavigation } from "@react-navigation/native";
 import * as Effect from "effect/Effect";
 import { useSyncExternalStore } from "react";
 import { Linking, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { m as resolveMessage } from "../../i18n/messages";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import {
@@ -37,6 +35,7 @@ import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { resolveAgentAwarenessPlatformPresentation } from "./SettingsRouteScreen.logic";
+import { openAccount } from "../layout/account-presentation";
 
 type NotificationStatus = "checking" | "enabled" | "disabled" | "unsupported";
 
@@ -106,7 +105,6 @@ function ConfiguredSettingsNotificationsRouteScreen({
       ? gt`Install a newer app build to enable notifications`
       : agentAwarenessPlatform.subtitle;
   const insets = useSafeAreaInsets();
-  const navigation = useNavigation();
   const notificationStatus = useAtomValue(notificationStatusAtom);
   const setNotificationStatus = useAtomSet(notificationStatusAtom);
   const notificationsReady = useNotificationsReady();
@@ -127,7 +125,7 @@ function ConfiguredSettingsNotificationsRouteScreen({
         Dialog.alert(
           gt`Notifications unavailable`,
           error instanceof Error
-            ? (errorDisplayMessage(error, resolveMessage) ?? error.message)
+            ? (errorDisplayMessage(error, m) ?? error.message)
             : gt`Could not request notification permission.`,
         );
       }
@@ -176,7 +174,7 @@ function ConfiguredSettingsNotificationsRouteScreen({
         { text: gt`Cancel`, style: "cancel" },
         {
           text: gt`Continue`,
-          onPress: () => navigation.navigate("SettingsAuth"),
+          onPress: openAccount,
         },
       ],
     );

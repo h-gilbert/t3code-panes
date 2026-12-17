@@ -51,6 +51,7 @@ export class PeerMcpClient extends Context.Service<
       readonly limits: PeerCallLimits;
       /** Sent when the caller is that environment's remote child, so it can reach its parent. */
       readonly callerThreadId?: ThreadId | undefined;
+      readonly questionCursor?: string | undefined;
       /** The thread here the call is made for, sent as `T3-Sender-Thread`. */
       readonly sender?: OrchestrationV2LinkedSender;
       readonly success: S;
@@ -294,6 +295,9 @@ const make = Effect.gen(function* () {
               ? {}
               : { [McpInvocationContext.CALLER_THREAD_HEADER]: input.callerThreadId }),
             ...senderHeader,
+            ...(input.questionCursor === undefined
+              ? {}
+              : { [McpInvocationContext.QUESTION_CURSOR_HEADER]: input.questionCursor }),
             ...labelHeader,
             "mcp-session-id": sessionId,
             "mcp-protocol-version": PROTOCOL_VERSION,

@@ -19,6 +19,7 @@ interface MarkdownRendererOptions {
 // their rendering component through owner and debug stack references, so only trees are cached.
 const MAX_CACHED_CHARS = 500_000;
 interface Rendered {
+  readonly key: string;
   readonly tree: Root;
 }
 const rendered = new Map<string, Rendered>();
@@ -67,8 +68,9 @@ export function createMarkdownRenderer({
     }
   };
 
-  const parse = (text: string): Rendered => {
-    const key = keyPrefix + text;
+  const parse = (text: string, offset = 0): Rendered => {
+    // Read Aloud addresses the entire reply, even when this tree covers just one block.
+    const key = keyPrefix + offset + "\u0000" + text;
     const cached = rendered.get(key);
     if (cached !== undefined) {
       // Refresh its place in the eviction order.
@@ -77,9 +79,9 @@ export function createMarkdownRenderer({
       return cached;
     }
     const tree = wordsHast(text, markdown);
-    addSpeechOffsets(tree);
+    addSpeechOffsets(tree, offset);
     prepare(tree);
-    return { tree };
+    return { key, tree };
   };
 
   return {
@@ -95,9 +97,8 @@ export function createMarkdownRenderer({
         passKeys: true,
         passNode: true,
       }),
-    remember(text: string, entry: Rendered) {
-      const key = keyPrefix + text;
-      if (!rendered.has(key)) remember(key, entry);
+    remember(entry: Rendered) {
+      if (!rendered.has(entry.key)) remember(entry.key, entry);
     },
   };
 }

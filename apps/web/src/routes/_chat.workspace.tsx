@@ -109,7 +109,7 @@ import {
   useServerConfigs,
   useThreadRefs,
   useThreadShellExists,
-  useThreadShells,
+  useVisibleThreadShells,
   useThreadStatus,
   useThreadTitle,
 } from "../state/entities";
@@ -128,7 +128,7 @@ import { useLogicalProjectEnvironments } from "../hooks/useLogicalProjectEnviron
 import { EnvironmentMachineIcon } from "../components/EnvironmentMachineIcon";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { useThreadActions } from "../hooks/useThreadActions";
-import { m } from "../i18n/messages";
+import { mSource as m } from "gt-react";
 import {
   pickableProjectGroups,
   selectProjectGroupingSettings,
@@ -1146,7 +1146,7 @@ function WorkspacePaneThreadBrowser({
   readonly workspaceKey: string;
   readonly projectGroups: readonly SidebarProjectSnapshot[];
 }) {
-  const threads = useThreadShells();
+  const threads = useVisibleThreadShells();
   const environments = useEnvironmentIdentities();
   const connectedEnvironmentIds = useConnectedEnvironmentIds();
   const serverConfigs = useServerConfigs();

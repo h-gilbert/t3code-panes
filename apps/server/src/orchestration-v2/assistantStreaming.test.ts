@@ -9,7 +9,7 @@ import { assert, it } from "vite-plus/test";
 import { makeAssistantStreamingFilter } from "./assistantStreaming.ts";
 import { expect } from "vite-plus/test";
 
-const message = (text: string, streaming = true): ProviderAdapter.ProviderAdapterV2Event => ({
+const message = (text: string, streaming = true): ProviderAdapter.ProviderAdapterEvent => ({
   type: "message.updated",
   driver: ProviderDriverKind.make("codex"),
   message: {
@@ -32,7 +32,7 @@ const turnItem = (
   text: string,
   streaming = true,
   type: "assistant_message" | "reasoning" = "assistant_message",
-): ProviderAdapter.ProviderAdapterV2Event => ({
+): ProviderAdapter.ProviderAdapterEvent => ({
   type: "turn_item.updated",
   driver: ProviderDriverKind.make("codex"),
   turnItem: {
@@ -98,9 +98,8 @@ const snapshot = (id: string, text: string, streaming: boolean) =>
       createdAt,
       updatedAt: createdAt,
     },
-  }) satisfies ProviderAdapter.ProviderAdapterV2Event;
-
-const shown = (event: ProviderAdapter.ProviderAdapterV2Event | null) =>
+  }) satisfies ProviderAdapter.ProviderAdapterEvent;
+const shown = (event: ProviderAdapter.ProviderAdapterEvent | null) =>
   event?.type === "message.updated" ? event.message.text : null;
 
 const paragraphCases: ReadonlyArray<{

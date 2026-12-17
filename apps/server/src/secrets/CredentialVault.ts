@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Node provides authenticated encryption for the vault.
+// oxlint-disable effecttsgo/node-builtin-import -- Node provides authenticated encryption for the vault.
 import * as NodeCrypto from "node:crypto";
 import {
   CredentialMetadata,

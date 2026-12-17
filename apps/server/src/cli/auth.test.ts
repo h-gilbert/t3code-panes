@@ -15,7 +15,7 @@ import * as TestConsole from "effect/testing/TestConsole";
 import { Command } from "effect/cli";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
-import { cli } from "../binCli.ts";
+import { makeCli } from "../binCli.ts";
 import * as ServerConfig from "../config.ts";
 import { resolveCliAuthConfig } from "./config.ts";
 
@@ -38,7 +38,8 @@ const decodeIssued = Schema.decodeUnknownSync(
     }),
   ),
 );
-const run = (args: ReadonlyArray<string>) => Command.runWith(cli, { version: "0.0.0" })(args);
+const run = (args: ReadonlyArray<string>) =>
+  Effect.flatMap(makeCli({ args }), (cli) => Command.runWith(cli, { version: "0.0.0" })(args));
 const stdout = Effect.gen(function* () {
   return (
     (yield* TestConsole.logLines).findLast((line): line is string => typeof line === "string") ?? ""

@@ -1,38 +1,8 @@
 import type { Dispatch, SetStateAction } from "react";
 
 /**
- * Minimal React hook shim for tests that call components as plain functions
- * instead of mounting a renderer. Slots are keyed by call order, mirroring
- * React's own rules-of-hooks contract, and `useMemoCache` emulates the React
- * Compiler runtime so compiled components can execute unmodified.
- *
- * This module must stay free of runtime `react` imports: it is loaded from
- * inside `vi.mock("react", ...)` factories, and a value import would recurse
- * into the in-progress mock. Wire it up in each test file (mock calls cannot
- * live here because vitest hoists them per test module):
- *
- * ```ts
- * import { reactHookHarness } from "~/test/reactHookHarness";
- *
- * vi.mock("react", async (importOriginal) => {
- *   const actual = await importOriginal<typeof import("react")>();
- *   const { reactHookHarness } = await import("~/test/reactHookHarness");
- *   return {
- *     ...actual,
- *     useCallback: reactHookHarness.useCallback,
- *     useMemo: reactHookHarness.useMemo,
- *     useRef: reactHookHarness.useRef,
- *     useState: reactHookHarness.useState,
- *   };
- * });
- * vi.mock("react/compiler-runtime", async () => {
- *   const { reactHookHarness } = await import("~/test/reactHookHarness");
- *   return { c: reactHookHarness.useMemoCache };
- * });
- * ```
- *
- * Call `beginRender()` before each component invocation and `reset()` in
- * `beforeEach` to drop persisted state between tests.
+ * Minimal hook shim for direct component calls; keep free of runtime `react` imports because
+ * `vi.mock("react", ...)` factories load it. Call `beginRender()` per render and `reset()` between tests.
  */
 function createReactHookHarness() {
   let cursor = 0;

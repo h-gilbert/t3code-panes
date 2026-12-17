@@ -1,9 +1,9 @@
 import type { OrchestrationV2PendingBackgroundTask } from "@t3tools/contracts";
 import { presentPendingBackgroundWork } from "@t3tools/client-runtime/state/thread-execution";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
-import { msg } from "gt-react-native";
+import { mSource, msg } from "gt-react-native";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 
 export interface FloatingStatusAction {
   readonly label: string;
@@ -49,7 +49,7 @@ export function connectionRetryLabel(
     readonly connectionState: EnvironmentConnectionPhase;
     readonly connectionAwaitingApproval?: boolean;
   },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string | null {
   if (input.connectionState === "reconnecting" && input.connectionAwaitingApproval) {
     return resolve(msg("Awaiting device approval"));
@@ -69,7 +69,7 @@ export function connectionFloatingStatus(
     readonly environmentLabel: string | null;
     readonly onReconnect: () => void;
   },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): FloatingWorkingStatus | null {
   const environmentLabel = input.environmentLabel ?? resolve(msg("Environment"));
   const unavailable = (label: string): FloatingWorkingStatus => ({
@@ -106,7 +106,7 @@ export function backgroundFloatingStatus(
     readonly tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>;
     readonly failed: boolean;
   },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ) {
   if (input.failed) return null;
   const work = presentPendingBackgroundWork(input.tasks, resolve);

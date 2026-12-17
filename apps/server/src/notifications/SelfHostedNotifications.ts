@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- APNs requires native HTTP/2 and ES256 P1363 signatures.
+// oxlint-disable effecttsgo/node-builtin-import -- APNs requires native HTTP/2 and ES256 P1363 signatures.
 import * as NodeCrypto from "node:crypto";
 import * as NodeHttp2 from "node:http2";
 

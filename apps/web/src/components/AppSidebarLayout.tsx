@@ -67,6 +67,7 @@ import {
 } from "../panelAnimations";
 import { isElectron } from "../env";
 import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
+import { RecentThreadSwitcher } from "./recentThreads/RecentThreadSwitcher";
 import ThreadSidebar from "./Sidebar";
 import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
 import { isAppModalPage, isSidebarUtilityPage } from "./sidebar/mainAppLocation";
@@ -616,6 +617,7 @@ export function AppSidebarLayout({
         ) : (
           children
         )}
+        <RecentThreadSwitcher />
         <SidebarControl
           showSidebar={showSidebar}
           hidden={

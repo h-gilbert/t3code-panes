@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Supervises child t3 serve processes and reads local network interfaces.
+// oxlint-disable effecttsgo/node-builtin-import -- Supervises child t3 serve processes and reads local network interfaces.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
@@ -300,7 +300,7 @@ async function stopChildGracefully(managed: ManagedChildProcess): Promise<void> 
     return;
   }
   await new Promise<void>((resolve) => {
-    // @effect-diagnostics-next-line globalTimers:off -- The child exit handler cancels this real process deadline.
+    // oxlint-disable-next-line effecttsgo/global-timers -- The child exit handler cancels this real process deadline.
     const forceTimer = NodeTimers.setTimeout(() => {
       try {
         managed.child.kill("SIGKILL");
@@ -341,7 +341,7 @@ function runCliJson(input: {
         );
         let stdout = "";
         let stderr = "";
-        // @effect-diagnostics-next-line globalTimers:off -- The child exit handler cancels this real process deadline.
+        // oxlint-disable-next-line effecttsgo/global-timers -- The child exit handler cancels this real process deadline.
         const timeout = NodeTimers.setTimeout(() => {
           child.kill("SIGKILL");
           reject(new Error("Timed out running profile auth helper."));
@@ -644,15 +644,16 @@ const make = Effect.gen(function* () {
     });
 
     // Wait up to 12s for the child HTTP endpoint to start answering.
-    const ready = yield* Effect.gen(function* () {
-      const deadline = (yield* Clock.currentTimeMillis) + 12_000;
-      while ((yield* Clock.currentTimeMillis) < deadline) {
-        if (managed.status === "error" || managed.stopping) return false;
-        if (yield* probeLoopbackHealth(profile.port)) return true;
-        yield* Effect.sleep("250 millis");
+    let ready = false;
+    const deadline = (yield* Clock.currentTimeMillis) + 12_000;
+    while ((yield* Clock.currentTimeMillis) < deadline) {
+      if (managed.status === "error" || managed.stopping) break;
+      if (yield* probeLoopbackHealth(profile.port)) {
+        ready = true;
+        break;
       }
-      return false;
-    });
+      yield* Effect.sleep("250 millis");
+    }
 
     if (ready && !managed.stopping) {
       managed.status = "running";
@@ -680,10 +681,17 @@ const make = Effect.gen(function* () {
 
   // Cleanly stop all supervised child servers when the host server shuts down or updates.
   yield* Effect.addFinalizer(() =>
-    Effect.promise(async () => {
+    Effect.suspend(() => {
       const active = [...children.values()];
       children.clear();
-      await Promise.all(active.map((managed) => stopChildGracefully(managed)));
+      return Effect.forEach(
+        active,
+        (managed) => Effect.promise(() => stopChildGracefully(managed)),
+        {
+          concurrency: "unbounded",
+          discard: true,
+        },
+      );
     }),
   );
 

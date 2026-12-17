@@ -8,7 +8,7 @@ vi.mock("gt-react", async (importOriginal) => {
   return {
     ...gt,
     useGT: () => (strings: TemplateStringsArray) => strings.join(""),
-    useMessages: () => gt.mFallback,
+    useMessages: () => gt.mSource,
   };
 });
 

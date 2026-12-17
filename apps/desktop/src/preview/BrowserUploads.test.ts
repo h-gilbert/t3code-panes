@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Verifies real disk-backed upload staging.
+// oxlint-disable effecttsgo/node-builtin-import -- Verifies real disk-backed upload staging.
 import { PREVIEW_UPLOAD_CHUNK_BYTES, PREVIEW_UPLOAD_MAX_FILE_BYTES } from "@t3tools/contracts";
 import * as NodeFSP from "node:fs/promises";
 import { afterEach, describe, expect, it } from "vite-plus/test";

@@ -10,10 +10,10 @@ export const APNS_BUNDLE_ID_SECRET = "self-hosted-apns-bundle-id";
 export const APNS_ENVIRONMENT_SECRET = "self-hosted-apns-environment";
 export const APNS_DEVICE_REGISTRATION_SECRET = "self-hosted-apns-device-registration";
 
-export const readSelfHostedNotificationsConfigured = (
-  secrets: ServerSecretStore.ServerSecretStore["Service"],
-): Effect.Effect<boolean> =>
-  Effect.gen(function* () {
+export const readSelfHostedNotificationsConfigured = Effect.fn(
+  "Notifications.readSelfHostedNotificationsConfigured",
+)(
+  function* (secrets: ServerSecretStore.ServerSecretStore["Service"]) {
     const configured = yield* Effect.forEach(
       [
         APNS_TEAM_ID_SECRET,
@@ -33,4 +33,6 @@ export const readSelfHostedNotificationsConfigured = (
           ),
     );
     return configured.every(Boolean);
-  }).pipe(Effect.orElseSucceed(() => false));
+  },
+  Effect.orElseSucceed(() => false),
+);

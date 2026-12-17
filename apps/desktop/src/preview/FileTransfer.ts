@@ -1,12 +1,6 @@
-/**
- * File pickers and downloads in the collaborative browser.
- *
- * A tab is agent-driven from the start of an agent action until the next human
- * input in it. File pickers and downloads it starts in that window belong to
- * the agent: pickers wait for `preview_upload` and downloads wait for
- * `preview_download`, so neither shows a native dialog over the user's work.
- * Everything a human starts keeps the normal Open and Save dialogs.
- */
+// Tabs stay agent-driven from an agent action until the next human input.
+// Pickers and downloads started in that window wait for `preview_upload` /
+// `preview_download` instead of opening native dialogs over the user's work.
 import type { PreviewAutomationFileActionReason } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 

@@ -1,13 +1,5 @@
-/**
- * NewProject - makes the folder for a project started from just a name:
- * `<projects root>/<slug>` with a README, an icon, and a first commit.
- *
- * The icon lives at `assets/icon.svg`, a path ProjectFaviconResolver already
- * checks after the usual web app icons. It travels with the repository, so
- * every machine that clones the project shows the same icon.
- *
- * @module NewProject
- */
+// Creates `<projects root>/<slug>` with README, `assets/icon.svg` (picked up
+// by ProjectFaviconResolver and cloned with the repo), and an initial commit.
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -92,13 +84,9 @@ function describeCommitFailure(stderr: string): string {
   return lines.at(-1) ?? "Git could not make the first commit.";
 }
 
-/**
- * Claims a fresh folder for `name` under `root` (adding `-2`, `-3`, ... when
- * the name is taken), writes the starter files, and makes the first commit.
- * A failed commit (no Git identity, a signing prompt) keeps the folder and
- * returns why, so the project still opens. Any other failure removes the
- * folder it claimed.
- */
+// Claims a fresh `<slug>` (or `-2`, `-3`, ...) folder, writes starter files,
+// and makes the first commit. Commit failures keep the folder and return why;
+// any other failure removes the claimed folder.
 export const createNewProjectFolder = Effect.fn("NewProject.createNewProjectFolder")(
   function* (input: { readonly root: string; readonly name: string }) {
     const fileSystem = yield* FileSystem.FileSystem;

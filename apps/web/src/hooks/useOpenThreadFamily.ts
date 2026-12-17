@@ -29,13 +29,13 @@ export function useOpenThreadFamily(threadRef: ScopedThreadRef | null, missing: 
  * The load error of an unloaded thread, or null. Each retry clears the error while it runs, so
  * the failure stays until a retry succeeds or the thread changes.
  */
-export function useThreadLoadFailure(
+export function useThreadLoadFailure<E>(
   threadRef: ScopedThreadRef | null,
   renderState: ThreadRouteRenderState,
-  error: Option.Option<string>,
-): string | null {
+  error: Option.Option<E>,
+): E | null {
   const key = threadRef === null ? null : scopedThreadKey(threadRef);
-  const [last, setLast] = useState<{ key: string; error: string } | null>(null);
+  const [last, setLast] = useState<{ key: string; error: E } | null>(null);
   const next =
     renderState === "failed" && key !== null && Option.isSome(error)
       ? last?.key === key && last.error === error.value

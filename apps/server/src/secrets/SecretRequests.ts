@@ -66,7 +66,10 @@ type FieldName = string | undefined;
 const fieldNames = (item: SecretRequestItem): ReadonlyArray<FieldName> =>
   item.fields?.map((field) => field.name) ?? [undefined];
 
-/** The answer's value per field, or undefined when it does not answer exactly those fields. */
+/**
+ * The answer's value per answered field, or undefined unless it answers every required field,
+ * no unknown ones, and at least one.
+ */
 function answerValues(
   item: SecretRequestItem,
   answer: Exclude<SecretRequestAnswerInput["answer"], { readonly type: "decline" }>,
@@ -75,14 +78,13 @@ function answerValues(
     return "secret" in answer ? [[undefined, answer.secret]] : undefined;
   if (!("values" in answer)) return undefined;
   const { values } = answer;
-  if (Object.keys(values).length !== item.fields.length) return undefined;
   const entries: Array<readonly [string, string]> = [];
   for (const field of item.fields) {
     const value = Object.hasOwn(values, field.name) ? values[field.name] : undefined;
-    if (value === undefined) return undefined;
-    entries.push([field.name, value]);
+    if (value !== undefined) entries.push([field.name, value]);
+    else if (field.optional !== true) return undefined;
   }
-  return entries;
+  return entries.length > 0 && entries.length === Object.keys(values).length ? entries : undefined;
 }
 
 export class SecretRequests extends Context.Service<
@@ -143,8 +145,10 @@ const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const threadManagement = yield* ThreadManagementService.ThreadManagementService;
-  const projects = yield* ProjectStore.ProjectStoreV2;
-  const enrichment = yield* ProjectEnrichmentService.ProjectEnrichmentService;
+  const projectsOption = yield* Effect.serviceOption(ProjectStore.ProjectStoreV2);
+  const enrichmentOption = yield* Effect.serviceOption(
+    ProjectEnrichmentService.ProjectEnrichmentService,
+  );
   const resolver = yield* SecretResolver.SecretResolver;
   // Beside the store's own files so the same owner-only directory and cleanup rules apply.
   const filesDir = store.directory === undefined ? undefined : path.join(store.directory, "files");
@@ -194,9 +198,16 @@ const make = Effect.gen(function* () {
 
   // Project grants follow the repository, so the same repository's project on a linked machine matches.
   const callerFor = Effect.fn("SecretRequests.callerFor")(function* (projectId: ProjectId) {
-    const project = yield* projects.get(projectId).pipe(Effect.orElseSucceed(Option.none));
+    if (Option.isNone(projectsOption) || Option.isNone(enrichmentOption)) {
+      return { projectId } satisfies CredentialCaller;
+    }
+    const project = yield* projectsOption.value
+      .get(projectId)
+      .pipe(Effect.orElseSucceed(Option.none));
     if (Option.isNone(project)) return { projectId } satisfies CredentialCaller;
-    const identity = yield* enrichment.readRepositoryIdentity(project.value.workspaceRoot);
+    const identity = yield* enrichmentOption.value.readRepositoryIdentity(
+      project.value.workspaceRoot,
+    );
     return identity === null
       ? ({ projectId } satisfies CredentialCaller)
       : ({
@@ -463,7 +474,16 @@ const make = Effect.gen(function* () {
     return yield* Effect.gen(function* () {
       if (fields === undefined) return { file: yield* deliver(undefined) };
       const files: Record<string, string> = {};
-      for (const field of fields) files[field.name] = yield* deliver(field.name);
+      for (const field of fields) {
+        const file = yield* deliver(field.name).pipe(
+          // An optional field the user left empty was never stored.
+          Effect.catchIf(
+            (error) => field.optional === true && error.reason === "ref_unavailable",
+            () => Effect.undefined,
+          ),
+        );
+        if (file !== undefined) files[field.name] = file;
+      }
       return { files };
     }).pipe(consumeLock.withPermits(1));
   });
@@ -555,10 +575,11 @@ const make = Effect.gen(function* () {
       return yield* new SecretRequestError({ reason: "credential_not_found" });
     const login = yield* decodeLogin(stored.value).pipe(
       Effect.mapError(
-        () =>
+        (cause) =>
           new SecretRequestError({
             reason: "vault_unreadable",
             detail: "This saved login is not a username and password.",
+            cause,
           }),
       ),
     );
@@ -621,7 +642,7 @@ const make = Effect.gen(function* () {
             mode: 0o600,
           }),
         ),
-        Effect.mapError(() => new SecretRequestError({ reason: "store_failed" })),
+        Effect.mapError((cause) => new SecretRequestError({ reason: "store_failed", cause })),
       );
       return Option.some({ status: "saved" as const, file });
     }
@@ -632,7 +653,7 @@ const make = Effect.gen(function* () {
     }).pipe(Effect.orDie);
     yield* store
       .create(storeName(ref), new TextEncoder().encode(encoded))
-      .pipe(Effect.mapError(() => new SecretRequestError({ reason: "store_failed" })));
+      .pipe(Effect.mapError((cause) => new SecretRequestError({ reason: "store_failed", cause })));
     return Option.some({ status: "saved" as const, secretRef: ref });
   });
   return SecretRequests.of({

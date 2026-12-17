@@ -108,13 +108,17 @@ export class DesktopBrowserChannel extends Context.Service<
   }
 >()("t3/preview/DesktopBrowserChannel") {}
 
-const make = Effect.gen(function* () {
-  const config = yield* ServerConfig.ServerConfig;
-  const settings = yield* ServerSettings.ServerSettingsService;
-  const ownEnvironment = yield* (yield* ServerEnvironment.ServerEnvironmentIdentity)
-    .getEnvironmentId;
-  const inputFd = config.desktopBrowserFd;
-  const controlFd = config.desktopBrowserControlFd;
+interface LocalDesktopTransport<E = never> {
+  readonly input: Stream.Stream<Uint8Array, Error>;
+  readonly writeLine: (line: string) => Effect.Effect<void, E>;
+}
+
+const makeChannel = Effect.fn("DesktopBrowserChannel.makeChannel")(function* <E = never>(options: {
+  readonly localTransport?: LocalDesktopTransport<E> | undefined;
+  readonly settings?: ServerSettings.ServerSettingsService["Service"] | undefined;
+  readonly ownEnvironment?: string | undefined;
+}) {
+  const { localTransport, settings, ownEnvironment } = options;
   const changes = yield* PubSub.unbounded<{ key: DesktopTabKey; attached: boolean }>();
   const attachedTabs = new Set<string>();
   // Missing reports protect desktop tabs until the renderer explicitly marks them hidden.
@@ -146,18 +150,20 @@ const make = Effect.gen(function* () {
   const command = Effect.fn("DesktopBrowserChannel.command")(function* (
     message: DesktopBrowserCommandType,
   ) {
-    const selected = (yield* settings.getSettings.pipe(Effect.orDie)).browserHostEnvironmentId;
-    if (selected && selected !== ownEnvironment) {
-      if (!remoteHost || remoteHost.hostEnvironmentId !== selected) return;
-      const commandId = NodeCrypto.randomUUID();
-      remoteHost.commands.set(commandId, message);
-      yield* Queue.offer(remoteHost.queue, { type: "command", commandId });
-      return;
+    if (settings && ownEnvironment !== undefined) {
+      const selected = (yield* settings.getSettings.pipe(Effect.orDie)).browserHostEnvironmentId;
+      if (selected && selected !== ownEnvironment) {
+        if (!remoteHost || remoteHost.hostEnvironmentId !== selected) return;
+        const commandId = NodeCrypto.randomUUID();
+        remoteHost.commands.set(commandId, message);
+        yield* Queue.offer(remoteHost.queue, { type: "command", commandId });
+        return;
+      }
     }
-    if (controlFd === undefined) return;
+    if (!localTransport) return;
     yield* writeLock.withPermits(1)(
       encodeCommand(message).pipe(
-        Effect.flatMap((line) => writeAllToFileDescriptor(controlFd, Buffer.from(`${line}\n`))),
+        Effect.flatMap((line) => localTransport.writeLine(`${line}\n`)),
         Effect.catchCause((cause) =>
           Effect.logWarning("desktop browser command failed", { cause }),
         ),
@@ -225,27 +231,23 @@ const make = Effect.gen(function* () {
     }
   };
 
-  if (inputFd !== undefined && controlFd !== undefined) {
-    const readable = yield* Effect.acquireRelease(
-      Effect.sync(() => new NodeNet.Socket({ fd: inputFd, readable: true, writable: false })),
-      (stream) => Effect.sync(() => stream.destroy()),
-    );
-    yield* NodeStream.fromReadable<Uint8Array, Error>({
-      evaluate: () => readable,
-      closeOnDone: true,
-      onError: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
-    }).pipe(
+  if (localTransport) {
+    yield* localTransport.input.pipe(
       Stream.pipeThroughChannel(Ndjson.decode({ ignoreEmptyLines: true })),
       Stream.mapEffect((value) => decodeEvent(value).pipe(Effect.option)),
       Stream.runForEach((event) =>
         Effect.gen(function* () {
-          const selected = yield* settings.getSettings;
-          if (
-            Option.isSome(event) &&
-            (!selected.browserHostEnvironmentId ||
-              selected.browserHostEnvironmentId === ownEnvironment)
-          )
-            yield* receive(event.value);
+          if (Option.isNone(event)) return;
+          if (settings && ownEnvironment !== undefined) {
+            const selected = yield* settings.getSettings;
+            if (
+              selected.browserHostEnvironmentId &&
+              selected.browserHostEnvironmentId !== ownEnvironment
+            ) {
+              return;
+            }
+          }
+          yield* receive(event.value);
         }),
       ),
       Effect.catchCause((cause) => Effect.logWarning("desktop browser channel stopped", { cause })),
@@ -326,6 +328,7 @@ const make = Effect.gen(function* () {
     connectionId: string,
     event: DesktopBrowserEvent,
   ) {
+    if (!settings) return yield* new DesktopBrowserHostError({ reason: "disconnected" });
     const selected = yield* settings.getSettings.pipe(Effect.orDie);
     if (
       !remoteHost ||
@@ -341,6 +344,7 @@ const make = Effect.gen(function* () {
   return DesktopBrowserChannel.of({
     readRemoteCommand: Effect.fn("DesktopBrowserChannel.readRemoteCommand")(
       function* (connectionId, commandId) {
+        if (!settings) return yield* new DesktopBrowserHostError({ reason: "disconnected" });
         const selected = yield* settings.getSettings.pipe(Effect.orDie);
         if (
           !remoteHost ||
@@ -363,62 +367,64 @@ const make = Effect.gen(function* () {
         ),
     ),
     get available() {
-      return inputFd !== undefined || remoteHost !== undefined;
+      return localTransport !== undefined || remoteHost !== undefined;
     },
     connectRemote: (sessionId, hostEnvironmentId) =>
-      Stream.unwrap(
-        Effect.acquireRelease(
-          writeLock.withPermits(1)(
-            Effect.gen(function* () {
-              const selected = yield* settings.getSettings.pipe(Effect.orDie);
-              if (
-                hostEnvironmentId === ownEnvironment ||
-                selected.browserHostEnvironmentId !== hostEnvironmentId
-              )
-                return yield* new DesktopBrowserHostError({ reason: "not-selected" });
-              if (remoteHost)
-                return yield* new DesktopBrowserHostError({ reason: "already-connected" });
-              const queue = yield* Queue.unbounded<DesktopBrowserHostStreamEvent>();
-              const host = {
-                sessionId,
-                hostEnvironmentId,
-                connectionId: NodeCrypto.randomUUID(),
-                commands: new Map<string, DesktopBrowserCommandType>(),
-                queue,
-              };
-              remoteHost = host;
-              yield* Queue.offer(queue, { type: "connected", connectionId: host.connectionId });
-              return host;
-            }),
-          ),
-          (host) =>
-            Effect.gen(function* () {
-              if (remoteHost !== host) return;
-              remoteHost = undefined;
-              for (const id of attachedTabs) {
-                const [threadId, tabId] = id.split("\u0000");
-                if (threadId && tabId) yield* receive({ type: "detached", threadId, tabId });
-              }
-              yield* Queue.shutdown(host.queue);
-            }),
-        ).pipe(
-          Effect.map((host) =>
-            Stream.fromQueue(host.queue).pipe(
-              Stream.merge(
-                settings.streamChanges.pipe(
-                  Stream.filter(
-                    (value) => value.browserHostEnvironmentId !== host.hostEnvironmentId,
-                  ),
-                  Stream.mapEffect(() =>
-                    Effect.fail(new DesktopBrowserHostError({ reason: "not-selected" })),
+      !settings || ownEnvironment === undefined
+        ? Stream.fail(new DesktopBrowserHostError({ reason: "not-selected" }))
+        : Stream.unwrap(
+            Effect.acquireRelease(
+              writeLock.withPermits(1)(
+                Effect.gen(function* () {
+                  const selected = yield* settings.getSettings.pipe(Effect.orDie);
+                  if (
+                    hostEnvironmentId === ownEnvironment ||
+                    selected.browserHostEnvironmentId !== hostEnvironmentId
+                  )
+                    return yield* new DesktopBrowserHostError({ reason: "not-selected" });
+                  if (remoteHost)
+                    return yield* new DesktopBrowserHostError({ reason: "already-connected" });
+                  const queue = yield* Queue.unbounded<DesktopBrowserHostStreamEvent>();
+                  const host = {
+                    sessionId,
+                    hostEnvironmentId,
+                    connectionId: NodeCrypto.randomUUID(),
+                    commands: new Map<string, DesktopBrowserCommandType>(),
+                    queue,
+                  };
+                  remoteHost = host;
+                  yield* Queue.offer(queue, { type: "connected", connectionId: host.connectionId });
+                  return host;
+                }),
+              ),
+              (host) =>
+                Effect.gen(function* () {
+                  if (remoteHost !== host) return;
+                  remoteHost = undefined;
+                  for (const id of attachedTabs) {
+                    const [threadId, tabId] = id.split("\u0000");
+                    if (threadId && tabId) yield* receive({ type: "detached", threadId, tabId });
+                  }
+                  yield* Queue.shutdown(host.queue);
+                }),
+            ).pipe(
+              Effect.map((host) =>
+                Stream.fromQueue(host.queue).pipe(
+                  Stream.merge(
+                    settings.streamChanges.pipe(
+                      Stream.filter(
+                        (value) => value.browserHostEnvironmentId !== host.hostEnvironmentId,
+                      ),
+                      Stream.mapEffect(() =>
+                        Effect.fail(new DesktopBrowserHostError({ reason: "not-selected" })),
+                      ),
+                    ),
+                    { haltStrategy: "left" },
                   ),
                 ),
-                { haltStrategy: "left" },
               ),
             ),
           ),
-        ),
-      ),
     remoteEvent,
     operation: Effect.fn("DesktopBrowserChannel.operation")(function* (key, request) {
       if (!attachedTabs.has(keyOf(key)))
@@ -444,9 +450,11 @@ const make = Effect.gen(function* () {
         Effect.gen(function* () {
           const subscription = yield* PubSub.subscribe(changes);
           if (attachedTabs.has(keyOf(key))) return true;
-          const selected = (yield* settings.getSettings.pipe(Effect.orDie))
-            .browserHostEnvironmentId;
-          if (controlFd !== undefined && (!selected || selected === ownEnvironment)) {
+          const selected =
+            settings === undefined
+              ? undefined
+              : (yield* settings.getSettings.pipe(Effect.orDie)).browserHostEnvironmentId;
+          if (localTransport !== undefined && (!selected || selected === ownEnvironment)) {
             yield* command({ type: "ensureHost" });
           }
           return yield* Stream.fromSubscription(subscription).pipe(
@@ -504,6 +512,44 @@ const make = Effect.gen(function* () {
     viewerSize: Effect.fn("DesktopBrowserChannel.viewerSize")(function (key, size) {
       return command({ type: "viewerSize", ...key, size });
     }),
+  });
+});
+
+export const makeFromInput = Effect.fn("DesktopBrowserChannel.makeFromInput")(function* <E = never>(
+  input: Stream.Stream<Uint8Array, Error>,
+  writeLine: (line: string) => Effect.Effect<void, E>,
+) {
+  return yield* makeChannel({ localTransport: { input, writeLine } });
+});
+
+const make = Effect.gen(function* () {
+  const config = yield* ServerConfig.ServerConfig;
+  const settings = yield* ServerSettings.ServerSettingsService;
+  const ownEnvironment = yield* (yield* ServerEnvironment.ServerEnvironmentIdentity)
+    .getEnvironmentId;
+  const inputFd = config.desktopBrowserFd;
+  const controlFd = config.desktopBrowserControlFd;
+
+  if (inputFd === undefined || controlFd === undefined) {
+    return yield* makeChannel({ settings, ownEnvironment });
+  }
+
+  // Use cancellable socket reads; filesystem pipe reads keep Node alive after scope shutdown.
+  const readable = yield* Effect.acquireRelease(
+    Effect.sync(() => new NodeNet.Socket({ fd: inputFd, readable: true, writable: false })),
+    (stream) => Effect.sync(() => stream.destroy()),
+  );
+  return yield* makeChannel({
+    localTransport: {
+      input: NodeStream.fromReadable<Uint8Array, Error>({
+        evaluate: () => readable,
+        closeOnDone: true,
+        onError: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
+      }),
+      writeLine: (line) => writeAllToFileDescriptor(controlFd, Buffer.from(line)),
+    },
+    settings,
+    ownEnvironment,
   });
 });
 

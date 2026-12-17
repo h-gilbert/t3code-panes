@@ -53,7 +53,8 @@ export function setProjectionArrayChange(
   previous: ReadonlyArray<unknown>,
   next: ReadonlyArray<unknown>,
   index: number,
-) {
+): void {
+  if (previous === next) return;
   let changes = arrayChanges.get(previous);
   if (changes === undefined) {
     changes = new WeakMap();
@@ -62,10 +63,16 @@ export function setProjectionArrayChange(
   changes.set(next, index);
 }
 
-function replaceProjectionArrayItem<T>(items: readonly T[], index: number, item: T): readonly T[] {
+export const recordProjectionArrayReplacement = setProjectionArrayChange;
+
+export function replaceProjectionArrayItem<T>(
+  items: readonly T[],
+  index: number,
+  item: T,
+): readonly T[] {
   const next = items.slice();
   next[index] = item;
-  setProjectionArrayChange(items, next, index);
+  recordProjectionArrayReplacement(items, next, index);
   return next;
 }
 
@@ -105,9 +112,7 @@ function upsertEntity<T extends { readonly id: unknown }>(
 ): ReadonlyArray<T> {
   const index = items.findIndex((candidate) => candidate.id === item.id);
   if (index === -1) return [...items, item];
-  const next = [...items];
-  next[index] = item;
-  return next;
+  return replaceProjectionArrayItem(items, index, item);
 }
 
 // The server's reasoning preview is the settled text with whitespace collapsed, cut with `…`.
@@ -663,6 +668,26 @@ function applyTurnItemTextDelta(
   const latestLocalTurnOrdinal = options?.latestLocalTurnOrdinal;
   const turnItems = replaceProjectionArrayItem(projection.turnItems, itemIndex, nextItem);
   const next = { ...projection, updatedAt: input.occurredAt, turnItems };
+  const rows = projection.visibleTurnItems;
+  for (let visibleIndex = rows.length - 1; visibleIndex >= 0; visibleIndex -= 1) {
+    const row = rows[visibleIndex]!;
+    if (row.sourceItemId === nextItem.id) {
+      if (
+        row.visibility === "local" &&
+        row.sourceThreadId === nextItem.threadId &&
+        row.item.ordinal === nextItem.ordinal
+      ) {
+        return {
+          ...next,
+          visibleTurnItems: replaceProjectionArrayItem(rows, visibleIndex, {
+            ...row,
+            item: nextItem,
+          }),
+        };
+      }
+      break;
+    }
+  }
   return {
     ...next,
     visibleTurnItems: shouldShowLocalTurnItem(next, nextItem)

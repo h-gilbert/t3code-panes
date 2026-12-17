@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Desktop file transfers run in native callbacks.
+// oxlint-disable effecttsgo/node-builtin-import -- Desktop file transfers run in native callbacks.
 import {
   type DesktopBrowserPrivateOperation,
   PREVIEW_UPLOAD_CHUNK_BYTES,

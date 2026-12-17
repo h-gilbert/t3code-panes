@@ -285,10 +285,8 @@ function detailRoute(
 }
 
 /**
- * The root stack for opening a workspace tab: its list and, with columns, the page it last showed
- * (Settings falls back to its default). Without columns (iPhone), switching back to Chats always
- * opens the threads list instead of reopening the last thread from this launch. Routes on screen
- * keep their keys, and `overlays` (open sheets) stay on top.
+ * Root stack for opening a workspace tab: with columns, reopens the tab's last page (Settings
+ * falls back to default); without columns, Chats opens the list. Preserves keys and `overlays`.
  */
 export function workspaceTabNavigationState<
   State extends { readonly routes: readonly RouteLike[] },
@@ -298,7 +296,6 @@ export function workspaceTabNavigationState<
   selections: WorkspaceSelections,
   options: {
     readonly columns: boolean;
-    readonly fromAnotherTab?: boolean;
     readonly check: WorkspaceSelectionCheck;
     readonly overlays?: readonly RouteLike[];
     readonly seedPullRequest?: (identity: Omit<PullRequestSelection, "key">) => object;
@@ -325,7 +322,7 @@ export function workspaceTabNavigationState<
   // Fork customization: without columns (iPhone), switching back to Chats always opens the
   // threads list instead of reopening the last viewed thread from this launch.
   const detail =
-    options.columns && (tab === "threads" || tab === "pullRequests")
+    options.columns && (tab === "threads" || tab === "pullRequests" || tab === "issues")
       ? detailRoute(state, tab, selections, options.check, options.seedPullRequest)
       : undefined;
   const routes = [keyed(home), ...(detail ? [keyedPage(detail)] : []), ...overlays];

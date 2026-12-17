@@ -1,27 +1,16 @@
-import { useMemo } from "react";
-
 /** Share the rendered order between row lookups, selection, and jump shortcuts. */
-export function useSidebarOrderedThreads<T>(
+export function orderSidebarThreads<T>(
   pinnedThreads: readonly T[],
   visibleActiveThreads: readonly T[],
   visibleWorkingThreads: readonly T[],
   visibleSnoozedThreads: readonly T[],
   renderedSettledThreads: readonly T[],
 ) {
-  return useMemo(
-    () => [
-      ...pinnedThreads,
-      ...visibleActiveThreads,
-      ...visibleWorkingThreads,
-      ...visibleSnoozedThreads,
-      ...renderedSettledThreads,
-    ],
-    [
-      pinnedThreads,
-      visibleActiveThreads,
-      visibleWorkingThreads,
-      visibleSnoozedThreads,
-      renderedSettledThreads,
-    ],
-  );
+  return [
+    ...pinnedThreads,
+    ...visibleActiveThreads,
+    ...visibleWorkingThreads,
+    ...visibleSnoozedThreads,
+    ...renderedSettledThreads,
+  ];
 }

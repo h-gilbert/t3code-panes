@@ -53,6 +53,8 @@ vi.mock("../state/entities", async (original) => ({
         .map((thread) => threadKey({ environmentId: thread.environmentId, threadId: thread.id })),
     ),
   useVisibleThreadShells: () => entities.threads,
+  usePaletteThreadShells: () => entities.threads,
+  readVisibleThreadShells: () => entities.threads,
 }));
 
 function setup(state: Partial<typeof entities> = {}) {

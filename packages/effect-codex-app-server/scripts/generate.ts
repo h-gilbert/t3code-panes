@@ -68,20 +68,10 @@ class GeneratorError extends Schema.TaggedError<GeneratorError>()("GeneratorErro
 
 // Codex leaves experimental requests out of its published schema.
 const ManualClientRequests: ReadonlyArray<MethodEntry> = [
-  { method: "thread/rollback", paramsType: "ThreadRollbackParams" },
   { method: "thread/settings/update", paramsType: "ThreadSettingsUpdateParams" },
 ];
 
 const ManualSchemas: Record<string, Schema.Json> = {
-  // Older Codex servers still expose count-based rollback. Keep its typed fallback
-  // alongside paginated history and thread/revert on current servers.
-  V2ThreadRollbackParams: {
-    type: "object",
-    properties: { threadId: { type: "string" }, numTurns: { type: "integer", minimum: 0 } },
-    required: ["threadId", "numTurns"],
-    additionalProperties: false,
-  },
-  V2ThreadRollbackResponse: { $ref: "#/components/schemas/V2ThreadReadResponse" },
   ThreadSettingsUpdateParams: {
     type: "object",
     title: "ThreadSettingsUpdateParams",
@@ -174,30 +164,7 @@ const ManualSchemas: Record<string, Schema.Json> = {
 // T3 Code only uses the plan for labels, so an unknown slug must not fail the whole
 // `account/read` decode and take the provider down with it.
 const DefinitionOverrides: Record<string, Schema.Json> = {
-  CollabAgentTool: {
-    type: "string",
-    enum: [
-      "spawnAgent",
-      "sendInput",
-      "resumeAgent",
-      "wait",
-      "closeAgent",
-      "sendMessage",
-      "followupTask",
-      "interruptAgent",
-      "listAgents",
-    ],
-  },
-  CollabAgentToolCallStatus: {
-    type: "string",
-    enum: ["inProgress", "completed", "failed", "interrupted"],
-  },
-  // New plan slugs must not make account/read fail before a protocol refresh.
   PlanType: { type: "string" },
-  SubAgentActivityKind: {
-    type: "string",
-    enum: ["started", "interacted", "interrupted", "completed"],
-  },
   // Newer Codex releases add hook events (e.g. `preModelRequest`); a closed enum drops their notifications.
   HookEventName: { type: "string" },
   // Newer custom Codex binaries emit partial answers before additional tools or text.
@@ -224,61 +191,6 @@ const DefinitionOverrides: Record<string, Schema.Json> = {
     ],
   },
 };
-
-const CodexErrorInfoCompatibilityValues = [
-  "rateLimitExceeded",
-  "misalignmentPolicyViolation",
-] as const;
-
-const CodexErrorInfoCompatibilityExports = new Set([
-  "V2ThreadReadResponse",
-  "V2ThreadResumeResponse",
-  "V2ThreadRollbackResponse",
-  "V2ThreadForkResponse",
-  "V2TurnCompletedNotification",
-]);
-
-function applyCodex0151DefinitionCompatibility(
-  exportName: string,
-  definitionName: string,
-  definitionSchema: Schema.Json,
-): Schema.Json {
-  if (
-    !CodexErrorInfoCompatibilityExports.has(exportName) ||
-    definitionName !== "CodexErrorInfo" ||
-    typeof definitionSchema !== "object"
-  ) {
-    return definitionSchema;
-  }
-
-  const schema = definitionSchema as {
-    readonly oneOf?: ReadonlyArray<{ readonly enum?: ReadonlyArray<string> }>;
-  };
-  const [firstVariant, ...remainingVariants] = schema.oneOf ?? [];
-  const currentEnum = firstVariant?.enum;
-  if (!currentEnum) {
-    return definitionSchema;
-  }
-
-  const missingValues = CodexErrorInfoCompatibilityValues.filter(
-    (value) => !currentEnum.includes(value),
-  );
-  if (missingValues.length === 0) {
-    return definitionSchema;
-  }
-
-  const enumValues = [...currentEnum];
-  const otherIndex = enumValues.indexOf("other");
-  const nextEnum =
-    otherIndex === -1
-      ? [...enumValues, ...missingValues]
-      : [...enumValues.slice(0, otherIndex), ...missingValues, ...enumValues.slice(otherIndex)];
-
-  return {
-    ...definitionSchema,
-    oneOf: [{ ...firstVariant, enum: nextEnum }, ...remainingVariants],
-  };
-}
 
 // Codex sends error codes this ref does not list yet (e.g. `modelNotFound`). A closed enum
 // fails the whole notification decode, which drops a failed `turn/completed` and leaves the turn running.
@@ -383,6 +295,9 @@ const fetchDirectoryEntries = Effect.fn("fetchDirectoryEntries")(function* (path
   return yield* decodeGithubContentEntries(raw);
 });
 
+// Protocol composition reads `.fields` synchronously; suspend hides them.
+const EAGER_STRUCT_SCHEMAS = new Set(["V2TurnStartParams"]);
+
 function collectSchemaEntries(
   chunk: string,
 ): ReadonlyArray<{ readonly name: string; readonly code: string }> {
@@ -410,12 +325,23 @@ function collectSchemaEntries(
 
     entries.push({
       name: match[1],
-      code: `${typeLine}\n${constLine}`,
+      code: schemaEntryCode(typeLine, constLine, match[1]),
     });
     index += 1;
   }
 
   return entries;
+}
+
+function schemaEntryCode(typeLine: string, constLine: string, name: string): string {
+  const prefix = `export const ${name} = `;
+  if (!constLine.startsWith(prefix)) {
+    throw new Error(`Malformed generated schema constant for ${name}: ${constLine.slice(0, 160)}`);
+  }
+  if (EAGER_STRUCT_SCHEMAS.has(name)) {
+    return `${typeLine}\n${constLine}`;
+  }
+  return `${typeLine}\n${prefix}Schema.suspend(() => ${constLine.slice(prefix.length)});`;
 }
 
 function normalizeNullableTypes(value: Schema.Json): Schema.Json {
@@ -479,58 +405,6 @@ function stripNullDefaults(value: Schema.Json): Schema.Json {
       .filter(([key, child]) => !(key === "default" && child === null))
       .map(([key, child]) => [key, stripNullDefaults(child)]),
   ) as Schema.Json;
-}
-
-function addAsyncQuestionFields(value: Schema.Json): Schema.Json {
-  if (Array.isArray(value)) {
-    return value.map(addAsyncQuestionFields);
-  }
-  if (value === null || typeof value !== "object") {
-    return value;
-  }
-  const properties = "properties" in value ? value.properties : undefined;
-  const itemType =
-    properties && typeof properties === "object" && "type" in properties
-      ? properties.type
-      : undefined;
-  if (
-    properties &&
-    typeof properties === "object" &&
-    itemType &&
-    typeof itemType === "object" &&
-    "enum" in itemType &&
-    Array.isArray(itemType.enum) &&
-    itemType.enum.includes("agentMessage")
-  ) {
-    return {
-      ...value,
-      properties: {
-        ...properties,
-        delivery: { anyOf: [{ type: "string", enum: ["async"] }, { type: "null" }] },
-        questions: {
-          anyOf: [
-            {
-              type: "array",
-              items: {
-                type: "object",
-                properties: {
-                  title: { type: "string" },
-                  options: {
-                    anyOf: [{ type: "array", items: { type: "string" } }, { type: "null" }],
-                  },
-                },
-                required: ["title"],
-              },
-            },
-            { type: "null" },
-          ],
-        },
-      },
-    };
-  }
-  return Object.fromEntries(
-    Object.entries(value).map(([key, child]) => [key, addAsyncQuestionFields(child)]),
-  );
 }
 
 type JsonSchemaNode = { readonly [key: string]: Schema.Json };
@@ -883,41 +757,16 @@ const generateFiles = Effect.fn("generateFiles")(function* () {
     );
 
     for (const [definitionName, definitionSchema] of Object.entries(parsed.definitions ?? {})) {
-      let compatibleDefinitionSchema =
-        DefinitionOverrides[definitionName] ??
-        applyCodex0151DefinitionCompatibility(file.exportName, definitionName, definitionSchema);
-      // Keep new protocol enum values alongside the fork's backported values.
-      if (
-        isJsonSchemaNode(definitionSchema) &&
-        Array.isArray(definitionSchema.enum) &&
-        isJsonSchemaNode(compatibleDefinitionSchema) &&
-        Array.isArray(compatibleDefinitionSchema.enum)
-      ) {
-        compatibleDefinitionSchema = {
-          ...compatibleDefinitionSchema,
-          enum: [...new Set([...definitionSchema.enum, ...compatibleDefinitionSchema.enum])],
-        };
-      }
-      // Codex before 0.159 omits projectId; the same client still connects to it.
-      if (
-        definitionName === "Thread" &&
-        isJsonSchemaNode(compatibleDefinitionSchema) &&
-        Array.isArray(compatibleDefinitionSchema.required)
-      ) {
-        compatibleDefinitionSchema = {
-          ...compatibleDefinitionSchema,
-          required: compatibleDefinitionSchema.required.filter((field) => field !== "projectId"),
-        };
-      }
       aggregateSchemas[localDefinitionNames.get(definitionName)!] = pipe(
         rewriteExternalRefs(
-          OpenStringEnumDefinitions.has(definitionName)
-            ? openStringEnum(compatibleDefinitionSchema)
-            : definitionName === "ThreadItem"
-              ? acceptImageFileIds(compatibleDefinitionSchema)
-              : definitionName === "Account"
-                ? acceptGcpAccount(compatibleDefinitionSchema)
-                : compatibleDefinitionSchema,
+          DefinitionOverrides[definitionName] ??
+            (OpenStringEnumDefinitions.has(definitionName)
+              ? openStringEnum(definitionSchema)
+              : definitionName === "ThreadItem"
+                ? acceptImageFileIds(definitionSchema)
+                : definitionName === "Account"
+                  ? acceptGcpAccount(definitionSchema)
+                  : definitionSchema),
           localDefinitionNames,
           file.namespace,
           exportNameByQualifiedName,
@@ -956,7 +805,7 @@ const generateFiles = Effect.fn("generateFiles")(function* () {
   for (const [name, schema] of Object.entries(aggregateSchemas).toSorted(([left], [right]) =>
     left.localeCompare(right),
   )) {
-    aggregateSchemas[name] = adaptSchemaForEffect(addAsyncQuestionFields(schema));
+    aggregateSchemas[name] = adaptSchemaForEffect(schema);
     generator.addSchema(name, aggregateSchemas[name] as never);
   }
 

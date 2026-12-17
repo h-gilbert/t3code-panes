@@ -1,3 +1,4 @@
+import { useGT } from "gt-react";
 import { useEffect, useState } from "react";
 import { Switch } from "../ui/switch";
 import { SettingsRow } from "./settingsLayout";
@@ -7,7 +8,8 @@ export function ConnectedUpdatesSetting({
 }: {
   bridge?: Pick<NonNullable<Window["desktopBridge"]>, "connectedUpdates"> | undefined;
 }) {
-  const [error, setError] = useState<string | null>(null);
+  const gt = useGT();
+  const [error, setError] = useState<"read" | "save" | null>(null);
   const [saving, setSaving] = useState(false);
   const [allowed, setAllowed] = useState<boolean | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Read the desktop-owned preference through IPC.
@@ -15,14 +17,17 @@ export function ConnectedUpdatesSetting({
     void bridge
       ?.connectedUpdates?.()
       .then(setAllowed)
-      .catch(() => setError("Could not read the desktop update preference."));
+      .catch(() => setError("read"));
   }, [bridge]);
   return (
     <SettingsRow
-      title="Allow connected controllers to install updates on this desktop"
+      title={gt`Allow connected controllers to install updates on this desktop`}
       description={
-        error ??
-        "Connected controllers with full access can update this desktop. Running threads continue after the restart."
+        error === "read"
+          ? gt`Could not read the desktop update preference.`
+          : error === "save"
+            ? gt`Could not save the desktop update preference.`
+            : gt`Connected controllers with full access can update this desktop. Running threads continue after the restart.`
       }
       control={
         <Switch
@@ -34,7 +39,7 @@ export function ConnectedUpdatesSetting({
             void bridge
               ?.connectedUpdates?.(enabled)
               .then(setAllowed)
-              .catch(() => setError("Could not save the desktop update preference."))
+              .catch(() => setError("save"))
               .finally(() => setSaving(false));
           }}
         />

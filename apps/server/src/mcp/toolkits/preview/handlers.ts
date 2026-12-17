@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Transfer bearer tokens use native cryptographic random bytes.
+// oxlint-disable effecttsgo/node-builtin-import -- Transfer bearer tokens use native cryptographic random bytes.
 import * as NodeCrypto from "node:crypto";
 import { safeFileNameSegment } from "@t3tools/shared/fileNameSegment";
 import * as Effect from "effect/Effect";

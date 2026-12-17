@@ -15,7 +15,7 @@ import * as Effect from "effect/Effect";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
+import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 
 it.effect.each(["accept", "decline", "acceptAlways"] as const)(
   "persists app-owned settings approval and handles %s without a provider callback",

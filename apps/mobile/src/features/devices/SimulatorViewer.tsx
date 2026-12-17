@@ -1,5 +1,6 @@
 import { uuidv4 } from "../../lib/uuid";
 import type { DeviceSummary, EnvironmentId } from "@t3tools/contracts";
+import { T, useGT } from "gt-react-native";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -15,6 +16,7 @@ export function SimulatorViewer(props: {
   readonly device: DeviceSummary;
   readonly onClose: () => void;
 }) {
+  const gt = useGT();
   const [viewer] = useState(uuidv4);
   const { access, refresh } = useDeviceHubAccess(props.environmentId, props.device.hostId, viewer);
   const insets = useSafeAreaInsets();
@@ -43,22 +45,26 @@ export function SimulatorViewer(props: {
           </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Retry simulator stream"
+            accessibilityLabel={gt`Retry simulator stream`}
             onPress={() => {
               setStreamFailed(false);
               refresh();
             }}
             className="px-3 py-2"
           >
-            <Text className="text-sm text-white">Retry</Text>
+            <Text className="text-sm text-white">
+              <T>Retry</T>
+            </Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Close simulator viewer"
+            accessibilityLabel={gt`Close simulator viewer`}
             onPress={props.onClose}
             className="px-3 py-2"
           >
-            <Text className="text-sm text-white">Done</Text>
+            <Text className="text-sm text-white">
+              <T>Done</T>
+            </Text>
           </Pressable>
         </View>
         {html && !streamFailed ? (
@@ -78,8 +84,8 @@ export function SimulatorViewer(props: {
             {streamFailed ? null : <ActivityIndicator color="white" />}
             <Text className="text-center text-sm text-white">
               {streamFailed
-                ? "The simulator stream stopped. Tap Retry to reconnect."
-                : "Connecting to simulator…"}
+                ? gt`The simulator stream stopped. Tap Retry to reconnect.`
+                : gt`Connecting to simulator…`}
             </Text>
           </View>
         )}

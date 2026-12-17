@@ -47,6 +47,7 @@ const ACTIVITY: Record<SidebarThreadStatus, { label: string | Msg; dot: string }
   working: { label: msg("Running"), dot: "bg-primary" },
   approval: { label: msg("Needs approval"), dot: "bg-warning" },
   input: { label: msg("Needs input"), dot: "bg-warning" },
+  action: { label: msg("Action needed"), dot: "bg-warning" },
   request: { label: msg("Guest request"), dot: "bg-guest" },
   failed: { label: msg("Failed"), dot: "bg-destructive" },
   limited: { label: msg("Usage limit"), dot: "bg-warning" },

@@ -1,3 +1,4 @@
+import { mSource } from "gt-react";
 import { assert, describe, expect, it } from "vite-plus/test";
 
 import { type ResolvedKeybindingsConfig } from "@t3tools/contracts";
@@ -9,7 +10,7 @@ import {
 } from "@t3tools/shared/keybindings";
 
 import { resolveShortcutCommand } from "../../keybindings";
-import { type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 
 import {
   buildKeybindingRows,
@@ -25,7 +26,6 @@ import {
   whenNodeRemoveLabel,
 } from "./KeybindingsSettings.logic";
 import { groupKeybindingRows } from "./KeybindingsSettings.logic";
-import { mFallback } from "gt-react";
 import { mergeWithDefaultKeybindings } from "@t3tools/shared/keybindings";
 import { commandLabel } from "./KeybindingsSettings.logic";
 
@@ -94,7 +94,7 @@ describe("KeybindingsSettings.logic", () => {
 
   it("groups rows by command area in page order and drops empty groups", () => {
     const groups = groupKeybindingRows(buildKeybindingRows(DEFAULT_RESOLVED_KEYBINDINGS));
-    expect(groups.map((group) => mFallback(group.title))).toEqual([
+    expect(groups.map((group) => mSource(group.title))).toEqual([
       "Navigation",
       "Threads",
       "Composer",
@@ -129,11 +129,13 @@ describe("KeybindingsSettings.logic", () => {
       DEFAULT_RESOLVED_KEYBINDINGS,
       DEFAULT_RESOLVED_KEYBINDINGS.toReversed(),
     ]) {
-      expect(
-        filterKeybindingRows(buildKeybindingRows(bindings), "usage")
-          .map((row) => row.command)
-          .filter((command) => command.startsWith("usage.")),
-      ).toEqual(expected);
+      expect([
+        ...new Set(
+          filterKeybindingRows(buildKeybindingRows(bindings), "usage")
+            .map((row) => row.command)
+            .filter((command) => command.startsWith("usage.")),
+        ),
+      ]).toEqual(expected);
       expect(
         buildKeybindingCommandOptions(bindings).filter((command) => command.startsWith("usage.")),
       ).toEqual(expected);
@@ -191,7 +193,10 @@ describe("KeybindingsSettings.logic", () => {
       compileResolvedKeybindingsConfig([{ command: "chat.new", key: "mod+shift+o" }]),
       "Linux x86_64",
     );
-    const french = (() => "Créer une discussion") as MessageResolver;
+    const french = ((message) =>
+      mSource(message) === "Chat: New"
+        ? "Créer une discussion"
+        : mSource(message)) as MessageResolver;
     for (const query of ["creer", "Cre\u0301er"]) {
       expect(
         filterKeybindingRows(rows, query, french, "Linux x86_64").map((row) => row.command),
@@ -214,20 +219,32 @@ describe("KeybindingsSettings.logic", () => {
     ).toBe("mod+shift+k");
   });
 
-  it("waits for a key when only a modifier, a bare dead key or an AltGr dead key is pressed", () => {
+  it("captures Insert like the other named keys", () => {
+    expect(
+      keybindingFromKeyboardEvent(
+        {
+          key: "Insert",
+          code: "Insert",
+          metaKey: false,
+          ctrlKey: true,
+          altKey: false,
+          shiftKey: false,
+        },
+        "Linux x86_64",
+        { layoutCharacter: true },
+      ),
+    ).toBe("mod+insert");
+  });
+
+  it("keeps recording after a modifier, a bare dead key or AltGr text input", () => {
     const released = { metaKey: false, ctrlKey: false, altKey: false, shiftKey: false };
+    const altGraph = { ...released, getModifierState: (key: string) => key === "AltGraph" };
     for (const { platform, ...pressed } of [
       { ...released, key: "Meta", code: "MetaLeft", metaKey: true, platform: "MacIntel" },
       { ...released, key: "Dead", code: "KeyE", platform: "MacIntel" },
-      {
-        ...released,
-        key: "Dead",
-        code: "KeyE",
-        ctrlKey: true,
-        altKey: true,
-        getModifierState: (key: string) => key === "AltGraph",
-        platform: "Win32",
-      },
+      { ...altGraph, key: "Dead", code: "KeyE", ctrlKey: true, altKey: true, platform: "Win32" },
+      { ...altGraph, key: "@", code: "KeyQ", ctrlKey: true, altKey: true, platform: "Win32" },
+      { ...altGraph, key: "l", code: "KeyL", platform: "Linux" },
     ]) {
       expect(keybindingFromKeyboardEvent(pressed, platform)).toBeNull();
       expect(keybindingFromKeyboardEvent(pressed, platform, { layoutCharacter: true })).toBeNull();
@@ -470,11 +487,9 @@ describe("KeybindingsSettings.logic", () => {
         "script.setup-db.run",
       ]),
     );
-    for (const command of ["thread.stop", "composer.cycleHost"]) {
-      expect(DEFAULT_RESOLVED_KEYBINDINGS.some((binding) => binding.command === command)).toBe(
-        false,
-      );
-    }
+    expect(
+      DEFAULT_RESOLVED_KEYBINDINGS.some((binding) => binding.command === "composer.cycleHost"),
+    ).toBe(false);
   });
 
   it("reports unknown when variables without rejecting parseable expressions", () => {
@@ -512,11 +527,13 @@ describe("KeybindingsSettings.logic", () => {
       },
     ] satisfies ResolvedKeybindingsConfig);
 
-    expect(rows.map((row) => row.source)).toEqual(["Default", "Default"]);
+    expect(rows.filter((row) => row.command === "preview.zoomIn").map((row) => row.source)).toEqual(
+      ["Default", "Default"],
+    );
   });
 
   it("reports conflicting shortcuts that share an active when context", () => {
-    const rows = buildKeybindingRows([
+    const config = [
       {
         command: "chat.new",
         shortcut: {
@@ -547,19 +564,21 @@ describe("KeybindingsSettings.logic", () => {
           node: { type: "identifier", name: "terminalFocus" },
         },
       },
-    ] satisfies ResolvedKeybindingsConfig);
+    ] as const satisfies ResolvedKeybindingsConfig;
+    const rows = buildKeybindingRows(config);
+    const chatNew = rows.find((row) => row.command === "chat.new");
 
-    expect(rows[0]?.conflicts).toEqual(["Chat: New Local"]);
+    expect(chatNew?.conflicts).toEqual(["Chat: New Local"]);
     const disabledRows = buildKeybindingRows([
-      rows[0]!.binding,
-      { ...rows[1]!.binding, whenAst: { type: "identifier", name: "false" } },
+      config[0],
+      { ...config[1], whenAst: { type: "identifier", name: "false" } },
     ]);
     expect(disabledRows.find((row) => row.when === "false")?.previewLabels).toEqual([]);
-    expect(disabledRows.map((row) => row.conflicts)).toEqual([[], []]);
+    expect(disabledRows.flatMap((row) => row.conflicts)).toEqual([]);
 
     expect(
       keybindingConflictLabels(rows, {
-        rowId: rows[0]?.id ?? "",
+        rowId: chatNew?.id ?? "",
         key: "mod+n",
         when: "",
       }),

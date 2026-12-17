@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Exercises native ES256 APNs signing.
+// oxlint-disable effecttsgo/node-builtin-import -- Exercises native ES256 APNs signing.
 import * as NodeCrypto from "node:crypto";
 
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";

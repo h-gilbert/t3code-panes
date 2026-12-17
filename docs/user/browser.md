@@ -9,8 +9,9 @@ view. Choose **Return to small preview** to move the floating window back into t
 Web and mobile stream the page from the browser host. In the desktop app, tabs you open for a remote
 environment can also load locally through the preview tunnel. See [Browser on a remote environment](./remote-access.md#browser-on-a-remote-environment).
 
-On desktop, use `mod+f` inside the page to find text. If the page intercepts the shortcut, use the browser's
-**⋮** menu. On macOS, you can make T3 Code your [default browser](./default-browser.md).
+- **Find on page**: Press `mod+f` inside a desktop browser tab (or use its **⋮** menu if the page intercepts `mod+f`).
+- **Default browser (macOS)**: You can set the desktop app as your [default web browser](./default-browser.md).
+- **From the terminal**: On Linux hosts, pages that commands in a thread's terminal open, like sign-in links, can open as tabs here. On the desktop app this follows **Open links in** ([details](./terminal.md#links-that-open-a-browser)).
 
 ## Profiles, viewports, and settings
 

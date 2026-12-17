@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Uses Node crypto/os for UUIDs and home path expansion.
+// oxlint-disable effecttsgo/node-builtin-import -- Uses Node crypto/os for UUIDs and home path expansion.
 import * as NodeCrypto from "node:crypto";
 import * as NodeOS from "node:os";
 

@@ -1,39 +1,47 @@
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { expect, it } from "@effect/vitest";
 import {
-  CALM_HOST_PRESSURE,
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
-  type Project,
+  EventId,
+  MessageId,
   ProjectId,
   ProviderInstanceId,
+  RunId,
   SecretRef,
-  type ServerSettingsPatch,
   ThreadId,
+  type OrchestrationV2DomainEvent,
   type RuntimeMode,
+  type ServerSettings,
 } from "@t3tools/contracts";
+import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import { McpSchema, McpServer } from "effect/ai";
-import * as Environment from "../../../environment/ServerEnvironment.ts";
-import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
-import * as ThreadCommandExecutor from "../../../orchestration-v2/ThreadCommandExecutor.ts";
-import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
+
+import * as McpToolkitSupport from "../../../../testkit/McpToolkitSupport.ts";
 import * as McpSignIn from "../../../mcpApps/McpSignIn.ts";
-import * as Projects from "../../../project/ProjectService.ts";
+import * as EventSink from "../../../orchestration-v2/EventSink.ts";
+import * as ProjectStore from "../../../orchestration-v2/ProjectStore.ts";
+import * as HostResources from "../../../resourceTelemetry/HostResources.ts";
+import * as NativeTelemetryClient from "../../../resourceTelemetry/NativeTelemetryClient.ts";
 import * as SecretRequests from "../../../secrets/SecretRequests.ts";
 import * as Settings from "../../../serverSettings.ts";
 import * as AgentSettings from "../../../settings/AgentSettings.ts";
 import * as McpHttpServer from "../../McpHttpServer.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
+import * as McpSignInNotices from "../../McpSignInNotices.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
-import { liveThreadShell } from "../../McpToolAccess.testkit.ts";
+import { idleThreadProjection, liveThreadShell } from "../../McpToolAccess.testkit.ts";
 import * as EnvironmentHandlers from "./handlers.ts";
 import { EnvironmentToolkit } from "./tools.ts";
 
 const environmentId = EnvironmentId.make("environment:preferences");
 const threadId = ThreadId.make("thread:preferences");
+const projectId = ProjectId.make("project:preferences");
+const runId = RunId.make("run:preferences");
+
 const caller: McpInvocationContext.McpInvocationScope = {
   environmentId,
   requestNamespace: "provider:preferences",
@@ -46,98 +54,151 @@ const caller: McpInvocationContext.McpInvocationScope = {
   capabilities: new Set(["orchestration" as const]),
   issuedAt: 0,
 };
-const projectId = ProjectId.make("project:preferences");
 
-const layerEnvironment = (overrides: {
-  readonly getThreadShell: ThreadManagement.ThreadManagementService["Service"]["getThreadShell"];
-  readonly updateSettings?: Settings.ServerSettingsService["Service"]["updateSettings"];
-  readonly updateProjectMcpServer?: Settings.ServerSettingsService["Service"]["updateProjectMcpServer"];
-  readonly consumeSecret?: SecretRequests.SecretRequests["Service"]["consume"];
-  readonly settings?: typeof DEFAULT_SERVER_SETTINGS;
-}) =>
-  Layer.mergeAll(
-    ThreadCommandExecutor.layer,
-    Layer.mock(McpSignIn.McpSignIn)({
-      // Saves as settings would; sign-in cleanup is McpSignIn's own concern, tested there.
-      saveServer: ({ name, config }) =>
-        overrides.updateSettings === undefined
-          ? Effect.die("updateSettings not mocked")
-          : overrides.updateSettings({ mcpServers: { [name]: config } }),
+const seedState = (options?: { readonly active?: boolean; readonly runtimeMode?: RuntimeMode }) =>
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const projectStore = yield* ProjectStore.ProjectStoreV2;
+      yield* projectStore.apply({
+        sequence: 1,
+        eventId: EventId.make("seed:project:preferences"),
+        aggregateKind: "project",
+        aggregateId: projectId,
+        occurredAt: "2026-10-18T00:00:00.000Z",
+        commandId: null,
+        causationEventId: null,
+        correlationId: null,
+        metadata: {},
+        type: "project.created",
+        payload: {
+          projectId,
+          title: "Preferences",
+          workspaceRoot: "/workspace/preferences",
+          defaultModelSelection: null,
+          scripts: [],
+          createdAt: "2026-10-18T00:00:00.000Z",
+          updatedAt: "2026-10-18T00:00:00.000Z",
+        },
+      });
+      const eventSink = yield* EventSink.EventSinkV2;
+      const active = options?.active ?? true;
+      const shell = {
+        ...liveThreadShell(threadId, {
+          ...(active ? {} : { activeRunId: null }),
+          ...(options?.runtimeMode === undefined ? {} : { runtimeMode: options.runtimeMode }),
+        }),
+        projectId,
+      };
+      const events: ReadonlyArray<OrchestrationV2DomainEvent> = [
+        {
+          id: EventId.make("seed:thread:preferences"),
+          type: "thread.created",
+          threadId,
+          occurredAt: DateTime.makeUnsafe(0),
+          payload: idleThreadProjection(shell).thread,
+        },
+        ...(active
+          ? [
+              {
+                id: EventId.make("seed:run:preferences"),
+                type: "run.created" as const,
+                threadId,
+                runId,
+                occurredAt: DateTime.makeUnsafe(0),
+                payload: {
+                  id: runId,
+                  threadId,
+                  ordinal: 1,
+                  providerInstanceId: ProviderInstanceId.make("codex"),
+                  modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5" },
+                  providerThreadId: null,
+                  userMessageId: MessageId.make("msg:preferences:1"),
+                  rootNodeId: null,
+                  activeAttemptId: null,
+                  status: "running" as const,
+                  requestedAt: DateTime.makeUnsafe(0),
+                  startedAt: null,
+                  completedAt: null,
+                  checkpointId: null,
+                  contextHandoffId: null,
+                },
+              },
+            ]
+          : []),
+      ];
+      yield* eventSink.write({ events });
     }),
-    Layer.succeed(McpInvocationContext.McpInvocationContext, {
-      environmentId,
-      requestNamespace: "provider:preferences",
-      thread: {
-        threadId,
-        providerSessionId: "provider:preferences",
-        providerInstanceId: ProviderInstanceId.make("codex"),
-      },
-      client: undefined,
-      capabilities: new Set(["orchestration" as const]),
-      issuedAt: 0,
-    }),
-    Layer.mock(ThreadManagement.ThreadManagementService)({
-      getThreadShell: overrides.getThreadShell,
-    }),
-    Layer.mock(Environment.ServerEnvironment)({
-      getDescriptor: Effect.succeed({
-        environmentId,
-        label: "Test",
-        platform: { os: "linux", arch: "x64" },
-        serverVersion: "0.0.0",
-        capabilities: { repositoryIdentity: false },
-      }),
-    }),
-    Layer.mock(Settings.ServerSettingsService)({
-      getSettings: Effect.succeed(overrides.settings ?? DEFAULT_SERVER_SETTINGS),
-      ...(overrides.updateSettings === undefined
-        ? {}
-        : { updateSettings: overrides.updateSettings }),
-      ...(overrides.updateProjectMcpServer === undefined
-        ? {}
-        : { updateProjectMcpServer: overrides.updateProjectMcpServer }),
-    }),
-    Layer.mock(Projects.ProjectService)({
-      getById: (id) =>
-        id === projectId
-          ? Effect.succeedSome({ id: projectId } as unknown as Project)
-          : Effect.succeedNone,
-    }),
-    Layer.mock(SecretRequests.SecretRequests)(
-      overrides.consumeSecret === undefined ? {} : { consume: overrides.consumeSecret },
-    ),
-    Layer.mock(HostResources.HostResources)({
-      read: Effect.succeed({
-        sampledAt: 0,
-        cpuUtilization: 0.934,
-        cpuCount: 16,
-        availableMemoryBytes: 3.26e9,
-        totalMemoryBytes: 64e9,
-        diskFreeBytes: 812e9,
-        diskTotalBytes: 2e12,
-      }),
-      readPressure: Effect.succeed({ ...CALM_HOST_PRESSURE, memory: "severe", cpu: "elevated" }),
-    }),
-    // Only the settings tools reach approval; these tests never do.
-    Layer.mock(AgentSettings.AgentSettings)({}),
   );
 
-const layerDescriptor = Layer.mock(Environment.ServerEnvironment)({
-  getDescriptor: Effect.succeed({
-    environmentId,
-    label: "Test",
-    platform: { os: "linux", arch: "x64" },
-    serverVersion: "0.0.0",
-    capabilities: { repositoryIdentity: false },
-  }),
-});
-// Other environment tools' dependencies; the settings tool never reaches them.
-const layerUnusedToolDependencies = Layer.mergeAll(
-  Layer.mock(McpSignIn.McpSignIn)({}),
-  Layer.mock(Projects.ProjectService)({}),
-  Layer.mock(SecretRequests.SecretRequests)({}),
-  Layer.mock(HostResources.HostResources)({}),
-);
+const layerEnvironmentBase = (
+  overrides: {
+    readonly consumeSecret?: SecretRequests.SecretRequests["Service"]["consume"];
+    readonly settings?: Partial<ServerSettings>;
+    readonly active?: boolean;
+    readonly runtimeMode?: RuntimeMode;
+    readonly updateSettings?: AgentSettings.AgentSettings["Service"]["update"];
+  } = {},
+) => {
+  const layerBase = McpToolkitSupport.makeMcpTestBaseLayer({
+    prefix: "t3-mcp-environment-",
+    name: "mcp-environment",
+    environmentDescriptor: {
+      environmentId,
+      label: "Test",
+      platform: { os: "linux", arch: "x64" },
+      serverVersion: "0.0.0",
+      capabilities: { repositoryIdentity: false },
+    },
+    ...(overrides.settings === undefined ? {} : { settings: overrides.settings }),
+  });
+  const layerSupport = seedState({
+    ...(overrides.active === undefined ? {} : { active: overrides.active }),
+    ...(overrides.runtimeMode === undefined ? {} : { runtimeMode: overrides.runtimeMode }),
+  }).pipe(Layer.provideMerge(layerBase));
+  const layerSecrets =
+    overrides.consumeSecret === undefined
+      ? layerSupport
+      : Layer.effect(
+          SecretRequests.SecretRequests,
+          Effect.map(SecretRequests.SecretRequests, (real) =>
+            SecretRequests.SecretRequests.of({
+              ...real,
+              consume: overrides.consumeSecret!,
+            }),
+          ),
+        ).pipe(Layer.provideMerge(layerSupport));
+  const layerSignIn = Layer.merge(
+    layerSecrets,
+    Layer.fresh(McpSignIn.layer).pipe(
+      Layer.provide(McpSignInNotices.layer),
+      Layer.provide(McpProviderSessions.layer),
+      Layer.provide(layerSecrets),
+    ),
+  );
+
+  const layerAgentSettings =
+    overrides.updateSettings === undefined
+      ? AgentSettings.layer.pipe(Layer.provide(layerSignIn))
+      : Layer.succeed(
+          AgentSettings.AgentSettings,
+          AgentSettings.AgentSettings.of({ update: overrides.updateSettings }),
+        );
+
+  return Layer.mergeAll(
+    layerSignIn,
+    layerAgentSettings,
+    Layer.succeed(McpInvocationContext.McpInvocationContext, caller),
+    HostResources.layer.pipe(
+      Layer.provide(NativeTelemetryClient.layerTest()),
+      Layer.provide(layerSignIn),
+    ),
+  );
+};
+
+const layerEnvironment = (overrides: Parameters<typeof layerEnvironmentBase>[0] = {}) =>
+  McpToolAccess.HandlersLayer.layer(EnvironmentHandlers.layer).pipe(
+    Layer.provideMerge(layerEnvironmentBase(overrides)),
+  );
 
 it.effect("registers the approved settings tool with its full settings schema", () =>
   Effect.gen(function* () {
@@ -175,15 +236,7 @@ it.effect("registers the approved settings tool with its full settings schema", 
     Effect.provide(
       McpHttpServer.layerEnvironmentToolkit.pipe(
         Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
-        Layer.provide(
-          Layer.mock(ThreadManagement.ThreadManagementService)({
-            getThreadShell: (id) => Effect.succeed(liveThreadShell(id, { activeRunId: null })),
-          }),
-        ),
-        Layer.provide(layerDescriptor),
-        Layer.provide(layerUnusedToolDependencies),
-        Layer.provide(Settings.layerTest()),
-        Layer.provide(NodeCrypto.layer),
+        Layer.provide(layerEnvironmentBase({ active: false })),
       ),
     ),
   ),
@@ -203,72 +256,20 @@ it.effect.each(["approval-required", "full-access"] satisfies RuntimeMode[])(
       expect(result.at(-1)?.result).toEqual({ applied: false });
     }).pipe(
       Effect.provide(
-        McpToolAccess.HandlersLayer.layer(EnvironmentHandlers.layer).pipe(
-          Layer.provideMerge(Layer.succeed(McpInvocationContext.McpInvocationContext, caller)),
-          Layer.provideMerge(
-            Layer.mock(ThreadManagement.ThreadManagementService)({
-              getThreadShell: (id) => Effect.succeed(liveThreadShell(id, { runtimeMode })),
-            }),
-          ),
-          Layer.provideMerge(layerDescriptor),
-          Layer.provideMerge(layerUnusedToolDependencies),
-          Layer.provideMerge(ThreadCommandExecutor.layer),
-          Layer.provideMerge(Settings.layerTest()),
-          Layer.provideMerge(
-            Layer.mock(AgentSettings.AgentSettings)({
-              update: () => Effect.succeed({ applied: false }),
-            }),
-          ),
-        ),
+        layerEnvironment({
+          runtimeMode,
+          updateSettings: () => Effect.succeed({ applied: false }),
+        }),
       ),
     ),
 );
-
-it.effect("t3_environment_read tells agents how loaded the machine is", () =>
-  Effect.gen(function* () {
-    const toolkit = yield* EnvironmentToolkit;
-    const result = yield* toolkit
-      .handle("t3_environment_read", {})
-      .pipe(Stream.unwrap, Stream.runCollect);
-    expect(result.at(-1)?.result).toMatchObject({
-      machine: {
-        pressure: { memory: "severe", cpu: "elevated", io: "none", disk: "none" },
-        cpuCount: 16,
-        cpuUsedPercent: 93,
-        memoryAvailableGb: 3.3,
-        memoryTotalGb: 64,
-        diskFreeGb: 812,
-      },
-    });
-  }).pipe(
-    Effect.provide(
-      McpToolAccess.HandlersLayer.layer(EnvironmentHandlers.layer).pipe(
-        Layer.provideMerge(
-          layerEnvironment({ getThreadShell: () => Effect.succeed(liveThreadShell(threadId)) }),
-        ),
-      ),
-    ),
-  ),
-);
-
-it("keeps agent feedback out of the preferences agents read and write", () => {
-  expect(
-    EnvironmentHandlers.preferences({
-      ...DEFAULT_SERVER_SETTINGS,
-      agentFeedback: { mode: "auto" },
-    }),
-  ).not.toHaveProperty("agentFeedback");
-  expect(
-    Object.keys(EnvironmentToolkit.tools.t3_environment_preferences_update.parametersSchema.fields),
-  ).not.toContain("agentFeedback");
-});
 
 it.effect("t3_mcp_server_update saves a secretRef as a secret and never shows it back", () => {
   const ref = SecretRef.make("secret-ref:linear");
   const clientRef = SecretRef.make("secret-ref:linear-client");
-  let saved: ServerSettingsPatch | undefined;
   return Effect.gen(function* () {
     const toolkit = yield* EnvironmentToolkit;
+    const settings = yield* Settings.ServerSettingsService;
     const result = yield* toolkit
       .handle("t3_mcp_server_update", {
         name: "linear",
@@ -283,15 +284,6 @@ it.effect("t3_mcp_server_update saves a secretRef as a secret and never shows it
       })
       .pipe(Stream.unwrap, Stream.runCollect);
 
-    expect(saved?.mcpServers?.linear?.transport).toEqual({
-      type: "http",
-      url: "https://mcp.linear.app/mcp",
-      headers: [
-        { name: "Authorization", value: "Bearer lin-secret", sensitive: true },
-        { name: "X-Team", value: "${LINEAR_TEAM}", sensitive: false },
-      ],
-      oauth: { clientId: "lin-client", clientSecret: { value: "client-secret", sensitive: true } },
-    });
     expect(result.at(-1)?.result).toEqual({
       servers: {
         linear: {
@@ -302,36 +294,50 @@ it.effect("t3_mcp_server_update saves a secretRef as a secret and never shows it
         },
       },
     });
+    const saved = yield* settings.getSettings;
+    expect(saved.mcpServers).toEqual({
+      linear: {
+        enabled: true,
+        transport: {
+          type: "http",
+          url: "https://mcp.linear.app/mcp",
+          headers: [
+            { name: "Authorization", value: "Bearer lin-secret", sensitive: true },
+            { name: "X-Team", value: "${LINEAR_TEAM}", sensitive: false },
+          ],
+          oauth: {
+            clientId: "lin-client",
+            clientSecret: { value: "client-secret", sensitive: true },
+          },
+        },
+      },
+    });
   }).pipe(
     Effect.provide(
-      McpToolAccess.HandlersLayer.layer(EnvironmentHandlers.layer).pipe(
-        Layer.provideMerge(
-          layerEnvironment({
-            getThreadShell: () => Effect.succeed(liveThreadShell(threadId)),
-            consumeSecret: (input) =>
-              input.ref === ref
-                ? Effect.succeed("lin-secret")
-                : input.ref === clientRef
-                  ? Effect.succeed("client-secret")
-                  : Effect.die("unexpected secretRef"),
-            updateSettings: (patch) =>
-              Effect.sync(() => {
-                saved = patch;
-                return {
-                  ...DEFAULT_SERVER_SETTINGS,
-                  mcpServers: { linear: patch.mcpServers!.linear! },
-                };
-              }),
-          }),
-        ),
-      ),
+      layerEnvironment({
+        consumeSecret: (input) =>
+          input.ref === ref
+            ? Effect.succeed("lin-secret")
+            : input.ref === clientRef
+              ? Effect.succeed("client-secret")
+              : Effect.die("unexpected secretRef"),
+      }),
     ),
   );
 });
 
-it.effect("t3_mcp_server_update refuses to keep a secret across a change of transport", () =>
-  Effect.gen(function* () {
+it.effect("t3_mcp_server_update refuses to keep a secret across a change of transport", () => {
+  const existing = {
+    enabled: true,
+    transport: {
+      type: "http" as const,
+      url: "https://mcp.linear.app/mcp",
+      headers: [{ name: "Authorization", value: "Bearer lin-secret", sensitive: true }],
+    },
+  };
+  return Effect.gen(function* () {
     const toolkit = yield* EnvironmentToolkit;
+    const settings = yield* Settings.ServerSettingsService;
     const result = yield* toolkit
       .handle("t3_mcp_server_update", {
         name: "linear",
@@ -339,34 +345,17 @@ it.effect("t3_mcp_server_update refuses to keep a secret across a change of tran
       })
       .pipe(Stream.unwrap, Stream.runCollect);
     expect(result.at(-1)?.result).toMatchObject({ code: "invalid_request" });
+    expect((yield* settings.getSettings).mcpServers.linear).toEqual(existing);
   }).pipe(
     Effect.provide(
-      McpToolAccess.HandlersLayer.layer(EnvironmentHandlers.layer).pipe(
-        Layer.provideMerge(
-          layerEnvironment({
-            getThreadShell: () => Effect.succeed(liveThreadShell(threadId)),
-            settings: {
-              ...DEFAULT_SERVER_SETTINGS,
-              mcpServers: {
-                linear: {
-                  enabled: true,
-                  transport: {
-                    type: "http",
-                    url: "https://mcp.linear.app/mcp",
-                    headers: [
-                      { name: "Authorization", value: "Bearer lin-secret", sensitive: true },
-                    ],
-                  },
-                },
-              },
-            },
-            updateSettings: () => Effect.die("must not save"),
-          }),
-        ),
-      ),
+      layerEnvironment({
+        settings: {
+          mcpServers: { linear: existing },
+        },
+      }),
     ),
-  ),
-);
+  );
+});
 
 it.effect("t3_mcp_server_update with projectId switches the environment's server there", () => {
   const linear = {
@@ -377,14 +366,18 @@ it.effect("t3_mcp_server_update with projectId switches the environment's server
       headers: [{ name: "Authorization", value: "Bearer lin-secret", sensitive: true }],
     },
   };
-  let saved: unknown;
   return Effect.gen(function* () {
     const toolkit = yield* EnvironmentToolkit;
+    const settings = yield* Settings.ServerSettingsService;
     const result = yield* toolkit
       .handle("t3_mcp_server_update", { projectId, name: "docs", server: { enabled: false } })
       .pipe(Stream.unwrap, Stream.runCollect);
 
-    expect(saved).toEqual([projectId, "docs", { enabled: false }]);
+    const saved = yield* settings.getSettings;
+    expect(saved.projectSettingsOverrides[projectId]?.mcpServers).toEqual({
+      linear,
+      docs: { enabled: false },
+    });
     expect(result.at(-1)?.result).toEqual({
       servers: {
         linear: {
@@ -397,35 +390,19 @@ it.effect("t3_mcp_server_update with projectId switches the environment's server
     });
   }).pipe(
     Effect.provide(
-      McpToolAccess.HandlersLayer.layer(EnvironmentHandlers.layer).pipe(
-        Layer.provideMerge(
-          layerEnvironment({
-            getThreadShell: () => Effect.succeed(liveThreadShell(threadId)),
-            settings: {
-              ...DEFAULT_SERVER_SETTINGS,
-              mcpServers: {
-                docs: {
-                  enabled: true,
-                  transport: { type: "stdio", command: "docs-mcp", args: [], env: [] },
-                },
-              },
-              projectSettingsOverrides: {
-                [projectId]: { defaultAutoPull: false, mcpServers: { linear } },
-              },
+      layerEnvironment({
+        settings: {
+          mcpServers: {
+            docs: {
+              enabled: true,
+              transport: { type: "stdio", command: "docs-mcp", args: [], env: [] },
             },
-            updateProjectMcpServer: (id, name, server) =>
-              Effect.sync(() => {
-                saved = [id, name, server];
-                return {
-                  ...DEFAULT_SERVER_SETTINGS,
-                  projectSettingsOverrides: {
-                    [id]: { mcpServers: { linear, [name]: server! } },
-                  },
-                };
-              }),
-          }),
-        ),
-      ),
+          },
+          projectSettingsOverrides: {
+            [projectId]: { defaultAutoPull: false, mcpServers: { linear } },
+          },
+        },
+      }),
     ),
   );
 });

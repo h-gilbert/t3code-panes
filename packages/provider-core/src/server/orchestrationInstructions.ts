@@ -6,12 +6,23 @@ import type { McpToolExposureMode } from "./mcpSession.ts";
 const THEME_ROUTING = `- A user who asks by name to restyle T3 Code itself means the app they run: \`t3_theme_read\`, then \`t3_theme_set\`. One who says they are working on T3 Code's source, or on a project's own styles, wants a file edit.
 `;
 
+// Without it Haiku wrote WidgetKit code into an empty project. Only servers with the
+// `home_widgets` feature flag serve `t3_widget_set`, so only they carry it.
+const WIDGET_ROUTING = `- A widget for the user's own phone Home Screen: \`t3_widget_set\`, never widget code. Code only for a widget their project's app ships.
+`;
+
+export interface T3CodeOrchestrationOptions {
+  readonly themeRouting?: boolean;
+  readonly widgetRouting?: boolean;
+}
+
 // Codex truncates entries over 4,000 bytes; keep each section self-contained and below that limit.
 export const t3CodeOrchestrationSections = (
   nativeSubagents = true,
-  options: string | { readonly themeRouting?: boolean; readonly nativeSubagentTool?: string } = {},
+  options: string | (T3CodeOrchestrationOptions & { readonly nativeSubagentTool?: string }) = {},
 ): ReadonlyArray<string> => {
   const themeRouting = typeof options === "string" ? false : (options.themeRouting ?? false);
+  const widgetRouting = typeof options === "string" ? false : (options.widgetRouting ?? false);
   const nativeSubagentTool = typeof options === "string" ? options : options.nativeSubagentTool;
   return [
     `## T3 Code orchestration
@@ -34,7 +45,13 @@ Ordinary coding tasks need no T3 tools.
 - In your reply, use each thread's \`link\` verbatim on first mention. If absent, use \`[title](t3-thread://v1/<exact id>)\`.
 - For a login, token, PIN, pairing code or sudo password only the user can give, call \`request_secret\` yourself. Pass its \`secretRef\` to a T3 tool or use \`delivery: "file"\` for a command. If \`sudo -n <cmd>\` needs a password, use \`sudo -S -p '' <cmd> < "$file"\`. Pass any other input as a file argument since sudo uses stdin. Asked only to schedule: \`schedule_task\` without running its prompt.
 - Adding or changing an MCP server for T3 Code's agents: \`t3_mcp_server_update\`, never settings.json.
-${themeRouting ? THEME_ROUTING : ""}- T3 tools may load late. Try the name once before you call it absent.`,
+${widgetRouting ? WIDGET_ROUTING : ""}${themeRouting ? THEME_ROUTING : ""}- ${
+      // Leading with the tool makes a harness that reads its description peek at T3's theme before a project edit.
+      themeRouting
+        ? `Asked by name to change what T3 Code's own sidebar thread rows show: \`t3_theme_set\` does that too`
+        : `\`t3_theme_set\` also arranges T3 Code's own sidebar thread rows. Asked by name to change what they show: use it`
+    }, never settings.json, and T3's source only when asked to edit it. Any other sidebar is the project's: edit its files.
+- T3 tools may load late. Try the name once before you call it absent.`,
     `### Visuals and preview
 
 - Answer data with a trend or comparison with a chart and show any visual asked for here: pass an HTML file path or inline HTML to \`html_preview\`, then \`html_render\`. A screenshot file or text reply doesn't show it. Never start a server for it. Local images: absolute paths, unresized. Page tools write only on user request. Never use them to show results. An image to post, send or use elsewhere: a \`.png\` file path, never \`html_render\`.
@@ -42,10 +59,12 @@ ${themeRouting ? THEME_ROUTING : ""}- T3 tools may load late. Try the name once 
   ];
 };
 
-export const T3_CODE_ORCHESTRATION_INSTRUCTIONS = `
+export const t3CodeOrchestrationInstructions = (options: T3CodeOrchestrationOptions = {}) => `
 
-${t3CodeOrchestrationSections().join("\n\n")}
+${t3CodeOrchestrationSections(true, options).join("\n\n")}
 `;
+
+export const T3_CODE_ORCHESTRATION_INSTRUCTIONS = t3CodeOrchestrationInstructions();
 
 export const T3_CODE_BROWSER_TOOL_INSTRUCTIONS = `
 

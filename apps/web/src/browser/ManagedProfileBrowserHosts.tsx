@@ -368,7 +368,10 @@ function createManagedProfileBrowserHostProgram(input: {
         Effect.raceFirst(Deferred.await(transferFailed)),
       );
     }),
-  ).pipe(Effect.retry(Schedule.spaced("3 seconds")));
+  ).pipe(
+    // oxlint-disable-next-line t3code/no-unbounded-retry -- maintains the managed profile's loopback host lease across restarts until unmount interrupts the fiber
+    Effect.retry(Schedule.spaced("3 seconds")),
+  );
 }
 
 function ManagedProfileBrowserHostConnection({

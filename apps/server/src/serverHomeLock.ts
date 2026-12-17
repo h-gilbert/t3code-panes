@@ -1,6 +1,5 @@
 import { SERVER_EXIT_CODE_STATE_DIR_OWNED } from "@t3tools/contracts";
 import * as Runtime from "effect/Runtime";
-// @effect-diagnostics nodeBuiltinImport:off - SQLite supplies the cross-process OS lock.
 import * as NodeSqlite from "node:sqlite";
 
 import * as Effect from "effect/Effect";

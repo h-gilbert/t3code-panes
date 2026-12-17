@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Electron protocol cancellation uses the native abortable timer promise.
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

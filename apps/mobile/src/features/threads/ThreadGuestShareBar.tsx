@@ -16,7 +16,7 @@ import {
   type ThreadGuestShare,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { msg, useGT } from "gt-react-native";
+import { type M, useMessages, msg, useGT } from "gt-react-native";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 
@@ -24,7 +24,6 @@ import { Button } from "../../components/ui/Button";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import * as Dialog from "../../components/ui/Dialog";
-import { m } from "../../i18n/messages";
 import { useEnvironmentScope } from "../../state/session";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -36,7 +35,7 @@ function guestShareAtom(ref: ScopedThreadRef) {
   let previous: ThreadGuestShare | null = null;
   return Atom.make((get) => {
     const next =
-      get(environmentThreadDetails.threadAtom(ref))?.projection.thread.guestShare ?? null;
+      get(environmentThreadDetails.quietThreadAtom(ref))?.projection.thread.guestShare ?? null;
     // The thread record is replaced on unrelated updates; only share changes matter here.
     if (JSON.stringify(next) !== JSON.stringify(previous)) previous = next;
     return previous;
@@ -51,7 +50,7 @@ export function useThreadGuestShare(threadRef: ScopedThreadRef | null): ThreadGu
   return useAtomValue(shareAtom);
 }
 
-function alertOnFailure(failureTitle: string, result: AtomCommandResult<unknown, unknown>) {
+function alertOnFailure(failureTitle: string, result: AtomCommandResult<unknown, unknown>, m: M) {
   if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
     const error = squashAtomCommandFailure(result);
     Dialog.alert(failureTitle, errorDisplayMessage(error, m) ?? m(msg("Try again.")));
@@ -67,6 +66,7 @@ export function ThreadGuestShareBar(props: {
   readonly threadRef: ScopedThreadRef | null;
   readonly canOperateThread: boolean;
 }) {
+  const m = useMessages();
   const { threadRef } = props;
   const gt = useGT();
   const share = useThreadGuestShare(threadRef);
@@ -103,7 +103,7 @@ export function ThreadGuestShareBar(props: {
           input: { threadId: threadRef.threadId },
         }).then((result) => {
           setBusy(false);
-          alertOnFailure(gt`Could not stop sharing`, result);
+          alertOnFailure(gt`Could not stop sharing`, result, m);
         });
       },
     });
@@ -135,6 +135,7 @@ export function ThreadGuestPendingMessage(props: {
   /** The feed's own attachment rendering, so the owner sees the files before Send. */
   readonly renderAttachments: (attachments: ReadonlyArray<ChatAttachment>) => ReactNode;
 }) {
+  const m = useMessages();
   const { threadRef, guestName, message } = props;
   const gt = useGT();
   const canOperate = useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope);
@@ -164,6 +165,7 @@ export function ThreadGuestPendingMessage(props: {
     alertOnFailure(
       decision === "send" ? gt`Could not send guest message` : gt`Could not dismiss guest message`,
       result,
+      m,
     );
   };
 

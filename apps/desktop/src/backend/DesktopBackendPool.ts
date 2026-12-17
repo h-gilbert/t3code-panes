@@ -250,38 +250,52 @@ export const layer = Layer.effect(
       },
     );
 
-    const showHomeUnavailable = DesktopHomeOwner.readLiveHomeOwner().pipe(
-      Effect.flatMap((owner) =>
-        electronDialog.showErrorBox(
-          m(msg("This T3 home is unavailable")),
-          DesktopHomeOwner.homeOwnedMessage(owner),
+    const showHomeUnavailable = (
+      run: Pick<DesktopBackendManager.DesktopBackendStartConfig, "runningDistro" | "wslT3Home">,
+    ) =>
+      // A WSL primary owns the distro's home, so the desktop home's owner record says nothing about it.
+      (run.runningDistro === undefined
+        ? DesktopHomeOwner.readLiveHomeOwner().pipe(
+            Effect.map((owner) => DesktopHomeOwner.homeOwnedMessage(owner, environment.baseDir)),
+            Effect.provideContext(homeOwnerContext),
+          )
+        : Effect.succeed(DesktopHomeOwner.unknownHomeOwnerMessage(run.wslT3Home ?? null))
+      ).pipe(
+        Effect.flatMap((message) =>
+          electronDialog.showErrorBox(m(msg("This T3 home is unavailable")), message),
         ),
-      ),
-      Effect.provideContext(homeOwnerContext),
-      Effect.andThen(electronApp.quit),
-    );
+        Effect.andThen(electronApp.quit),
+      );
 
     // An SSH client starts this home's server whenever it cannot reach one, so it can win the
     // lock while this app is closed. That server has no window here; the app is the owner.
     const takeOverSshLaunchedHome = Effect.fn("desktop.backendPool.takeOverSshLaunchedHome")(
-      function* (pid: number) {
-        if (!(yield* SshLaunchedHomeOwner.stop(pid))) return yield* showHomeUnavailable;
+      function* (
+        pid: number,
+        run: Pick<DesktopBackendManager.DesktopBackendStartConfig, "runningDistro" | "wslT3Home">,
+      ) {
+        if (!(yield* SshLaunchedHomeOwner.stop(pid))) return yield* showHomeUnavailable(run);
         yield* primary.start;
       },
     );
 
-    const handleStateDirOwned: Effect.Effect<void> = Effect.gen(function* () {
-      const owner = yield* SshLaunchedHomeOwner.find({
-        baseDir: environment.baseDir,
-        stateDir: environment.stateDir,
-      }).pipe(
-        Effect.provide(factoryContext),
-        Effect.provideService(Path.Path, environment.path),
-        Effect.orElseSucceed(() => Option.none<number>()),
-      );
-      if (Option.isNone(owner)) return yield* showHomeUnavailable;
-      yield* takeOverSshLaunchedHome(owner.value);
-    });
+    const handleStateDirOwned: (
+      run: Pick<DesktopBackendManager.DesktopBackendStartConfig, "runningDistro" | "wslT3Home">,
+    ) => Effect.Effect<void> = Effect.fn("desktop.backendPool.handleStateDirOwned")(
+      function* (run) {
+        if (run.runningDistro !== undefined) return yield* showHomeUnavailable(run);
+        const owner = yield* SshLaunchedHomeOwner.find({
+          baseDir: environment.baseDir,
+          stateDir: environment.stateDir,
+        }).pipe(
+          Effect.provide(factoryContext),
+          Effect.provideService(Path.Path, environment.path),
+          Effect.orElseSucceed(() => Option.none<number>()),
+        );
+        if (Option.isNone(owner)) return yield* showHomeUnavailable(run);
+        yield* takeOverSshLaunchedHome(owner.value, run);
+      },
+    );
 
     const primary = yield* DesktopBackendManager.makeBackendInstance({
       id: DesktopBackendManager.PRIMARY_INSTANCE_ID,
@@ -320,7 +334,8 @@ export const layer = Layer.effect(
         ),
       onPreflightFailed: handlePrimaryPreflightFailure,
       // Forked: the manager calls this under its lock, and a takeover restarts the instance.
-      onStateDirOwned: () => handleStateDirOwned.pipe(Effect.forkIn(layerScope), Effect.asVoid),
+      onStateDirOwned: (run) =>
+        handleStateDirOwned(run).pipe(Effect.forkIn(layerScope), Effect.asVoid),
     });
 
     const instancesRef = yield* SynchronizedRef.make<

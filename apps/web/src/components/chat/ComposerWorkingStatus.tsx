@@ -1,3 +1,4 @@
+import { useGT } from "gt-react";
 import { useEffect, useRef, useState } from "react";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 
@@ -197,11 +198,16 @@ function hashStartedAt(startedAt: string): number {
   return hash;
 }
 
+const FALLBACK_SPINNER_WORD = "Working";
+
 export function formatComposerWorkingWord(startedAt: string): string {
   const startedAtMs = Date.parse(startedAt);
-  if (!Number.isFinite(startedAtMs)) return "Working";
+  if (!Number.isFinite(startedAtMs)) return FALLBACK_SPINNER_WORD;
 
-  return CLAUDE_SPINNER_WORDS[hashStartedAt(startedAt) % CLAUDE_SPINNER_WORDS.length] ?? "Working";
+  return (
+    CLAUDE_SPINNER_WORDS[hashStartedAt(startedAt) % CLAUDE_SPINNER_WORDS.length] ??
+    FALLBACK_SPINNER_WORD
+  );
 }
 
 export function formatComposerWorkingDuration(startedAt: string, nowMs: number): string {
@@ -219,12 +225,13 @@ export function formatComposerWorkingDuration(startedAt: string, nowMs: number):
 }
 
 function WorkingDetails({ startedAt }: { startedAt: string }) {
+  const gt = useGT();
   const durationRef = useRef<HTMLSpanElement>(null);
   const [nowMs] = useState(() => Date.now());
   const initialWord = formatComposerWorkingWord(startedAt);
   const initialDuration = formatComposerWorkingDuration(startedAt, nowMs);
   const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const word = reduceMotion ? "Working" : initialWord;
+  const word = reduceMotion ? gt`Working` : initialWord;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Update the working duration DOM from the wall clock and release its timer on unmount.
   useEffect(() => {
@@ -255,10 +262,11 @@ function WorkingDetails({ startedAt }: { startedAt: string }) {
 }
 
 export function ComposerWorkingStatus({ startedAt }: { startedAt: string }) {
+  const gt = useGT();
   return (
     <div
       role="status"
-      aria-label="Thread is working"
+      aria-label={gt`Thread is working`}
       data-composer-working-status="true"
       className="mx-auto mb-1.5 flex min-h-5 w-full max-w-3xl items-center gap-1.5 px-1 text-xs text-secondary-label"
     >

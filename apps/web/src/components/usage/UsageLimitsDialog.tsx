@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { isModelCostUnknown } from "@t3tools/shared/usageMerge";
 import { formatPercent, formatTokens, formatUsd, makeWindow } from "@t3tools/shared/usageFormat";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useRef, useState } from "react";
 
 import { environmentPresentations } from "../../state/presentation";
@@ -32,9 +33,11 @@ export function UsageLimitsDialog({ finalFocus }: { readonly finalFocus: () => b
         finalFocus={finalFocus}
       >
         <DialogHeader>
-          <DialogTitle>Usage</DialogTitle>
+          <DialogTitle>
+            <T>Usage</T>
+          </DialogTitle>
           <DialogDescription>
-            Subscription limits and recorded model usage across connected environments.
+            <T>Subscription limits and recorded model usage across connected environments.</T>
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>{open ? <UsageLimitsDialogBody /> : null}</DialogPanel>
@@ -44,19 +47,24 @@ export function UsageLimitsDialog({ finalFocus }: { readonly finalFocus: () => b
 }
 
 function UsageLimitsDialogBody() {
+  const gt = useGT();
   const [view, setView] = useState<"limits" | "models">("limits");
   return (
     <div className="flex flex-col gap-4">
       <ToggleGroup
-        aria-label="Usage view"
+        aria-label={gt`Usage view`}
         variant="segmented"
         value={[view]}
         onValueChange={(next) => {
           if (next[0] === "limits" || next[0] === "models") setView(next[0]);
         }}
       >
-        <Toggle value="limits">Limits</Toggle>
-        <Toggle value="models">Model usage</Toggle>
+        <Toggle value="limits">
+          <T>Limits</T>
+        </Toggle>
+        <Toggle value="models">
+          <T>Model usage</T>
+        </Toggle>
       </ToggleGroup>
       {view === "limits" ? <UsageLimitsView /> : <UsageModelsView />}
     </div>
@@ -112,7 +120,7 @@ function UsageLimitsView() {
           onClick={() => void refresh()}
         >
           <RefreshIcon className="size-3.5" refreshing={refreshing} />
-          Refresh limits
+          <T>Refresh limits</T>
         </Button>
       </div>
       <UsageLimitsPooled presentations={limitPresentations} now={now} compact />
@@ -121,13 +129,15 @@ function UsageLimitsView() {
 }
 
 const USAGE_WINDOWS = [
-  { days: 1, label: "24h" },
-  { days: 7, label: "7 days" },
-  { days: 30, label: "30 days" },
-  { days: 90, label: "90 days" },
+  { days: 1, label: msg("24h") },
+  { days: 7, label: msg("7 days") },
+  { days: 30, label: msg("30 days") },
+  { days: 90, label: msg("90 days") },
 ] as const;
 
 function UsageModelsView() {
+  const gt = useGT();
+  const m = useMessages();
   const [selection, setSelection] = useState(() => ({
     days: 7,
     window: makeWindow(7, undefined, "day"),
@@ -158,7 +168,7 @@ function UsageModelsView() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <ToggleGroup
-          aria-label="Usage period"
+          aria-label={gt`Usage period`}
           variant="segmented"
           value={[String(days)]}
           onValueChange={(next) => {
@@ -172,7 +182,7 @@ function UsageModelsView() {
         >
           {USAGE_WINDOWS.map((option) => (
             <Toggle key={option.days} value={String(option.days)}>
-              {option.label}
+              {m(option.label)}
             </Toggle>
           ))}
         </ToggleGroup>
@@ -184,34 +194,48 @@ function UsageModelsView() {
           onClick={() => void refreshModels()}
         >
           <RefreshIcon className="size-3.5" refreshing={refreshing} />
-          Refresh usage
+          <T>Refresh usage</T>
         </Button>
       </div>
       <div className="flex items-baseline justify-between gap-3 border-b border-border pb-3">
-        <span className="text-sm text-muted-foreground">Processed tokens</span>
+        <span className="text-sm text-muted-foreground">
+          <T>Processed tokens</T>
+        </span>
         <span className="text-lg font-semibold tabular-nums">
           {formatTokens(merged.totalTokens)}
         </span>
       </div>
-      {isPending ? <p className="text-sm text-muted-foreground">Loading usage…</p> : null}
+      {isPending ? (
+        <p className="text-sm text-muted-foreground">
+          <T>Loading usage…</T>
+        </p>
+      ) : null}
       {isPartial ? (
-        <p className="text-sm text-muted-foreground">Some environments are still reporting.</p>
+        <p className="text-sm text-muted-foreground">
+          <T>Some environments are still reporting.</T>
+        </p>
       ) : null}
       {errors.length > 0 ? (
         <p className="text-sm text-muted-foreground">
-          Usage is unavailable from {errors.map((environment) => environment.label).join(", ")}.
+          <T>
+            Usage is unavailable from{" "}
+            <Var>{errors.map((environment) => environment.label).join(", ")}</Var>.
+          </T>
         </p>
       ) : null}
       {!isPending && models.length === 0 ? (
         <p className="py-4 text-center text-sm text-muted-foreground">
-          No recorded model usage in this period.
+          <T>No recorded model usage in this period.</T>
         </p>
       ) : null}
       {models.length > 0 ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <p className="text-xs text-muted-foreground sm:col-span-2">
-            Bars show each model's share of recorded tokens within its provider, including CLI work
-            outside T3 Code. Subscription limits do not report how much each model used.
+            <T>
+              Bars show each model's share of recorded tokens within its provider, including CLI
+              work outside <Var>{"T3 Code"}</Var>. Subscription limits do not report how much each
+              model used.
+            </T>
           </p>
           {activeProviders.map((provider) => {
             const providerModels = models.filter((model) => model.provider === provider);
@@ -227,7 +251,9 @@ function UsageModelsView() {
                 <div className="flex items-baseline justify-between gap-3">
                   <h2 className="text-sm font-medium">{PROVIDER_PRESENTATION[provider].label}</h2>
                   <span className="text-xs tabular-nums text-muted-foreground">
-                    {formatTokens(providerTokens)} tokens
+                    <T>
+                      <Var>{formatTokens(providerTokens)}</Var> tokens
+                    </T>
                   </span>
                 </div>
                 {providerModels.map((model) => {
@@ -248,11 +274,15 @@ function UsageModelsView() {
                         />
                       </div>
                       <div className="flex justify-between gap-3 text-xs tabular-nums text-muted-foreground">
-                        <span>{formatTokens(model.totalTokens)} tokens</span>
+                        <span>
+                          <T>
+                            <Var>{formatTokens(model.totalTokens)}</Var> tokens
+                          </T>
+                        </span>
                         <span>
                           {isModelCostUnknown(model)
-                            ? "Unpriced"
-                            : `${formatUsd(model.costUsd)} est.`}
+                            ? gt`Unpriced`
+                            : gt`${{ amount: formatUsd(model.costUsd) }} est.`}
                         </span>
                       </div>
                     </div>
@@ -264,8 +294,10 @@ function UsageModelsView() {
         </div>
       ) : null}
       <p className="text-xs text-muted-foreground">
-        Cost is an API-equivalent estimate, not your subscription bill. For environment filters and
-        daily trends, open Usage in the sidebar.
+        <T>
+          Cost is an API-equivalent estimate, not your subscription bill. For environment filters
+          and daily trends, open Usage in the sidebar.
+        </T>
       </p>
     </div>
   );

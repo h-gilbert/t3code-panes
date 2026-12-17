@@ -6,7 +6,7 @@ import {
 import * as RemoteBrowserTransfer from "../../preview/RemoteBrowserTransfer.ts";
 import * as DesktopBrowserCaptureHost from "../../window/DesktopBrowserCaptureHost.ts";
 import * as Stream from "effect/Stream";
-// @effect-diagnostics nodeBuiltinImport:off -- Preserve synchronous browser partition hashing at the Electron boundary.
+// oxlint-disable effecttsgo/node-builtin-import -- Preserve synchronous browser partition hashing at the Electron boundary.
 import { PreviewAutomationSnapshot } from "@t3tools/contracts";
 import {
   DesktopPreviewAnnotationSendEnabledInputSchema,

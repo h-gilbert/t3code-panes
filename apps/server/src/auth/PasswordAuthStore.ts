@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Uses Node crypto scrypt/timingSafeEqual for salted password hashing.
+// oxlint-disable effecttsgo/node-builtin-import -- Uses Node crypto scrypt/timingSafeEqual for salted password hashing.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";

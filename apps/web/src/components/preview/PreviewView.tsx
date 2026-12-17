@@ -10,7 +10,7 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { browserCredentialProfile } from "./browserCredentialProfile";
 
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m } from "~/i18n/messages";
+
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
@@ -370,28 +370,28 @@ export function PreviewView({
           type: "info",
           title:
             result.reason === "no-credential"
-              ? m(msg("No saved login for this site"))
+              ? messages(msg("No saved login for this site"))
               : result.reason === "ambiguous-credential"
-                ? m(msg("Several logins saved for this site"))
+                ? messages(msg("Several logins saved for this site"))
                 : result.reason === "no-fields"
-                  ? m(msg("No login form on this page"))
-                  : m(msg("Saved logins are unavailable")),
+                  ? messages(msg("No login form on this page"))
+                  : messages(msg("Saved logins are unavailable")),
           description:
             result.reason === "no-credential"
-              ? m(msg("Use “Save login for this site…” to add one."))
+              ? messages(msg("Use “Save login for this site…” to add one."))
               : result.reason === "ambiguous-credential"
-                ? m(
+                ? messages(
                     msg(
                       "Remove the ones you no longer use, or ask the agent to fill a specific username.",
                     ),
                   )
                 : result.reason === "no-fields"
-                  ? m(msg("Open the site's sign-in page first."))
-                  : m(msg("OS keychain encryption is not available on this machine.")),
+                  ? messages(msg("Open the site's sign-in page first."))
+                  : messages(msg("OS keychain encryption is not available on this machine.")),
         });
       })
       .catch(() => {
-        toastManager.add({ type: "error", title: m(msg("Unable to fill the login")) });
+        toastManager.add({ type: "error", title: messages(msg("Unable to fill the login")) });
       });
   });
   const handleSaveLogin = useStableCallback(() => {
@@ -416,8 +416,8 @@ export function PreviewView({
         ]);
         toastManager.add({
           type: "success",
-          title: m(msg`Login saved for ${{ origin: saved.origin }}`),
-          description: m(
+          title: messages(msg`Login saved for ${{ origin: saved.origin }}`),
+          description: messages(
             msg("Stored encrypted with the OS keychain. Agents can now autofill it here."),
           ),
         });
@@ -425,8 +425,8 @@ export function PreviewView({
       .catch(() => {
         toastManager.add({
           type: "error",
-          title: m(msg("Unable to save the login")),
-          description: m(msg("OS keychain encryption may be unavailable on this machine.")),
+          title: messages(msg("Unable to save the login")),
+          description: messages(msg("OS keychain encryption may be unavailable on this machine.")),
         });
       });
   });
@@ -438,7 +438,10 @@ export function PreviewView({
         setSavedLogins((current) => current.filter((credential) => credential.id !== id));
       })
       .catch(() => {
-        toastManager.add({ type: "error", title: m(msg("Unable to remove the saved login")) });
+        toastManager.add({
+          type: "error",
+          title: messages(msg("Unable to remove the saved login")),
+        });
       });
   });
   // Legacy tabs use the built-in default partition; undefined would clear every profile over IPC.
@@ -498,7 +501,7 @@ export function PreviewView({
         title: gt`Could not open this address`,
         description: isPreviewUrlNormalizationError(error)
           ? gt`Enter an http or https URL.`
-          : (thrownErrorMessage(error, m) ?? gt`An error occurred.`),
+          : (thrownErrorMessage(error, messages) ?? gt`An error occurred.`),
       });
     }
   };
@@ -518,7 +521,7 @@ export function PreviewView({
         title: gt`Could not open this address`,
         description: isPreviewUrlNormalizationError(error)
           ? gt`Enter an http or https URL.`
-          : (thrownErrorMessage(error, m) ?? gt`An error occurred.`),
+          : (thrownErrorMessage(error, messages) ?? gt`An error occurred.`),
       });
     }
   };
@@ -544,7 +547,7 @@ export function PreviewView({
       toastManager.add({
         type: "error",
         title: gt`Unable to change the browser tab`,
-        description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
+        description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
       });
       return;
     }
@@ -676,7 +679,7 @@ export function PreviewView({
       toastManager.add({
         type: "error",
         title: gt`Unable to move the browser tab`,
-        description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
+        description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
       });
       return;
     }
@@ -779,7 +782,7 @@ export function PreviewView({
       toastManager.add({
         type: "error",
         title: gt`Unable to update popped-out preview`,
-        description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
+        description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
       });
     }
   };
@@ -817,7 +820,7 @@ export function PreviewView({
       if (artifact.blob === undefined || artifact.sizeBytes > maxBytes) {
         return "error" in limit
           ? limit.error
-          : fileAttachmentTooLargeMessage(name, artifact.blob ? maxBytes : readableBytes, m);
+          : fileAttachmentTooLargeMessage(name, artifact.blob ? maxBytes : readableBytes, messages);
       }
       if (composerRef?.current?.getAttachmentTargetKey() !== draftKey) return wrongChat;
       file = new File([artifact.blob], name, { type: artifact.mimeType });
@@ -883,7 +886,7 @@ export function PreviewView({
       renderCaptureToast();
     };
     const failureDescription = (error: unknown) =>
-      thrownErrorMessage(error, m) ?? gt`An error occurred.`;
+      thrownErrorMessage(error, messages) ?? gt`An error occurred.`;
 
     function attachToChat() {
       if (attaching) return;
@@ -946,7 +949,7 @@ export function PreviewView({
           toastManager.add({
             type: "error",
             title: gt`Unable to stop recording`,
-            description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
+            description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
           });
         },
       );
@@ -954,7 +957,7 @@ export function PreviewView({
     }
     if (record) {
       void startBrowserRecording(runtimeTabId, threadRef, tabId).catch((error) => {
-        const description = thrownErrorMessage(error, m) ?? gt`An error occurred.`;
+        const description = thrownErrorMessage(error, messages) ?? gt`An error occurred.`;
         if (isBrowserRecordingStartCancelledError(error)) return;
         toastManager.add({
           type: "error",
@@ -970,7 +973,7 @@ export function PreviewView({
         toastManager.add({
           type: "error",
           title: gt`Unable to capture screenshot`,
-          description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
+          description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
         });
       },
     );

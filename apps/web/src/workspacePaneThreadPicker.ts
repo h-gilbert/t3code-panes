@@ -21,7 +21,7 @@ import * as Equal from "effect/Equal";
 import { Atom } from "effect/reactivity";
 import { msg } from "gt-react";
 
-import { m } from "./i18n/messages";
+import { mSource as m } from "gt-react";
 
 import { isSidebarHiddenThread } from "./components/Sidebar.logic";
 import type { WorkspacePaneTarget } from "./workspacePaneStore";

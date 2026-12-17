@@ -5,7 +5,7 @@ import {
   sortActiveThreadsByOrderKey,
 } from "@t3tools/client-runtime/state/thread-sort";
 
-import { m } from "../../i18n/messages";
+import { mSource } from "gt-react-native";
 
 type ThreadActivityInput = {
   readonly activeOrderKey?: string | null;
@@ -83,7 +83,7 @@ export type OrderRow = ThreadOrder.OrderRow & ThreadActivityInput;
 export function threadDragAction(
   source: ThreadOrder.ThreadDragSection,
   destination: ThreadOrder.ThreadDragSection,
-  resolve = m,
+  resolve = mSource,
 ) {
   return ThreadOrder.threadDragAction(source, destination, resolve);
 }
