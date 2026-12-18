@@ -855,6 +855,7 @@ describe("DesktopWindow", () => {
         desktopStateLayer: Layer.succeed(DesktopState.DesktopState, {
           backendReady,
           quitting,
+          quitClosedWindows: yield* Ref.make(false),
           canInstallUpdates: yield* Ref.make(false),
           primaryBackendStartup: yield* SubscriptionRef.make<DesktopState.PrimaryBackendStartup>({
             _tag: "Starting",

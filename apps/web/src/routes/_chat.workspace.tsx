@@ -98,7 +98,7 @@ import { PoppedOutThreadState } from "../components/ThreadPopoutHost";
 import { useThreadPopout } from "../threadPopoutStore";
 import { threadErrorText } from "@t3tools/client-runtime/state/threads";
 import { resolveThreadRouteRenderState } from "../threadRoutes";
-import { resolveThreadSyncPhase } from "../threadSync";
+import { resolveThreadSyncPhase } from "@t3tools/client-runtime/state/threads";
 import {
   useEnvironmentBootstrapComplete,
   useAnyEnvironmentHiding,

@@ -542,6 +542,7 @@ const make = Effect.gen(function* () {
         return;
       }
       let customConfig = runtimeConfig.keybindings;
+      let customEntries: ReadonlyArray<unknown> = runtimeConfig.entries;
       if (!appliedMigrationIds.has(SETTINGS_SHORTCUT_MIGRATION)) {
         // This fork reassigns its former settle shortcut without replacing other custom bindings.
         const previousRule = {
@@ -563,6 +564,7 @@ const make = Effect.gen(function* () {
         ) {
           yield* writeConfigAtomically(migrated);
           customConfig = migrated;
+          customEntries = migrated;
         }
         appliedMigrationIds.add(SETTINGS_SHORTCUT_MIGRATION);
         yield* recordAppliedMigrations([...appliedMigrationIds]);
@@ -651,7 +653,7 @@ const make = Effect.gen(function* () {
         const updatedConfig = customConfig.map(
           (entry, index) =>
             replacements.find((late) => isSameKeybindingRule(entry, late.match))?.replaceWith ??
-            runtimeConfig.entries[index],
+            customEntries[index],
         );
         yield* writeConfigAtomically([...defaultsToAppend, ...updatedConfig]);
       }

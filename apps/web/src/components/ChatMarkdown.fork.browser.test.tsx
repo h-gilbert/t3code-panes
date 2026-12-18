@@ -372,8 +372,8 @@ describe("ChatMarkdown skill chips", () => {
         cwd="/tmp/project"
         text={text}
         skills={[
-          { name: "2spec", displayName: "2Spec", path: "/skills/2spec", enabled: true },
-          { name: "20k", displayName: "MoneySkill", path: "/skills/20k", enabled: true },
+          { name: "2spec", displayName: "2Spec", path: "/skills/2spec" },
+          { name: "20k", displayName: "MoneySkill", path: "/skills/20k" },
         ]}
       />,
     );

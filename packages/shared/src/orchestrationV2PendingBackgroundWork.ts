@@ -5,10 +5,9 @@ import type {
   OrchestrationV2Run,
   OrchestrationV2ThreadShell,
   OrchestrationV2TurnItem,
-  ThreadId,
   ThreadPullRequestLink,
 } from "@t3tools/contracts";
-import { isOrchestrationV2WorkActive, RunId } from "@t3tools/contracts";
+import { EnvironmentId, isOrchestrationV2WorkActive, RunId, ThreadId } from "@t3tools/contracts";
 import * as Predicate from "effect/Predicate";
 
 import { resolveT3McpToolId } from "./t3McpToolPresentation.ts";
@@ -177,7 +176,10 @@ type PendingBackgroundWorkTurnItem = {
   readonly monitor?: boolean | undefined;
   readonly prompt?: string | undefined;
   readonly childThreadId?: ThreadId | null;
-  readonly remoteChild?: OrchestrationV2RemoteTaskChild | undefined;
+  readonly remoteChild?:
+    | OrchestrationV2RemoteTaskChild
+    | { readonly environmentId: string; readonly threadId: string }
+    | undefined;
   readonly origin?: string;
   readonly subagentId?: string;
 };
@@ -253,8 +255,8 @@ function pendingTaskFromTurnItem(
             ? {}
             : { childThreadId: item.childThreadId }
           : {
-              childThreadId: item.remoteChild.threadId,
-              childEnvironmentId: item.remoteChild.environmentId,
+              childThreadId: ThreadId.make(item.remoteChild.threadId),
+              childEnvironmentId: EnvironmentId.make(item.remoteChild.environmentId),
             }),
       };
     case "command_execution":

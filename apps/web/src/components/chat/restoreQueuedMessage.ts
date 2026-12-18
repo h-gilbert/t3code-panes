@@ -10,7 +10,7 @@ import {
   reviewCommentFromRecord,
   terminalContextDraftFromRecord,
 } from "../../lib/composerContextRecords";
-import { producerIdFromComposerContextId } from "../../lib/composerContextReferences";
+import { producerIdFromComposerContextId } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 
 /** Cancel only after attachments are readable. Overflow stays in the held server queue. */
 export async function restoreQueuedMessage(input: {

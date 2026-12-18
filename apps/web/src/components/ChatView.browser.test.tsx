@@ -56,7 +56,7 @@ import { type IssueRef } from "@t3tools/contracts";
 import { type ThreadIssueLink } from "@t3tools/contracts";
 import { type IssueDetail } from "@t3tools/contracts";
 import { threadWithQuestion } from "../../test/fakeEnvironment";
-import { environmentContextRecord } from "~/lib/composerContextRecords";
+import { environmentContextRecord } from "@t3tools/shared/composerContextReferences";
 import { EnvironmentId } from "@t3tools/contracts";
 import { usePromptStashStore } from "~/promptStashStore";
 import { startWorkspaceFocus } from "~/lib/workspaceFocus";

@@ -7,7 +7,7 @@ import { prepareRevertedMessageAttachments } from "./ChatView.logic";
 import { Button } from "./ui/button";
 import { useWorkspacePaneHeader } from "../workspacePaneNavigation";
 import { restoreQueuedMessage } from "./chat/restoreQueuedMessage";
-import type { ThreadSyncPhase } from "../threadSync";
+import type { ThreadSyncPhase } from "@t3tools/client-runtime/state/threads";
 import { useThreadPreviewState } from "../previewStateStore";
 import { useEnvironmentBootstrapComplete } from "../state/entities";
 import {
@@ -32,10 +32,7 @@ import {
   announcedRun,
   isDetailBehindShell,
 } from "@t3tools/client-runtime/state/thread-activity-announcement";
-import {
-  deriveAvailableRevertTurnCounts,
-  hasThreadStartCheckpoint,
-} from "./ChatView.logic";
+import { deriveAvailableRevertTurnCounts, hasThreadStartCheckpoint } from "./ChatView.logic";
 import { usePullRequestDraftThread } from "./chat/usePullRequestDraftThread";
 import { usePullRequestLinking } from "../hooks/usePullRequestLinking";
 import { environmentFileAttachmentBytes } from "./chat/composerAttachmentFiles";

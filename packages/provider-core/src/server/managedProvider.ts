@@ -657,12 +657,7 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
     const state = yield* Ref.get(snapshotStateRef);
     // A disabled instance has nothing to probe; a periodic check would only
     // republish a snapshot that differs in checkedAt.
-    if (
-      !state.snapshot.enabled ||
-      (!intervalUsageRead(state.snapshot) && !needsProviderRefresh(state.snapshot))
-    ) {
-      return false;
-    }
+    if (!state.snapshot.enabled) return false;
     const instanceId = state.snapshot.instanceId;
     const [genericDemand, instanceDemand] = yield* Effect.all([
       host.shouldRunBackgroundWork({ type: "provider-status" }),
@@ -673,7 +668,7 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
 
   const shouldRefreshOnInterval = Effect.gen(function* () {
     const { snapshot } = yield* Ref.get(snapshotStateRef);
-    if (!needsUsageRecovery(snapshot) && !needsProviderRefresh(snapshot)) return false;
+    if (!intervalUsageRead(snapshot) && !needsProviderRefresh(snapshot)) return false;
     return yield* hasProviderStatusDemand;
   });
 

@@ -13,10 +13,7 @@ import {
   environmentContextRecord,
   threadContextRecord,
 } from "@t3tools/shared/composerContextReferences";
-import {
-  hasThreadStartCheckpoint,
-  resolveProactiveSubagentsOfferRevision,
-} from "./ChatView.logic";
+import { hasThreadStartCheckpoint, resolveProactiveSubagentsOfferRevision } from "./ChatView.logic";
 import {
   deriveProactiveSubagentsKey,
   reconcileProjectedSubagent,
