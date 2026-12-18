@@ -249,6 +249,12 @@ on the send button (`ComposerPrimaryActions`).
   flattening annotation-only `allOf` wrappers and compacting `tools/list` under both the
   per-tool and aggregate Antigravity byte ceilings while preserving full server-side decode
   validation.
+- **Temporary bandaid (drop once upstream fixes `pingdotgg/t3code#41467`):**
+  `antigravityToolOutlivesPrompt` (`apps/server/src/provider/acp/AntigravityProtocol.ts`) returns
+  `false` for Antigravity native `schedule` calls with `IsDaemon: true` so standing crons do not
+  pin the active run in `running` forever and starve queued runs. Replace and remove this bandaid
+  (and its test case in `AntigravityProtocol.test.ts`) as soon as upstream lands its proper
+  schedule-detachment fix covering settled `IsDaemon` schedules.
 - Updating source does not authorize replacing or restarting the installed app.
   Follow `docs/operations/fork-releases.md` for an authorized release and
   `docs/operations/local-desktop-promotion.md` for a requested one-off local install.

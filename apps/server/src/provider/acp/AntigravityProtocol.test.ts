@@ -832,6 +832,18 @@ describe("Antigravity tool results", () => {
       outlives: true,
     },
     {
+      name: "a daemon schedule",
+      update: {
+        sessionUpdate: "tool_call",
+        toolCallId: "call_4924275094454526669",
+        status: "in_progress",
+        kind: "other",
+        title: "Run schedule",
+        rawInput: { CronExpression: "*/15 * * * *", IsDaemon: true, Prompt: "Poll status." },
+      },
+      outlives: false,
+    },
+    {
       name: "another native tool",
       update: {
         sessionUpdate: "tool_call",
