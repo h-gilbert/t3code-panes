@@ -5,7 +5,7 @@ import ReactDOM from "react-dom/client";
 import "@fontsource-variable/inter";
 import "./index.css";
 
-import { trackKeyboardLayout } from "./keyboardLayout";
+import { trackKeyboardLayout } from "@t3tools/shared/keyboardLayout";
 import { hasCloudPublicConfig, resolveCloudPublicConfig } from "./cloud/publicConfig";
 import { isBrowserCaptureHost, isElectron } from "./env";
 import { startAppServices, startBrowserCaptureHostServices } from "./appInit";

@@ -147,6 +147,7 @@ export function PairingRouteSurface({
                 onChange={(event) => setUsername(event.currentTarget.value)}
                 placeholder={gt`Enter your username`}
                 spellCheck={false}
+                data-broadcast-field
                 value={username}
               />
             </div>
@@ -163,6 +164,7 @@ export function PairingRouteSurface({
                 onChange={(event) => setPassword(event.currentTarget.value)}
                 placeholder={gt`Enter your password`}
                 type="password"
+                data-broadcast-field
                 value={password}
               />
             </div>
@@ -182,6 +184,7 @@ export function PairingRouteSurface({
               onChange={(event) => setCredential(event.currentTarget.value)}
               placeholder={gt`Paste a one-time token or pairing secret`}
               spellCheck={false}
+              data-broadcast-field
               value={credential}
             />
           </div>

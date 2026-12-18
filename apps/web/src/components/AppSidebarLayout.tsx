@@ -551,6 +551,7 @@ export function AppSidebarLayout({
         onOpenChange={setSidebarOpen}
         className="h-dvh! min-h-0!"
         data-panel-animations={routePanelAnimationsActive ? "true" : "false"}
+        data-window-fullscreen={isWindowFullscreen ? "" : undefined}
         style={sidebarProviderStyle}
       >
         {showSidebar ? (

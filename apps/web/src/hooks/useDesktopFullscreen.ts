@@ -1,7 +1,6 @@
 import type { DesktopBridge } from "@t3tools/contracts";
 import { useSyncExternalStore } from "react";
 
-import { isElectron } from "../env";
 import { isMacPlatform } from "../lib/utils";
 
 type FullscreenBridge = Pick<
@@ -61,19 +60,18 @@ export function createDesktopFullscreenStore(resolveBridge: () => FullscreenBrid
   return { subscribe, getSnapshot };
 }
 
-const isMacosDesktop = () => isElectron && isMacPlatform(navigator.platform);
-const store = createDesktopFullscreenStore(() =>
-  isMacosDesktop() ? window.desktopBridge : undefined,
-);
+const macosDesktopBridge = () =>
+  isMacPlatform(navigator.platform) ? window.desktopBridge : undefined;
+const store = createDesktopFullscreenStore(macosDesktopBridge);
 const getServerSnapshot = () => false;
 
 export function useDesktopFullscreen() {
-  const macosDesktop = isMacosDesktop();
+  const isMacosDesktop = macosDesktopBridge() !== undefined;
   const isWindowFullscreen = useSyncExternalStore(
     store.subscribe,
     store.getSnapshot,
     getServerSnapshot,
   );
 
-  return { isMacosDesktop: macosDesktop, isWindowFullscreen } as const;
+  return { isMacosDesktop, isWindowFullscreen } as const;
 }
