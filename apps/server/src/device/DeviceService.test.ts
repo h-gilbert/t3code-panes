@@ -549,7 +549,7 @@ describe("device setup consent", () => {
           platform: "android",
           presentation: "hidden",
         });
-        expect((yield* service.state).sessions).toEqual([hidden]);
+        expect((yield* service.state).sessions).toEqual([{ ...hidden, openedAs: "Pixel_API_35" }]);
         expect(hidden).toMatchObject({ revealRequest: { presentation: "hidden" } });
         expect(requests.filter((url) => url.endsWith("/boot"))).toHaveLength(1);
       }).pipe(Effect.scoped),

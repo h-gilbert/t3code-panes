@@ -1269,7 +1269,6 @@
   "0cd7bc65f49511c7": "Zapisano plan w obszarze roboczym",
   "0cded91bcc813e54": "Sprawdzanie...",
   "0cea10482d460bc6": "Resetuj automatyczny pull do wyłączenia",
-  "0cf0be5f9640aeb9": "Wyświetla mobilny panel boczny.",
   "0cf612f686bb2491": "Pobieranie migawki aktywności agenta z relay przekroczyło limit czasu.",
   "0cf800d9fc9b0151": [
     [
@@ -1635,7 +1634,6 @@
   ],
   "10adc9b6e0f77f91": "wróć do uruchomienia",
   "10ca916def8211d4": "Wpisz kod",
-  "10d51e27c7200d31": "Przenieś do osobnego okna",
   "10da7d087cc8511f": "Zamknij",
   "10daa080e8af2b4c": "Nie udało się zatwierdzić polecenia układu worktree.",
   "10f12314e3757c24": "Zamknij podgląd wideo",
@@ -2868,7 +2866,6 @@
   "1ee0928d28ec4af2": "Terminal logowania dostawcy",
   "1ee723c0197d6afc": "Ładowanie nazw spanów...",
   "1ef62094cb3f667b": "Nie udało się wyłączyć backendu",
-  "1ef799371d37970d": "Podgląd nagrania",
   "1f04bb13e0cc55da": "Narzędzie",
   "1f05d83c5885d069": "Wybierz plik",
   "1f0b4e11d0f21fc5": "Nie udało się przypiąć projektu",
@@ -3196,7 +3193,6 @@
     "."
   ],
   "228fbe1ed8abbc08": "Dokańczaj wątek po scaleniu jego pull requesta. Zamknięte pull requesty nadal są dokańczane automatycznie.",
-  "22a16f432d5a000e": "W tym środowisku nie znaleziono symulatorów ani emulatorów.",
   "22ab13452c9af08b": [
     "Rozwiąż ",
     [
@@ -3478,7 +3474,6 @@
   "255a537ab23ddd2d": "Ten wątek nie jest już dostępny.",
   "256148f1a73c1d67": "Thread status",
   "25692f9f3c0e85da": "Domyślne z rejestru",
-  "256a3b4f3e3f3ac8": "Otwórz podgląd w prawym panelu",
   "256a718904049152": "Skrót",
   "2574c185a04794cc": "Nie udało się usunąć powiązania konta T3 Chat.",
   "257dd12afa7a13d4": ["Otwórz ponownie #", ["number"]],
@@ -4504,7 +4499,6 @@
   "300f34b1fe2a3b6a": "Automatycznie wznawiaj przerwane wątki po aktualizacji, awarii lub restarcie komputera na wybranych środowiskach.",
   "3012aa4f77a3c1cb": "Środowisko dodane",
   "3016661cafa0b0f7": "Gotowe",
-  "301755cead3ee48c": "Zamknij osobne okno",
   "301b6a247f93d3b3": "Szukaj autorów",
   "3024842038c65a19": [
     "Clipboard API jest niedostępne podczas kopiowania referencji ",
@@ -4714,7 +4708,6 @@
   "32579446d2d58b56": "Pokaż na mapie",
   "32597d36fc24d5f2": "Spróbuj ponownie lub pomiń na razie.",
   "325de97987514769": "Przewiń karty w prawo",
-  "3260726e13a6882b": "Zainstaluj T3 Code na telefonie i zaloguj się do T3 Connect, aby otrzymywać powiadomienia push i Live Activities.",
   "32659cddbd37d220": "Te uprawnienia dotyczą Twojej aktywnej trasy. Inne trasy mogą mieć inne uprawnienia.",
   "32714b603fb8d007": [
     "Działa: ",
@@ -5526,7 +5519,6 @@
     ["title"],
     " wymaga środowiska obsługującego. Połącz lub zaktualizuj środowisko, aby kontynuować."
   ],
-  "39616a09efe97827": "Standardowe",
   "3964633b4932f1f8": "Użyj obu klawiszy Shift albo nagraj inny skrót.",
   "39727ba5f67a4a40": ["Wątek na ", ["label"]],
   "3972e190f347696f": "Adres URL relay musi być bezwzględnym, bezpiecznym originem HTTPS.",
@@ -5745,7 +5737,6 @@
       }
     ]
   ],
-  "3b205a1c17c06fbd": "Ulubione",
   "3b20ef0670ae4b0b": "Komputer przez SSH",
   "3b21cf1c0ea2f677": "Wpisz poprawną wartość. Nie została zapisana.",
   "3b240ec4e6df5717": "Wył.",
@@ -5954,7 +5945,6 @@
     ["organization"],
     " ogranicza wątki do trybu Automatyczne akceptowanie zmian."
   ],
-  "3d0196e1070ccbe0": "Pokazuj pływający podgląd, gdy agent otwiera przeglądarkę lub urządzenie, chyba że agent wskaże inaczej, oraz gdy zamykasz prawy panel.",
   "3d04fa76db44a4c8": ["To połączenie wymaga ", ["scope"], "."],
   "3d084099adaeed61": "Uwierzytelniono",
   "3d0a4088eec48975": "Przestań obserwować pull request",
@@ -6187,18 +6177,10 @@
     ": ",
     ["title"]
   ],
-  "3ea87db0d6b77043": "Pod tempem: zapas na resztę okna",
   "3eb589386105b027": "Aktywne procesy",
   "3ec2048efef51b7b": "Jednostka",
   "3ec25100b0f3be83": "Ostatnie wątki",
   "3ec8b826fe5d5456": "Rozwinięty podgląd obrazu",
-  "3ec95125ff90f5aa": [
-    "Oczekiwanie · ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "3ed7fdcf0e3fb353": [
     ["host"],
     " uruchamia emulatory Android w chmurze za pomocą Expo Simulators."
@@ -6296,7 +6278,6 @@
   "3f3fb47cac945d51": "Zatrzymywanie",
   "3f3fb8081d9b9948": "Odświeżanie nie powiodło się.",
   "3f459a0b99bccb51": "So",
-  "3f4816ce10ab1b3d": "Ekran symulatora iOS",
   "3f48a92617b7e6ce": "Przypięte",
   "3f4c4394275ba960": ["Oczekuje na ", ["step"]],
   "3f4fbbcf677e2848": ["Połącz ", ["app"]],
@@ -6693,7 +6674,6 @@
   "43c1f0f9ff920a00": "ID klienta",
   "43c5fbd02c6f330a": "Pokaż mniej",
   "43ce31475247915b": "Automatycznie aktualizuj CLI dostawców",
-  "43d344f85cc9b2ba": "Prawy panel jest niedostępny",
   "43eeee8c6cc810b8": "beta nudny panel boczny foldery wiersze wielolinijkowe gałąź pull request szczegóły",
   "43f352fb68f0096a": "Wyrażenie warunkowe",
   "43f8b64a91308514": "Adres URL gita",
@@ -9304,7 +9284,6 @@
   "5c79467a48def53e": "nie może kontynuować, dopóki jego wersja workflowu nie zostanie ponownie zarejestrowana",
   "5c848638dd4603b3": "wyłącz włącz wyłącz włącz lokalny serwer agenci tylko zdalnie restart",
   "5c8950f0d328c8dd": "Zrobił zamiast tego",
-  "5c8b7faca2aff2b3": "W tempie okna",
   "5c90da83756c2a0a": "Keeps collaborator branches isolated from your primary checkout.",
   "5c9546c1890c92e4": "Ustawienia",
   "5c9d185d1bf7a872": "Edytuj komentarz",
@@ -9897,7 +9876,6 @@
     ["environment"],
     " może używać tego klucza API."
   ],
-  "636d82a780b3cda2": "Symulatory i emulatory zainstalowane na komputerze każdego środowiska.",
   "636ff2633ab8e813": "Użyj wbudowanego frontendu",
   "637537952d2b1f0a": [
     [
@@ -10308,7 +10286,6 @@
   "66d2a0e6e11d4d16": "Ukryj eksplorator plików",
   "66d57dda38bd60f6": "Nie skonfigurowano na tym komputerze.",
   "66d7c8b47243bc61": ["Przejdź do cytowanej odpowiedzi: ", ["label"]],
-  "66dffd5ccc368fb8": "Sprawdź, co działa w tym środowisku, przed użyciem symulatorów i emulatorów.",
   "66e4b3e778f6dc5b": ["Przenieś na ", ["machine"]],
   "66e62841a76eeb10": "Nie udało się wczytać zapisanych preferencji modelu. Spróbuj ponownie.",
   "66f919cd9fe92841": "Tego trackera nie można teraz odczytać.",
@@ -12580,7 +12557,6 @@
   "7a679c7892b828b7": "Nie udało się skopiować raportu o błędach do schowka.",
   "7a69402b37aa0c47": "Connected controllers with full access can update this desktop. Running threads continue after the restart.",
   "7a74663af2fbed6c": "Save login",
-  "7a7799c708bace36": "Przenieś podgląd do osobnego okna",
   "7a790e431eace2aa": "Dodaj T3 Connect",
   "7a7a8dede71dc0db": "Znajdź w pliku PDF",
   "7a852a806bf97a90": "Nie udało się dotrzeć do tego środowiska przez T3 Connect z tego konta.",
@@ -12834,10 +12810,8 @@
   ],
   "7c8d8879807f87f4": "Pokaż mniej",
   "7c916d3cbe84d426": "Podstawka laptopowa",
-  "7c9698b0f83b15af": "Otwórz w prawym panelu",
   "7c987398bdf3c14d": "Zasoby",
   "7c9b0b2119661b39": "Wpisz zarejestrowane ID klienta.",
-  "7c9ec5cf59c9dbda": "Przed tempem: zużywanie szybciej niż mija okno",
   "7ca97056e5a14fad": "Offline",
   "7ca9cbe91f1deb2c": "Nie udało się ukończyć konfiguracji przechwytywania",
   "7caa0727e1cf8198": "Ten wątek przekracza limit rozmiaru załącznika. Wypróbuj krótszy wątek.",
@@ -14481,7 +14455,6 @@
   "8e4c1631604e90ae": [["minutes"], "m ", ["seconds"], "s"],
   "8e52844c1ee827e5": ["Połączenie z ", ["host"], " nieoczekiwanie się nie powiodło."],
   "8e581086faee8a75": "Czytaj tekst i identyfikatory w treści bez odczytywania bloków kodu.",
-  "8e68e7854bab1b9f": "Zamknij odpięty podgląd",
   "8e69f303e7e62311": "Naciśnij swój skrót. Esc anuluje.",
   "8e728d2eab98cf3d": "Kontynuuj uwierzytelnianie",
   "8e73b883d41d4102": "Wył.",
@@ -15776,13 +15749,6 @@
   "9c44d877725e13a7": "Połącz się ze swoim serwerem z telefonu lub tabletu.",
   "9c5012ffad51f359": "Brak pull requestów",
   "9c53bd6985434b6b": "Budowanie",
-  "9c5f184018ed82ab": [
-    "W toku · ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "9c66c79545c1fca3": "Ten skoroszyt nie zawiera danych w arkuszach.",
   "9c6f5ea8d239c0b5": "Fork został utworzony, ale jego dane wątku nie dotarły do tego klienta. Połącz się ponownie i spróbuj otworzyć go z paska bocznego.",
   "9c707077ee352c90": [
@@ -18314,7 +18280,6 @@
     ]
   ],
   "b2e781a16a10fab0": "Pamięć rezydentna",
-  "b2ee4206eda4da66": "Przełącz prawy panel",
   "b2ef3cadd5361b90": "Ten model Antigravity nie jest już dostępny. Wybierz inny model.",
   "b2f37d684858e49f": "Nie udało się wyeksportować klucza publicznego DPoP.",
   "b2f4351a8bff7cff": [
@@ -18624,7 +18589,6 @@
   "b526890a6850ee95": "Odśwież mikrofony",
   "b52d5696e3dd83ca": "Wprowadź ręcznie",
   "b5308aef06128cd4": "Unrestricted (up to Full access)",
-  "b534d4cd528ede39": "Preferencje modeli i modele niestandardowe są zapisywane na wybranym środowisku i współdzielone między połączonymi urządzeniami.",
   "b539d9ac22f1d10e": "Ponów sprawdzanie statusu konfiguracji",
   "b542cf2e60ab1a0a": "Zostało",
   "b54d5742ca89d371": "Aktualizuj",
@@ -20354,7 +20318,6 @@
   "c773838f626e2a9d": "Sign in with password",
   "c773f8ffc9995bd7": "Serwer tego środowiska nie obsługuje jeszcze wyłączania automatycznego dokańczania per wątek. Zaktualizuj serwer, aby z tego korzystać.",
   "c77fb2068a5a56ec": "Dostawcy",
-  "c7851820e43780a1": "Symulatory i emulatory zainstalowane na komputerze tego środowiska.",
   "c78dc0538d1b2375": "Odrzuć nagranie",
   "c792e744936dbe1b": "Dodaj źródło HTTP",
   "c79388eb51b3174d": "Nie zapisano modelu zapasowego",
@@ -20397,7 +20360,6 @@
     "definiuje workflowy. Zmiana w jednym jest widoczna bez restartu."
   ],
   "c7e606cf784c839f": "Filtruj modele",
-  "c800cb87b7a3067d": "Ekran emulatora Android",
   "c805c04e419a7bda": "To, co czytnik ekranu słyszy z otwartego wątku: początek tury, moment, gdy potrzebuje Cię, oraz jej zakończenie. Status i komunikaty dodają to, co agent pisze przed swoją ostatnią wiadomością. Wszystko dodaje każdy krok.",
   "c81395b5770debd2": "Nie wymaga logowania. Każdy agent w tym projekcie go dostaje.",
   "c81b5fc1ee2bc0e6": ["Tworzenie ", ["shortLabel"], " jest obecnie niedostępne."],
@@ -20440,7 +20402,6 @@
   "c883c4e2a030429c": "Wybrane komputery używają różnych trybów informacji zwrotnej agentów.",
   "c88afa0588d3f7a7": "Otwórz wersję roboczą",
   "c88c197f21703ff3": "Wyszukiwanie w internecie",
-  "c8931991393ed6ef": ["Przełącz prawy panel (", ["shortcut"], ")"],
   "c893707203cb6aee": "Najpierw połącz środowisko.",
   "c89526a757823139": "Ten serwer nie może go zainstalować za ciebie. Zainstaluj go tutaj w terminalu.",
   "c8b06dca3b7a562b": [
@@ -24738,7 +24699,6 @@
   "f1026d907399cab9": "Otwórz subagenta",
   "f1057208d1899124": "uśpij gotowe ustawienia czasy później dziś wieczorem jutro w przyszłym tygodniu przypomnij",
   "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu",
-  "f106196e1bc1a00a": "Nie udało się odpiąć podglądu",
   "f10b3c4292c41962": "Obudź teraz",
   "f1163af4ee00a757": [
     "Dokończ logowanie w ",
@@ -24922,7 +24882,6 @@
   "f2d53b88fba93904": "Utwórz motyw",
   "f2d69af8bb8ab95f": "Zatrzymane",
   "f2d73578c953931c": "Pull request: Kopiuj numer",
-  "f2e0c3c599b75efd": "Ponowne łączenie podglądu…",
   "f2e105ed82b1ed6f": "Wczytywanie pominiętych elementów…",
   "f2e60853b738f9df": "Wyświetl listę symulatorów i emulatorów",
   "f2fa64d0e10aef83": "Godzina",
@@ -25795,7 +25754,6 @@
   "fc6c336587b4276a": "Oczekiwanie na zatwierdzenie na hoście",
   "fc7b51a6f2a86236": "Wybierz wątek do kontynuacji",
   "fc859072a76ba3d6": "Szukaj osób",
-  "fc9a8783613f5081": "Włącz w tym środowisku otwieranie symulatorów i emulatorów, niezależnie od tego, czy działają tutaj, czy na zdalnym hoście urządzeń.",
   "fc9af00a3347422a": "Odłączony HEAD: przed pushem checkoutnij gałąź.",
   "fca3d4d32e9d71cf": "Pliki motywów potrzebują wyglądu \"light\" lub \"dark\".",
   "fca4fee455eb9f83": ["Zainstalowano · ", ["version"]],

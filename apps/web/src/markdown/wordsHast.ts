@@ -587,7 +587,14 @@ function writtenUncDestination(node: Element, parsed: string, walk: Walk): strin
   const written = extractMarkdownLinkHrefs(
     walk.source.slice(node.position.start.offset, node.position.end.offset),
   )[0];
-  if (!written || !isNetworkPath(written) || written.includes("&")) return undefined;
+  if (
+    !written ||
+    !isNetworkPath(written) ||
+    !/^\\\\[^\\/]/.test(written) ||
+    written.includes("&")
+  ) {
+    return undefined;
+  }
   try {
     const unescaped = decodeURIComponent(written.replace(COMMONMARK_ESCAPE, "$1"));
     return unescaped === decodeURIComponent(parsed) ? written : undefined;

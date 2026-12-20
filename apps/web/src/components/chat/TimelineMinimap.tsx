@@ -76,6 +76,7 @@ export function TimelineMinimap({
     return observeResize(viewport, measure);
   });
   const contentHeight = resolveTimelineMinimapContentHeight(items.length);
+  const railOverflows = contentHeight + 8 > viewportHeight;
   // Owned here, not by the timeline, so scroll and streaming re-render only the minimap.
   const [currentIndex, setCurrentIndex] = useState<number | null>(null);
   const [atEnd, setAtEnd] = useState(false);
@@ -200,7 +201,10 @@ export function TimelineMinimap({
           />
           <div
             ref={measureViewport}
-            className="scrollbar-none relative h-full w-full overflow-y-auto overscroll-y-contain py-1"
+            className={cn(
+              "scrollbar-none relative h-full w-full py-1",
+              railOverflows ? "overflow-y-auto overscroll-y-contain" : "overflow-visible",
+            )}
             data-minimap-scroll
             onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
           >
@@ -213,12 +217,15 @@ export function TimelineMinimap({
                 if (timelineMinimapEventTargetsPreview(event.target)) {
                   return;
                 }
-                const nextIndex = resolveActiveIndexFromPointer(event);
+                const withoutPointer = event.detail === 0;
+                const nextIndex = withoutPointer
+                  ? (resolvedActiveIndex ?? resolvedCurrentIndex ?? 0)
+                  : resolveActiveIndexFromPointer(event);
                 const selectedItem = nextIndex === null ? null : (items[nextIndex] ?? null);
                 if (selectedItem) {
                   onSelect(selectedItem);
                 }
-                event.currentTarget.blur();
+                if (!withoutPointer) event.currentTarget.blur();
               }}
               onFocus={() => {
                 const next = resolvedActiveIndex ?? resolvedCurrentIndex ?? 0;
@@ -247,11 +254,6 @@ export function TimelineMinimap({
                   event.preventDefault();
                   revealIndex(items.length - 1);
                   setActiveIndex(items.length - 1);
-                } else if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  if (activeItem) {
-                    onSelect(activeItem);
-                  }
                 }
               }}
               onMouseMove={updateActiveIndexFromPointer}

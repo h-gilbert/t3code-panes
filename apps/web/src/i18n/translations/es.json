@@ -1184,7 +1184,6 @@
   "0cd7bc65f49511c7": "Plan guardado en el espacio de trabajo",
   "0cded91bcc813e54": "Comprobando...",
   "0cea10482d460bc6": "Restablecer el pull automático a desactivado",
-  "0cf0be5f9640aeb9": "Muestra la barra lateral móvil.",
   "0cf612f686bb2491": "Se agotó el tiempo de la instantánea de actividad de agentes del relay.",
   "0cf800d9fc9b0151": [
     [
@@ -1532,7 +1531,6 @@
   ],
   "10adc9b6e0f77f91": "volver a la ejecución",
   "10ca916def8211d4": "Introducir código",
-  "10d51e27c7200d31": "Separar en otra ventana",
   "10da7d087cc8511f": "Cerrar",
   "10daa080e8af2b4c": "No se pudo aprobar el comando de diseño de worktrees.",
   "10f12314e3757c24": "Cerrar la vista previa del vídeo",
@@ -2723,7 +2721,6 @@
   "1ee0928d28ec4af2": "Terminal de inicio de sesión del proveedor",
   "1ee723c0197d6afc": "Cargando nombres de span...",
   "1ef62094cb3f667b": "No se pudo desactivar el backend",
-  "1ef799371d37970d": "Grabando la vista previa",
   "1f04bb13e0cc55da": "Herramienta",
   "1f05d83c5885d069": "Elegir archivo",
   "1f0b4e11d0f21fc5": "No se pudo fijar el proyecto",
@@ -3011,7 +3008,6 @@
     "."
   ],
   "228fbe1ed8abbc08": "Resuelve un hilo cuando se fusiona su pull request. Las pull requests cerradas se siguen resolviendo automáticamente.",
-  "22a16f432d5a000e": "No se encontraron simuladores ni emuladores en este entorno.",
   "22ab13452c9af08b": [
     "Resuelve una ",
     [
@@ -3285,7 +3281,6 @@
   "255a537ab23ddd2d": "Este hilo ya no está disponible.",
   "256148f1a73c1d67": "Estado del hilo",
   "25692f9f3c0e85da": "Predeterminado del registro",
-  "256a3b4f3e3f3ac8": "Abrir la vista previa en el panel derecho",
   "256a718904049152": "Atajo",
   "2574c185a04794cc": "No se pudo desvincular la cuenta de T3 Chat.",
   "257dd12afa7a13d4": ["Reabrir #", ["number"]],
@@ -4278,7 +4273,6 @@
   "300f34b1fe2a3b6a": "Reanuda automáticamente los hilos interrumpidos tras una actualización, un fallo o un reinicio de la máquina en los entornos seleccionados.",
   "3012aa4f77a3c1cb": "Entorno añadido",
   "3016661cafa0b0f7": "Terminado",
-  "301755cead3ee48c": "Cerrar la ventana separada",
   "301b6a247f93d3b3": "Buscar autores",
   "3024842038c65a19": [
     "La API del portapapeles no está disponible al copiar la referencia de la ",
@@ -4478,7 +4472,6 @@
   "32579446d2d58b56": "Mostrar en el mapa",
   "32597d36fc24d5f2": "Inténtalo de nuevo u omítelo por ahora.",
   "325de97987514769": "Desplazar pestañas a la derecha",
-  "3260726e13a6882b": "Instala T3 Code en tu teléfono e inicia sesión en T3 Connect para recibir notificaciones push y Actividades en directo.",
   "32659cddbd37d220": "Estos permisos se aplican a tu ruta activa. Otras rutas pueden tener permisos distintos.",
   "32714b603fb8d007": [
     "En ejecución: ",
@@ -5253,7 +5246,6 @@
     ["title"],
     " requiere un entorno compatible. Conecta o actualiza un entorno para continuar."
   ],
-  "39616a09efe97827": "Estándar",
   "3964633b4932f1f8": "Usa ambas teclas Shift o graba otro atajo.",
   "39727ba5f67a4a40": ["Hilo en ", ["label"]],
   "3972e190f347696f": "La URL del relay debe ser un origen HTTPS seguro y absoluto.",
@@ -5452,7 +5444,6 @@
       }
     ]
   ],
-  "3b205a1c17c06fbd": "Favoritos",
   "3b20ef0670ae4b0b": "Máquina por SSH",
   "3b21cf1c0ea2f677": "Introduce un valor válido. No se guardó.",
   "3b240ec4e6df5717": "Desactivado",
@@ -5652,7 +5643,6 @@
   "3cfff9baf0809826": "Solicitud de invitado",
   "3d000b56e95f3150": "Ceder el control",
   "3d01047596ba4f86": [["organization"], " limita los hilos a Aceptar ediciones automáticamente."],
-  "3d0196e1070ccbe0": "Muestra la vista previa flotante cuando un agente abre un navegador o dispositivo, salvo que el agente indique lo contrario, y cuando cierras el panel derecho.",
   "3d04fa76db44a4c8": ["Esta conexión requiere ", ["scope"], "."],
   "3d084099adaeed61": "Autenticado",
   "3d0a4088eec48975": "Dejar de seguir una pull request",
@@ -5860,18 +5850,10 @@
     ": ",
     ["title"]
   ],
-  "3ea87db0d6b77043": "Por debajo del ritmo: queda margen para el resto de la ventana",
   "3eb589386105b027": "Procesos activos",
   "3ec2048efef51b7b": "Unidad",
   "3ec25100b0f3be83": "Hilos recientes",
   "3ec8b826fe5d5456": "Vista previa ampliada de la imagen",
-  "3ec95125ff90f5aa": [
-    "Esperando · ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "3ed7fdcf0e3fb353": [["host"], " inicia emuladores de Android en la nube con Expo Simulators."],
   "3ed9c97f8d57c3ee": "Detalles del hilo",
   "3edf35ec15da6fc2": [
@@ -5962,7 +5944,6 @@
   "3f3fb47cac945d51": "Deteniendo",
   "3f3fb8081d9b9948": "Falló la actualización.",
   "3f459a0b99bccb51": "Sá",
-  "3f4816ce10ab1b3d": "Pantalla del simulador de iOS",
   "3f48a92617b7e6ce": "Fijados",
   "3f4c4394275ba960": ["Esperando a ", ["step"]],
   "3f4fbbcf677e2848": ["Conectar ", ["app"]],
@@ -6344,7 +6325,6 @@
   "43c1f0f9ff920a00": "ID de cliente",
   "43c5fbd02c6f330a": "Mostrar menos",
   "43ce31475247915b": "Actualizar automáticamente las CLI de proveedores",
-  "43d344f85cc9b2ba": "El panel derecho no está disponible",
   "43eeee8c6cc810b8": "beta barra lateral simple boring sidebar filas de carpetas multilínea rama pull request detalles",
   "43f352fb68f0096a": "Expresión when",
   "43f8b64a91308514": "URL de Git",
@@ -8778,7 +8758,6 @@
   "5c79467a48def53e": "no puede continuar hasta que su versión del flujo de trabajo vuelva a registrarse",
   "5c848638dd4603b3": "apagar encender desactivar activar servidor local agentes solo remoto reiniciar",
   "5c8950f0d328c8dd": "Alternativa utilizada",
-  "5c8b7faca2aff2b3": "Al ritmo de la ventana",
   "5c90da83756c2a0a": "Keeps collaborator branches isolated from your primary checkout.",
   "5c9546c1890c92e4": "Ajustes",
   "5c9d185d1bf7a872": "Editar comentario",
@@ -9338,7 +9317,6 @@
     ["environment"],
     " puede usar esta clave de API."
   ],
-  "636d82a780b3cda2": "Simuladores y emuladores instalados en la máquina de cada entorno.",
   "636ff2633ab8e813": "Usar el frontend incluido",
   "637537952d2b1f0a": [
     [
@@ -9707,7 +9685,6 @@
   "66d2a0e6e11d4d16": "Ocultar explorador de archivos",
   "66d57dda38bd60f6": "No configurado en esta máquina.",
   "66d7c8b47243bc61": ["Ir a la respuesta citada: ", ["label"]],
-  "66dffd5ccc368fb8": "Revisa lo que se ejecuta en este entorno antes de usar simuladores y emuladores.",
   "66e4b3e778f6dc5b": ["Mover a ", ["machine"]],
   "66e62841a76eeb10": "No se pudieron cargar las preferencias de modelos guardadas. Vuelve a intentarlo.",
   "66f919cd9fe92841": "Ahora mismo no se puede leer este gestor de issues.",
@@ -11831,7 +11808,6 @@
   "7a679c7892b828b7": "No se pudo copiar el informe de error al portapapeles.",
   "7a69402b37aa0c47": "Connected controllers with full access can update this desktop. Running threads continue after the restart.",
   "7a74663af2fbed6c": "Save login",
-  "7a7799c708bace36": "Separar la vista previa en otra ventana",
   "7a790e431eace2aa": "Añadir T3 Connect",
   "7a7a8dede71dc0db": "Buscar en el PDF",
   "7a852a806bf97a90": "No se pudo llegar a ese entorno a través de T3 Connect con esta cuenta.",
@@ -12062,10 +12038,8 @@
   ],
   "7c8d8879807f87f4": "Mostrar menos",
   "7c916d3cbe84d426": "Soporte de portátil",
-  "7c9698b0f83b15af": "Abrir en el panel derecho",
   "7c987398bdf3c14d": "Recursos",
   "7c9b0b2119661b39": "Escribe el ID de cliente que registraste.",
-  "7c9ec5cf59c9dbda": "Por encima del ritmo: gastas más rápido de lo que avanza la ventana",
   "7ca97056e5a14fad": "Sin conexión",
   "7ca9cbe91f1deb2c": "No se pudo completar la configuración de captura",
   "7caa0727e1cf8198": "Este hilo supera el límite de tamaño de los adjuntos. Prueba con un hilo más corto.",
@@ -13620,7 +13594,6 @@
   "8e4c1631604e90ae": [["minutes"], " min ", ["seconds"], " s"],
   "8e52844c1ee827e5": ["La conexión con ", ["host"], " falló de forma inesperada."],
   "8e581086faee8a75": "Lee la prosa y los identificadores en línea sin narrar los bloques de código.",
-  "8e68e7854bab1b9f": "Cerrar la vista previa separada",
   "8e69f303e7e62311": "Pulsa tu atajo. Esc cancela.",
   "8e728d2eab98cf3d": "Continuar autenticación",
   "8e73b883d41d4102": "Desactivado",
@@ -14848,13 +14821,6 @@
   "9c44d877725e13a7": "Conéctate a tu servidor desde el teléfono o la tableta.",
   "9c5012ffad51f359": "No hay pull requests",
   "9c53bd6985434b6b": "Build",
-  "9c5f184018ed82ab": [
-    "Ejecutando · ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "9c66c79545c1fca3": "Este libro no tiene datos de hojas.",
   "9c6f5ea8d239c0b5": "Se creó la bifurcación, pero los datos de su hilo no llegaron a este cliente. Vuelve a conectar y prueba a abrirla desde la barra lateral.",
   "9c707077ee352c90": [
@@ -17164,7 +17130,6 @@
     ]
   ],
   "b2e781a16a10fab0": "Memoria residente",
-  "b2ee4206eda4da66": "Mostrar u ocultar el panel derecho",
   "b2ef3cadd5361b90": "Ese modelo de Antigravity ya no está disponible. Elige otro modelo.",
   "b2f37d684858e49f": "No se pudo exportar la clave pública DPoP.",
   "b2f4351a8bff7cff": [
@@ -17458,7 +17423,6 @@
   "b526890a6850ee95": "Actualizar micrófonos",
   "b52d5696e3dd83ca": "Introducir manualmente",
   "b5308aef06128cd4": "Unrestricted (up to Full access)",
-  "b534d4cd528ede39": "Las preferencias de modelos y los modelos personalizados se guardan en el entorno seleccionado y se comparten entre los dispositivos conectados.",
   "b539d9ac22f1d10e": "Reintentar estado de la configuración",
   "b542cf2e60ab1a0a": "Restante",
   "b54d5742ca89d371": "Actualizar",
@@ -19034,7 +18998,6 @@
   "c773838f626e2a9d": "Sign in with password",
   "c773f8ffc9995bd7": "El servidor de este entorno aún no permite desactivar la resolución automática por hilo. Actualiza el servidor para usarlo.",
   "c77fb2068a5a56ec": "Proveedores",
-  "c7851820e43780a1": "Simuladores y emuladores instalados en la máquina de este entorno.",
   "c78dc0538d1b2375": "Descartar grabación",
   "c792e744936dbe1b": "Añadir fuente HTTP",
   "c79388eb51b3174d": "No se guardó el modelo de respaldo",
@@ -19077,7 +19040,6 @@
     "define flujos de trabajo. Los cambios se aplican sin reiniciar."
   ],
   "c7e606cf784c839f": "Filtrar modelos",
-  "c800cb87b7a3067d": "Pantalla del emulador de Android",
   "c805c04e419a7bda": "Lo que oye un lector de pantalla del hilo abierto: el inicio de un turno, cuando te necesita y su final. Estado y mensajes añade lo que el agente escribe antes de su último mensaje. Todo añade cada paso.",
   "c81395b5770debd2": "No necesita iniciar sesión. Todos los agentes de este proyecto lo reciben.",
   "c81b5fc1ee2bc0e6": ["Crear ", ["shortLabel"], " no está disponible en este momento."],
@@ -19120,7 +19082,6 @@
   "c883c4e2a030429c": "Las máquinas seleccionadas usan distintos modos de comentarios de agentes.",
   "c88afa0588d3f7a7": "Abrir borrador",
   "c88c197f21703ff3": "Búsqueda web",
-  "c8931991393ed6ef": ["Mostrar u ocultar el panel derecho (", ["shortcut"], ")"],
   "c893707203cb6aee": "Primero conecta un entorno.",
   "c89526a757823139": "Este servidor no puede instalarlo por ti. Instálalo aquí en una terminal.",
   "c8b06dca3b7a562b": [
@@ -23128,7 +23089,6 @@
   "f1026d907399cab9": "Abrir subagente",
   "f1057208d1899124": "posponer valores predefinidos horas más tarde esta noche mañana la próxima semana recordar",
   "f105ebba00bd4f07": "No se pudo iniciar una guía de revisión",
-  "f106196e1bc1a00a": "No se puede separar la vista previa",
   "f10b3c4292c41962": "Reactivar ahora",
   "f1163af4ee00a757": [
     "Termina de iniciar sesión en ",
@@ -23304,7 +23264,6 @@
   "f2d53b88fba93904": "Crear tema",
   "f2d69af8bb8ab95f": "Detenida",
   "f2d73578c953931c": "Pull request: copiar número",
-  "f2e0c3c599b75efd": "Reconectando la vista previa…",
   "f2e105ed82b1ed6f": "Cargando elementos omitidos…",
   "f2e60853b738f9df": "Listar simuladores y emuladores",
   "f2fa64d0e10aef83": "Hora",
@@ -24144,7 +24103,6 @@
   "fc6c336587b4276a": "Esperando aprobación en el host",
   "fc7b51a6f2a86236": "Elige un hilo para continuar",
   "fc859072a76ba3d6": "Buscar personas",
-  "fc9a8783613f5081": "Activa este entorno para abrir simuladores y emuladores, tanto si se ejecutan aquí como en un host de dispositivos remoto.",
   "fc9af00a3347422a": "HEAD desacoplado: haz checkout de una rama antes de hacer push.",
   "fca3d4d32e9d71cf": "Los archivos de tema necesitan una apariencia \"light\" o \"dark\".",
   "fca4fee455eb9f83": ["Instalado · ", ["version"]],

@@ -12299,13 +12299,17 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               json_extract(t.payload_json, '$.worktreePath') AS worktree_path,
               presented.run_id AS latest_run_id,
               presented.status AS latest_run_status,
-              CASE WHEN json_extract(t.payload_json, '$.creationSource') = 'provider'
-                AND json_extract(t.payload_json, '$.lineage.relationshipToParent') = 'subagent'
-                THEN (
-                  SELECT node.status FROM orchestration_v2_projection_nodes node
-                  WHERE node.thread_id = t.thread_id AND node.run_id IS NULL AND node.kind = 'root_turn'
-                  ORDER BY node.started_at DESC, node.node_id DESC LIMIT 1
-                ) ELSE NULL END AS native_subagent_status,
+              ${
+                listedOnly
+                  ? sql`NULL`
+                  : sql`CASE WHEN ${indexedField("$.lineage.relationshipToParent")} = 'subagent'
+                      AND json_extract(t.payload_json, '$.creationSource') = 'provider'
+                      THEN (
+                        SELECT node.status FROM orchestration_v2_projection_nodes node
+                        WHERE node.thread_id = t.thread_id AND node.run_id IS NULL AND node.kind = 'root_turn'
+                        ORDER BY node.started_at DESC, node.node_id DESC LIMIT 1
+                      ) ELSE NULL END`
+              } AS native_subagent_status,
               presented.requested_at AS latest_run_requested_at,
               json_extract(presented.payload_json, '$.startedAt') AS latest_run_started_at,
               presented.completed_at AS latest_run_completed_at,
