@@ -2,7 +2,8 @@ import { useStableCallback } from "../../hooks/useStableCallback";
 import { observeResize } from "~/lib/observeResize";
 import { resolveTimelineMinimapPreview, type TimelineMinimapItem } from "./timelineMinimapItems";
 import { useImperativeHandle, useRef, useState, type MouseEvent, type Ref } from "react";
-import { useGT } from "gt-react";
+import { createPortal } from "react-dom";
+import { T, useGT } from "gt-react";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import {
@@ -42,14 +43,15 @@ function onMouseButtonsReleased(target: HTMLElement, onRelease: () => void): () 
 export function TimelineMinimap({
   compact = false,
   ref,
+  scrollNode,
   hasPersistentGutter,
   hitStrip: { left: hitStripLeft, width: hitStripWidth },
   items,
   stripMap,
-  onWheel,
   onSelect,
 }: {
   compact?: boolean;
+  scrollNode: HTMLElement;
   hasPersistentGutter: boolean;
   hitStrip: { left: number; width: number };
   ref: Ref<{
@@ -59,7 +61,6 @@ export function TimelineMinimap({
   }>;
   items: ReadonlyArray<TimelineMinimapItem>;
   stripMap: Map<string, HTMLSpanElement>;
-  onWheel: (event: WheelEvent) => void;
   onSelect: (item: TimelineMinimapItem) => void;
 }) {
   const gt = useGT();
@@ -78,11 +79,6 @@ export function TimelineMinimap({
   // Owned here, not by the timeline, so scroll and streaming re-render only the minimap.
   const [currentIndex, setCurrentIndex] = useState<number | null>(null);
   const [atEnd, setAtEnd] = useState(false);
-  const wheelTargetRef = (node: HTMLDivElement | null) => {
-    if (!node) return;
-    node.addEventListener("wheel", onWheel, { passive: false });
-    return () => node.removeEventListener("wheel", onWheel);
-  };
 
   const pressedOnStripRef = useRef(false);
   const [passThrough, setPassThrough] = useState(false);
@@ -152,11 +148,13 @@ export function TimelineMinimap({
     return null;
   }
 
-  return (
+  const minimap = (
     <div
       className={cn(
-        "group/minimap pointer-events-none absolute inset-y-0 left-0 z-40",
+        "group/minimap pointer-events-none absolute bottom-0 h-[calc(100cqh+var(--chat-header-height,0px))]",
         compact ? "w-12" : "w-18",
+        // Align to the viewport edge even when the scroller's lane insets differ.
+        "left-[calc(50%-50cqw+(var(--chat-lane-inset-end,0px)-var(--chat-lane-inset-start,0px))/2)]",
         hasPersistentGutter
           ? "opacity-100"
           : "hidden opacity-0 transition-opacity duration-150 hover:opacity-100 focus-within:opacity-100 [@media(pointer:fine)]:block",
@@ -164,7 +162,6 @@ export function TimelineMinimap({
       data-testid="timeline-minimap"
       data-compact={compact ? "true" : "false"}
       data-persistent-gutter={hasPersistentGutter ? "true" : "false"}
-      ref={wheelTargetRef}
     >
       <div className="relative h-full w-full select-none">
         <div
@@ -303,14 +300,42 @@ export function TimelineMinimap({
               })}
             </button>
           </div>
-          {activeItem && previewVisible ? (
+          <TimelineMinimapNavigationButton
+            direction="next"
+            disabled={nextItem === null}
+            interactive={navigationInteractive}
+            onClick={() => {
+              if (nextItem) onSelect(nextItem);
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+  return (
+    <>
+      {createPortal(
+        <div className="pointer-events-none visible sticky bottom-0 z-40 h-0">{minimap}</div>,
+        scrollNode,
+      )}
+      {activeItem && previewVisible ? (
+        // Display-only: it overlaps the message column, and the strip keeps tracking beneath it.
+        <div
+          className={cn(
+            "pointer-events-none absolute bottom-0 left-0 top-[calc(-1*var(--chat-header-height,0px))] z-40 select-none",
+            !hasPersistentGutter && "transition-opacity duration-150 starting:opacity-0",
+          )}
+        >
+          <div
+            className="absolute top-1/2 -translate-y-1/2"
+            style={{
+              height: resolveTimelineMinimapHeightStyle(items.length),
+              left: hitStripLeft,
+            }}
+          >
             <span
-              className={cn(
-                "pointer-events-auto absolute cursor-text select-text",
-                compact ? "left-7" : "left-8",
-              )}
+              className={cn("absolute", compact ? "left-7" : "left-8")}
               data-minimap-preview
-              onMouseMove={(event) => event.stopPropagation()}
               style={{
                 top: activeTop,
                 width: `calc(${resolveTimelineMinimapInteractiveWidth(hitStripWidth, true, compact)} - ${compact ? "1.75rem" : "2rem"})`,
@@ -319,7 +344,7 @@ export function TimelineMinimap({
             >
               <span className="dropdown-glass block rounded-xl p-3 text-left text-popover-foreground shadow-xl shadow-black/25">
                 <span className="block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-sm font-medium leading-5">
-                  {activeItem.userText ?? gt`User message`}
+                  {activeItem.userText ?? <T>User message</T>}
                 </span>
                 {activeItem.assistantText ? (
                   <span
@@ -335,18 +360,10 @@ export function TimelineMinimap({
                 ) : null}
               </span>
             </span>
-          ) : null}
-          <TimelineMinimapNavigationButton
-            direction="next"
-            disabled={nextItem === null}
-            interactive={navigationInteractive}
-            onClick={() => {
-              if (nextItem) onSelect(nextItem);
-            }}
-          />
+          </div>
         </div>
-      </div>
-    </div>
+      ) : null}
+    </>
   );
 }
 

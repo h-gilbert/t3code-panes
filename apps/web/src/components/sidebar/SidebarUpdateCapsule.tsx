@@ -48,7 +48,6 @@ function useUpdateRunMachineViews(
     machine,
     status: resolveUpdateRunMachineStatus(
       machine,
-      run.phase,
       updateStates[index]!,
       serverConfigs.get(machine.environmentId)?.environment.serverVersion ?? null,
     ),
@@ -105,7 +104,7 @@ export function SidebarUpdateCapsule({
   const failed = machines.some(({ status }) => status === "failed");
   const settled = !hasActiveMachine && run.localVersion === null;
   const allCurrent =
-    settled && run.phase === "servers" && machines.every(({ status }) => status === "done");
+    settled && run.phase === "updating" && machines.every(({ status }) => status === "done");
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a failed machine reaching the target version arrives from its server, not from this run.
   useEffect(() => {
     if (allCurrent) dismissSettledUpdateRunMachines();

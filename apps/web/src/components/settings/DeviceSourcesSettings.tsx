@@ -616,6 +616,11 @@ export function DeviceSourcesSettings(props: {
       <p className="px-4 pb-3 text-sm text-muted-foreground">
         <T>USB and already-paired wireless devices work on configured hosts too.</T>
       </p>
+      {projectScope ? (
+        <p className="px-3 py-2.5 text-xs text-muted-foreground sm:px-4">
+          <T>Environment-wide setting. Select All projects to change it.</T>
+        </p>
+      ) : null}
       {rows.map((row) => (
         <DeviceSourceRow key={row.key} row={row} />
       ))}

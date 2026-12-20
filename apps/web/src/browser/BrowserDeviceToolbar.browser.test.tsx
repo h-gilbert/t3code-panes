@@ -89,3 +89,14 @@ it("keeps labeled Ratio and Mobile buttons from overlapping and lets Fit window 
     .element(screen.getByRole("status", { name: "Saved viewport" }))
     .toHaveTextContent("fill");
 });
+
+it("applies a typed size when Enter is pressed", async () => {
+  await using screen = await render(<Viewport width={1280} height={720} />);
+  const input = screen.getByRole("spinbutton", { name: "Viewport width" });
+  await userEvent.clear(input);
+  await userEvent.type(input, "1024{Enter}");
+  await expect.element(input).toHaveFocus();
+  await expect
+    .element(screen.getByRole("status", { name: "Saved viewport" }))
+    .toHaveTextContent("1024 × 576");
+});

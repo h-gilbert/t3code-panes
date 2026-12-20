@@ -793,6 +793,7 @@
   "08d3a0126b505350": "Count",
   "08dfe6dcf5ae8c40": "Use a specific checkout",
   "08e2a3703f431839": "Reset contrast to default",
+  "08e4f118ba567126": "Waiting to retry",
   "08ec49219b8af68b": "Listing this disk image needs more than 128 MB of data.",
   "08edaeb8f59af541": ["Not authenticated · ", ["method"]],
   "08ee131f304c3cfa": "Commit",
@@ -1185,6 +1186,7 @@
   "0cd7bc65f49511c7": "Plan saved to workspace",
   "0cded91bcc813e54": "Checking...",
   "0cea10482d460bc6": "Reset automatic pull to off",
+  "0cf0be5f9640aeb9": "Displays the mobile sidebar.",
   "0cf612f686bb2491": "Relay agent activity snapshot timed out.",
   "0cf800d9fc9b0151": [
     [
@@ -1518,6 +1520,7 @@
   ],
   "10adc9b6e0f77f91": "back to the run",
   "10ca916def8211d4": "Enter code",
+  "10d51e27c7200d31": "Pop into separate window",
   "10da7d087cc8511f": "Close",
   "10daa080e8af2b4c": "Could not approve the worktree layout command.",
   "10f12314e3757c24": "Close video preview",
@@ -2696,22 +2699,7 @@
   "1ee0928d28ec4af2": "Provider sign-in terminal",
   "1ee723c0197d6afc": "Loading span names...",
   "1ef62094cb3f667b": "Could not switch backend off",
-  "1ef62b9636671aea": [
-    "Context compacted ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    {
-      "t": "ArrowRightIcon",
-      "i": 2
-    },
-    {
-      "i": 3,
-      "v": "v"
-    },
-    " tokens"
-  ],
+  "1ef799371d37970d": "Recording preview",
   "1f04bb13e0cc55da": "Tool",
   "1f05d83c5885d069": "Choose file",
   "1f0b4e11d0f21fc5": "Failed to pin project",
@@ -2999,6 +2987,7 @@
     " it can reach."
   ],
   "228fbe1ed8abbc08": "Settle a thread when its pull request merges. Closed pull requests still settle automatically.",
+  "22a16f432d5a000e": "No simulators or emulators were found on this environment.",
   "22ab13452c9af08b": [
     "Resolve a ",
     ["provider"],
@@ -3268,6 +3257,7 @@
   "255a537ab23ddd2d": "This thread is no longer available.",
   "256148f1a73c1d67": "Thread status",
   "25692f9f3c0e85da": "Registry default",
+  "256a3b4f3e3f3ac8": "Open preview in right panel",
   "256a718904049152": "Shortcut",
   "2574c185a04794cc": "Could not unlink T3 Chat account.",
   "257dd12afa7a13d4": ["Reopen #", ["number"]],
@@ -3881,6 +3871,7 @@
   "2c7c50c2fa083703": "Delete old rotated logs",
   "2c7dd1701c1e4878": "The provider recorded file content without a diff.",
   "2c88228dcf68136f": "Click a choice, or press Esc and pick with a number.",
+  "2c9a9539e606d4fd": "No threads in the selected environments",
   "2c9f15303f6643dd": "Provider",
   "2ca15ba9ec14d00b": "Copy trace ID",
   "2ca22ce96f00d9a1": [["count"], "h ago"],
@@ -4026,7 +4017,6 @@
   "2e281fa90f45f417": "The state could not be changed",
   "2e2d1910c9859536": "No repositories match",
   "2e2db5059c528f47": "Browse",
-  "2e31de228d8d4aa6": "Environment-wide setting. Select an environment to change it.",
   "2e3383ea80b314bd": "Bot comments",
   "2e34de0062311a6e": "Submit answer",
   "2e3539a242bc0579": "subagent",
@@ -4143,6 +4133,7 @@
   "2f0365a92862cf13": "Tool",
   "2f0c483a5aea8b35": "Artwork",
   "2f0da542d4c7e9dc": "More device actions",
+  "2f138fe15b316411": "Loading totals",
   "2f1833ad03b2c8e2": "Previous agents",
   "2f1902bea5d4da3c": "Failed to delete threads",
   "2f19f17367b3ab23": "Refresh resource history",
@@ -4244,6 +4235,7 @@
   "300f34b1fe2a3b6a": "Automatically resume interrupted threads after an update, crash, or machine restart on the selected environments.",
   "3012aa4f77a3c1cb": "Environment added",
   "3016661cafa0b0f7": "Done",
+  "301755cead3ee48c": "Close separate window",
   "301b6a247f93d3b3": "Search authors",
   "3024842038c65a19": [
     "Clipboard API is unavailable while copying ",
@@ -4443,6 +4435,7 @@
   "32579446d2d58b56": "Show on map",
   "32597d36fc24d5f2": "Try again, or skip for now.",
   "325de97987514769": "Scroll tabs right",
+  "3260726e13a6882b": "Install T3 Code on your phone and sign in to T3 Connect to get push notifications and Live Activities.",
   "32659cddbd37d220": "These permissions apply to your active route. Other routes may have different permissions.",
   "32714b603fb8d007": [
     "Running: ",
@@ -4709,6 +4702,7 @@
   "34c43b7f8aa5b66c": "Previous rows",
   "34c59c18996e6305": "The integrated browser is unavailable in this runtime.",
   "34c914bc0f9d4c43": "Saved logins",
+  "34cd7ecdba15034c": "Context compacted",
   "34e472ad2c868a09": "Open voice settings",
   "34e636c7270974ef": "Remove choice",
   "34e6a30e96e3a25c": "Project Grouping",
@@ -5205,6 +5199,7 @@
     ["title"],
     " requires a supporting environment. Connect or update an environment to continue."
   ],
+  "39616a09efe97827": "Standard",
   "3964633b4932f1f8": "Use both Shift keys, or record a different shortcut.",
   "39727ba5f67a4a40": ["Thread on ", ["label"]],
   "3972e190f347696f": "Relay URL must be a secure absolute HTTPS origin.",
@@ -5403,6 +5398,7 @@
       }
     ]
   ],
+  "3b205a1c17c06fbd": "Favorites",
   "3b20ef0670ae4b0b": "Machine over SSH",
   "3b21cf1c0ea2f677": "Enter a valid value. It was not saved.",
   "3b240ec4e6df5717": "Off",
@@ -5599,6 +5595,7 @@
   "3cfff9baf0809826": "Guest request",
   "3d000b56e95f3150": "Release control",
   "3d01047596ba4f86": [["organization"], " limits threads to Auto-accept edits."],
+  "3d0196e1070ccbe0": "Show the floating preview when an agent opens a browser or device unless the agent says otherwise, and when you close the right panel.",
   "3d04fa76db44a4c8": ["This connection requires ", ["scope"], "."],
   "3d084099adaeed61": "Authenticated",
   "3d0a4088eec48975": "Stop watching a pull request",
@@ -5793,10 +5790,18 @@
     ": ",
     ["title"]
   ],
+  "3ea87db0d6b77043": "Under pace: headroom left for the rest of the window",
   "3eb589386105b027": "Live Processes",
   "3ec2048efef51b7b": "Unit",
   "3ec25100b0f3be83": "Recent Threads",
   "3ec8b826fe5d5456": "Expanded image preview",
+  "3ec95125ff90f5aa": [
+    "Waiting · ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3ed7fdcf0e3fb353": [["host"], " starts Android emulators in the cloud with Expo Simulators."],
   "3ed9c97f8d57c3ee": "Thread details",
   "3edf35ec15da6fc2": [
@@ -5888,6 +5893,7 @@
   "3f3fb47cac945d51": "Stopping",
   "3f3fb8081d9b9948": "Refresh failed.",
   "3f459a0b99bccb51": "Sa",
+  "3f4816ce10ab1b3d": "iOS Simulator screen",
   "3f48a92617b7e6ce": "Pinned",
   "3f4c4394275ba960": ["Waiting for ", ["step"]],
   "3f4fbbcf677e2848": ["Connect ", ["app"]],
@@ -6266,6 +6272,7 @@
   "43c1f0f9ff920a00": "Client ID",
   "43c5fbd02c6f330a": "Show less",
   "43ce31475247915b": "Automatically update provider CLIs",
+  "43d344f85cc9b2ba": "Right panel is unavailable",
   "43eeee8c6cc810b8": "beta boring sidebar folder rows multiline branch pull request details",
   "43f352fb68f0096a": "When expression",
   "43f8b64a91308514": "Git URL",
@@ -8164,6 +8171,7 @@
   "56f4a07d3a111330": "Retry",
   "56f4cf580fe3fccc": "Higher accuracy with a longer reference processing budget for your selected languages.",
   "5703a3b19899551e": "Not ready yet. Finish the step above.",
+  "570979af44ad1b2d": "User message",
   "570cc7f3230efa0a": "Largest shown",
   "570fc00b92df0235": "The quick brown fox jumps over the lazy dog.",
   "571dc3b42c0c2dfc": "Link to this thread",
@@ -8663,6 +8671,7 @@
   "5c79467a48def53e": "cannot go on until its workflow version is registered again",
   "5c848638dd4603b3": "turn off on disable enable local server agents remote only restart",
   "5c8950f0d328c8dd": "Did instead",
+  "5c8b7faca2aff2b3": "On pace with the window",
   "5c90da83756c2a0a": "Keeps collaborator branches isolated from your primary checkout.",
   "5c9546c1890c92e4": "Settings",
   "5c9d185d1bf7a872": "Edit comment",
@@ -9042,6 +9051,7 @@
   "613383a88d730855": "Link several environments",
   "61387b1a11ef4210": "Apply to",
   "6138c85625cbc814": "This workbook has a missing worksheet.",
+  "613ad09677b05c45": "Environment-wide setting. Select All projects to change it.",
   "613eaeb9848690c9": "caffeinate sleep prevent stay awake power laptop lid inhibit",
   "61483e3bf1a85123": "Text label",
   "615119bd425385a3": "Configure non-secret routing. Headers are write-only.",
@@ -9214,6 +9224,7 @@
     ["environment"],
     " can use this API key."
   ],
+  "636d82a780b3cda2": "Simulators and emulators installed on each environment's own machine.",
   "636ff2633ab8e813": "Use bundled frontend",
   "637537952d2b1f0a": [
     [
@@ -9582,6 +9593,7 @@
   "66d2a0e6e11d4d16": "Hide file explorer",
   "66d57dda38bd60f6": "Not set up on this machine.",
   "66d7c8b47243bc61": ["Go to quoted response: ", ["label"]],
+  "66dffd5ccc368fb8": "Review what runs on this environment before using simulators and emulators.",
   "66e4b3e778f6dc5b": ["Move to ", ["machine"]],
   "66e62841a76eeb10": "Could not load saved model preferences. Try again.",
   "66f919cd9fe92841": "This tracker cannot be read right now.",
@@ -10448,6 +10460,22 @@
     "? Press"
   ],
   "6e63446be265174c": "Open issues",
+  "6e66ea25a61c51a4": [
+    "(",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "ArrowRightIcon",
+      "i": 2
+    },
+    {
+      "i": 3,
+      "v": "v"
+    },
+    " tokens)"
+  ],
   "6e72b298ef439944": "Use active login",
   "6e7978865df6e703": "Blue",
   "6e7aa74f7cb37266": [
@@ -11656,6 +11684,7 @@
   "7a679c7892b828b7": "Failed to copy error-report to the clipboard.",
   "7a69402b37aa0c47": "Connected controllers with full access can update this desktop. Running threads continue after the restart.",
   "7a74663af2fbed6c": "Save login",
+  "7a7799c708bace36": "Pop preview into separate window",
   "7a790e431eace2aa": "Add T3 Connect",
   "7a7a8dede71dc0db": "Find in PDF",
   "7a852a806bf97a90": "Could not reach that environment through T3 Connect with this account.",
@@ -11798,7 +11827,18 @@
   "7b8f85f0234f8072": "Host projects",
   "7b997d0cd8ace5ec": "Forward",
   "7bab2b82defa0500": "You cannot comment here.",
+  "7bac7ac07f4f49f6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Unpin ", ["count"], " thread?"],
+        "other": ["Unpin ", ["count"], " threads?"]
+      }
+    ]
+  ],
   "7bad506049b1cd9a": ["Already added ", ["name"]],
+  "7baeba88b961ec4c": "Environment-wide setting. Select All projects to change it.",
   "7baec0e91cb4ca72": "Next Monday",
   "7bb03b6223c421ed": "Warning background",
   "7bb1f03cc97c271a": "Failed to add project",
@@ -11872,8 +11912,10 @@
   ],
   "7c8d8879807f87f4": "Show less",
   "7c916d3cbe84d426": "Laptop stand",
+  "7c9698b0f83b15af": "Open in right panel",
   "7c987398bdf3c14d": "Assets",
   "7c9b0b2119661b39": "Enter the client ID you registered.",
+  "7c9ec5cf59c9dbda": "Ahead of pace: spending faster than the window elapses",
   "7ca97056e5a14fad": "Offline",
   "7ca9cbe91f1deb2c": "Couldn't complete capture setup",
   "7caa0727e1cf8198": "This thread exceeds the attachment size limit. Try a shorter thread.",
@@ -12213,6 +12255,7 @@
   "8068cdcf682909e1": "Finish extension setup to enable effects.",
   "8069bbfda001437c": "No compatible agents found",
   "806f44c2bf6a1aa6": "T3 Code tools",
+  "8077d6efcae6cf94": "Loading issues",
   "8083855caa76e0e9": "Agent sign-in",
   "8085d385a04ac120": "Saved without T3 Connect",
   "8087afe43059f793": "Could not open a thread for the checkout",
@@ -12867,7 +12910,6 @@
   "883cb1fd1467ce6f": "Usage",
   "883d489d2c10e9c0": ["Accepted for ", ["machine"]],
   "883dcb0264d65bf1": "Those threads and any archived threads are deleted from T3 Code. Provider sessions are kept.",
-  "88466f5a03be2419": "Environment-wide setting. Select an environment to change it.",
   "8848060105e09176": [
     "This deletes the API key stored on ",
     {
@@ -13240,26 +13282,6 @@
     ]
   ],
   "8c1ea46356f640a8": "Decrease provider health check interval",
-  "8c2d81e40e6a8454": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    {
-      "t": "ArrowRightIcon",
-      "i": 3
-    },
-    {
-      "i": 4,
-      "v": "v"
-    },
-    " tokens"
-  ],
   "8c390d604223f58f": [["via"], " is no longer linked to ", ["label"]],
   "8c4411e98c9b2ba2": ["Paused at ", ["step"]],
   "8c4d63afc3ec27fc": "Running low on disk space",
@@ -13425,6 +13447,7 @@
   "8e4c1631604e90ae": [["minutes"], "m ", ["seconds"], "s"],
   "8e52844c1ee827e5": [["host"], " connection failed unexpectedly."],
   "8e581086faee8a75": "Read the prose and inline identifiers without narrating fenced code blocks.",
+  "8e68e7854bab1b9f": "Close popped-out preview",
   "8e69f303e7e62311": "Press your shortcut. Esc cancels.",
   "8e728d2eab98cf3d": "Continue authentication",
   "8e73b883d41d4102": "Off",
@@ -14384,6 +14407,7 @@
   "991e292dfcee7568": ["Dismiss (", ["shortcut"], ")"],
   "99203222db28dd1c": "This copy is read-only.",
   "9920fdb274a59504": "Prefer",
+  "9934be8a15d616f3": [["amount"], " (partial)"],
   "993cd6be4bbfd191": [["server"], " app"],
   "993dcd04611f9571": "Save securely",
   "994ab7ae7bbd56f2": "Interrupt the current turn before reverting checkpoints.",
@@ -14647,6 +14671,13 @@
   "9c44d877725e13a7": "Connect to your server from your phone or tablet.",
   "9c5012ffad51f359": "No pull requests",
   "9c53bd6985434b6b": "Build",
+  "9c5f184018ed82ab": [
+    "Running · ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "9c66c79545c1fca3": "This workbook has no worksheet data.",
   "9c6f5ea8d239c0b5": "The fork was created, but its thread data did not reach this client. Reconnect and try opening it from the sidebar.",
   "9c707077ee352c90": [
@@ -16708,7 +16739,6 @@
   "b0e78051d0f50f7d": ["The t3@", ["version"], " update failed."],
   "b0ee53f27b5d15c8": ["New thread on ", ["branch"]],
   "b0f02ddec2025ee5": "Opens over SSH. Needs your key on this machine",
-  "b0f0eb1ac68d5dc8": "Clipboard API unavailable.",
   "b0f535667fb1e651": "Reconnect ChatGPT",
   "b0ffaf688e9721b9": "Shared secret",
   "b10c32722fb81062": ["Slide ", ["number"]],
@@ -16915,6 +16945,7 @@
     ]
   ],
   "b2e781a16a10fab0": "Resident memory",
+  "b2ee4206eda4da66": "Toggle right panel",
   "b2ef3cadd5361b90": "That Antigravity model is no longer available. Choose another model.",
   "b2f37d684858e49f": "Could not export DPoP public key.",
   "b2f4351a8bff7cff": [
@@ -17207,6 +17238,7 @@
   "b526890a6850ee95": "Refresh microphones",
   "b52d5696e3dd83ca": "Enter manually",
   "b5308aef06128cd4": "Unrestricted (up to Full access)",
+  "b534d4cd528ede39": "Model preferences and custom models are saved on the selected environment and shared across connected devices.",
   "b539d9ac22f1d10e": "Retry setup status",
   "b542cf2e60ab1a0a": "Left",
   "b54d5742ca89d371": "Update",
@@ -18751,6 +18783,7 @@
   "c773838f626e2a9d": "Sign in with password",
   "c773f8ffc9995bd7": "This environment's server does not support turning auto-settle off per thread yet. Update the server to use it.",
   "c77fb2068a5a56ec": "Providers",
+  "c7851820e43780a1": "Simulators and emulators installed on this environment's machine.",
   "c78dc0538d1b2375": "Discard recording",
   "c792e744936dbe1b": "Add HTTP source",
   "c79388eb51b3174d": "Fallback model not saved",
@@ -18793,6 +18826,7 @@
     "defines workflows. A change to one is picked up without a restart."
   ],
   "c7e606cf784c839f": "Filter models",
+  "c800cb87b7a3067d": "Android Emulator screen",
   "c805c04e419a7bda": "What a screen reader hears from the open thread: a turn starting, needing you, and ending. Status and messages adds what the agent writes before its last message. Everything adds each step.",
   "c81395b5770debd2": "Needs no sign-in. Every agent in this project gets it.",
   "c81b5fc1ee2bc0e6": ["Create ", ["shortLabel"], " is currently unavailable."],
@@ -18835,6 +18869,7 @@
   "c883c4e2a030429c": "The selected machines use different agent feedback modes.",
   "c88afa0588d3f7a7": "Open draft",
   "c88c197f21703ff3": "Web search",
+  "c8931991393ed6ef": ["Toggle right panel (", ["shortcut"], ")"],
   "c893707203cb6aee": "Connect an environment first.",
   "c89526a757823139": "This server cannot install it for you. Install it in a terminal here.",
   "c8b06dca3b7a562b": [
@@ -19400,6 +19435,7 @@
   ],
   "cd7ad8d91a063d09": "Set up Tailscale HTTPS?",
   "cd7b04b6cf312a8e": "Auto-compacted before cache expiry",
+  "cd87cdd348f8dc82": "Could not load issues",
   "cd904b1454c70227": "This client can change who can issue pairing credentials.",
   "cd9b1c1e88f7f0e7": "Cleanup model",
   "cdac45c7efe1cfcc": "none",
@@ -20375,6 +20411,7 @@
   "d6b607cda6d4b09c": "The environment returned an invalid media URL.",
   "d6b9cc301cbf178b": "Decrease active host power interval",
   "d6bc87fc6d14aa0f": "Host & collection",
+  "d6c1accd646153b4": "This will move these threads out of your pinned section.",
   "d6c43dfe20214413": "Sign in to approve",
   "d6cc08524015978e": "Waiting for approval",
   "d6d2c6d7f90346d7": [
@@ -21055,6 +21092,7 @@
   "dda62607690bac8e": "Code and terminal need a fixed-width font, so the current font was kept.",
   "dda722035074c27b": ["Step ", ["step"], " of ", ["total"]],
   "ddad5f3e1b49fc82": "Titles kept",
+  "ddadb39f4b251309": [["count"], "+ files"],
   "ddb4eff81475fcdd": "Closed elsewhere",
   "ddb7e6f8ce99e657": "Only someone who can run agents on this machine can send or decline it.",
   "ddc3377ea8cd893d": "Built-in default",
@@ -22825,6 +22863,7 @@
   "f1026d907399cab9": "Open subagent",
   "f1057208d1899124": "snooze presets times later tonight tomorrow next week remind",
   "f105ebba00bd4f07": "Could not start a review guide",
+  "f106196e1bc1a00a": "Unable to pop out preview",
   "f10b3c4292c41962": "Wake now",
   "f1163af4ee00a757": ["Finish signing in at ", ["host"], ". This page updates when you are done."],
   "f119b08bc6441449": "Use a client you registered with the server, for servers such as Google's that don't let T3 Code register one.",
@@ -22996,6 +23035,7 @@
   "f2d53b88fba93904": "Create theme",
   "f2d69af8bb8ab95f": "Stopped",
   "f2d73578c953931c": "Pull Request: Copy Number",
+  "f2e0c3c599b75efd": "Reconnecting preview…",
   "f2e105ed82b1ed6f": "Loading skipped items…",
   "f2e60853b738f9df": "List simulators and emulators",
   "f2fa64d0e10aef83": "Time",
@@ -23802,6 +23842,7 @@
   "fc6c336587b4276a": "Waiting for approval on the host",
   "fc7b51a6f2a86236": "Pick a thread to continue",
   "fc859072a76ba3d6": "Search people",
+  "fc9a8783613f5081": "Enable this environment to open simulators and emulators, whether they run here or on a remote device host.",
   "fc9af00a3347422a": "Detached HEAD: check out a branch before pushing.",
   "fca3d4d32e9d71cf": "Theme files need an appearance of \"light\" or \"dark\".",
   "fca4fee455eb9f83": ["Installed · ", ["version"]],
@@ -23846,6 +23887,7 @@
   "fce3c612dd8fcf83": "No links",
   "fcec2af28d2309e2": [["count"], " running"],
   "fcf990eb937638a9": "Init submodules",
+  "fd0322cdd77dacec": "Preparing file download…",
   "fd10d26cf062a1f3": "Create link",
   "fd11d7e665ca9690": "Failures",
   "fd16edb8e14be650": "Relay T3 Chat link request timed out.",

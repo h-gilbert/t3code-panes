@@ -7,11 +7,12 @@ import { createMarkdownRenderer } from "./markdownRenderer";
 const urlTransform = (url: string) => `${url}#seen`;
 
 describe("createMarkdownRenderer", () => {
-  const renderer = createMarkdownRenderer({
+  const options = {
     markdown: { math: false, breaks: false, escapeHtml: false, insights: false, extensions: {} },
     components: {},
     urlTransform,
-  });
+  };
+  const renderer = createMarkdownRenderer(options);
   const render = (text: string) => renderer.element(renderer.parse(text));
   const parseAndRemember = (text: string) => {
     const entry = renderer.parse(text);
@@ -44,5 +45,17 @@ describe("createMarkdownRenderer", () => {
     const entry = parseAndRemember("Kept *message*");
     parseAndRemember("x".repeat(600_000));
     expect(renderer.parse("Kept *message*")).toBe(entry);
+  });
+
+  it("adds speech offsets only when requested", () => {
+    const text = "- Item";
+    const withSpeech = createMarkdownRenderer({
+      ...options,
+      markdown: { ...options.markdown, speechOffsets: true },
+    });
+    expect(renderToStaticMarkup(render(text))).not.toContain("data-speech-");
+    const html = renderToStaticMarkup(withSpeech.element(withSpeech.parse(text)));
+    expect(html).toContain('data-speech-start="0"');
+    expect(html).toContain('data-speech-end="6"');
   });
 });
