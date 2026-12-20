@@ -21,7 +21,7 @@ if [ -n "$JAVA_HOME" ]; then export PATH="$JAVA_HOME/bin:$PATH"; fi
 /** Runs on the host and returns host-local paths. */
 export const remoteDeviceScript = (
   owner: string,
-  mode: "probe" | "start" | "agent-start" | "stop-agent" | "stop",
+  mode: "probe" | "start" | "agent-start" | "stop-hub" | "stop-agent" | "stop",
 ) =>
   `
 const owner = ${JSON.stringify(owner)};
@@ -184,13 +184,13 @@ async function install(name, version, entry) {
     const pid = read(daemonFile)?.pid;
     return Number.isSafeInteger(pid) && pid > 0 && !maintenanceAlive(pid);
   };
-  if (mode === 'stop' || mode === 'stop-agent') {
+  if (mode === 'stop' || mode === 'stop-agent' || mode === 'stop-hub') {
     const hub = read(hubFile);
-    if (mode === 'stop' && hub && hub.owner === owner) {
+    if ((mode === 'stop' || mode === 'stop-hub') && hub && hub.owner === owner) {
       await stopHub(hub);
       fs.rmSync(hubFile, { force: true });
     }
-    stopAgent();
+    if (mode !== 'stop-hub') stopAgent();
     return;
   }
   // A start without agent tools means the server holds no claims, so a daemon still here is

@@ -127,6 +127,14 @@ export interface DeviceOperations {
   ) => Effect.Effect<string, DeviceOperationError | DeviceBootError | DeviceHostUnavailableError>;
   /** Prepares the stream of a device that is already booted. */
   readonly attach: (device: HostDevice) => Effect.Effect<void, DeviceOperationError>;
+  /**
+   * Checks whether the hub's in-process serve-sim session holds stale state for an iOS simulator
+   * (e.g., capture rewired after an external reboot or cached capture remains while powered off).
+   */
+  readonly hasStaleIosInput?: (device: {
+    readonly id: string;
+    readonly booted: boolean;
+  }) => Effect.Effect<boolean>;
   readonly shutdown: (device: {
     readonly id: string;
     readonly platform: DevicePlatform;
@@ -208,6 +216,13 @@ export class DeviceHost extends Context.Service<
       DeviceHostError | DeviceHostTimeoutError | AgentDeviceStartError | NodeRuntimeUnavailableError
     >;
     readonly current: Effect.Effect<DeviceHostReady | null>;
+    /**
+     * Restarts only the device hub process while leaving devices and agent daemons running.
+     * When `staleHubOrigin` is given, skips restarting if the hub was already replaced.
+     */
+    readonly restartHub?: (
+      staleHubOrigin?: string,
+    ) => Effect.Effect<DeviceHostReady, DeviceHostError | NodeRuntimeUnavailableError>;
     readonly stopAgent: Effect.Effect<void>;
     /** Stops helpers. Devices themselves keep running; the user owns those. */
     readonly stop: Effect.Effect<void>;

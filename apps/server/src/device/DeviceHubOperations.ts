@@ -30,6 +30,7 @@ const ANDROID_EXIT_CONFIRM_RESERVE_MS =
 const SERVE_EMU_COOLING_DOWN = /cooling down after a failure/i;
 const EMULATOR_SERIAL = /^emulator-\d+$/;
 const SCREENSHOT_TIMEOUT = Duration.seconds(20);
+const SERVE_SIM_STATS_TIMEOUT = Duration.seconds(2);
 // The hub's Android shutdown waits up to 30 s for the emulator to leave adb after the kill.
 const ANDROID_SHUTDOWN_TIMEOUT = Duration.seconds(45);
 const ADB_DEVICES_TIMEOUT = Duration.seconds(10);
@@ -79,6 +80,13 @@ const ServeEmuHealth = Schema.Struct({
   ok: Schema.Boolean,
   status: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
+});
+const ServeSimWebRtcStats = Schema.Struct({
+  capture: Schema.optional(
+    Schema.Struct({
+      rewires: Schema.optional(Schema.NullOr(Schema.Number)),
+    }),
+  ),
 });
 
 // Hub diagnostics can carry a whole stderr dump.
@@ -597,6 +605,33 @@ export const makeDeviceHubOperations = (options: {
       ? attachIosStream(device.id, "open").pipe(Effect.asVoid)
       : Effect.void;
 
+  // expo-device-hub 0.26.1's serve-sim caches boot-bound simulator HID state in a process-global
+  // native BootBoundCache that survives both external shutdown/reboots (where SimCapture rewires
+  // video and increments capture.rewires while HID silently drops touches) and /grid/api/shutdown.
+  const hasStaleIosInput: NonNullable<DeviceOperations["hasStaleIosInput"]> = Effect.fn(
+    "DeviceHubOperations.hasStaleIosInput",
+  )(function* (device) {
+    return yield* httpClient
+      .execute(
+        HttpClientRequest.get(
+          `${origin}${vendorPrefix("ios")}/helper/${encodeURIComponent(device.id)}/webrtc/stats`,
+        ),
+      )
+      .pipe(
+        Effect.flatMap((response) => {
+          if (response.status !== 200) return Effect.succeed(false);
+          // Any live serve-sim session for a powered-off simulator predates its shutdown.
+          if (!device.booted) return Effect.succeed(true);
+          return HttpClientResponse.schemaBodyJson(ServeSimWebRtcStats)(response).pipe(
+            Effect.map((stats) => (stats.capture?.rewires ?? 0) > 0),
+          );
+        }),
+        Effect.scoped,
+        Effect.timeout(SERVE_SIM_STATS_TIMEOUT),
+        Effect.orElseSucceed(() => false),
+      );
+  });
+
   const shutdown: DeviceOperations["shutdown"] = Effect.fn("DeviceHubOperations.shutdown")(
     function* (device) {
       const postShutdown = (path: string, body: Record<string, string>, timeout?: Duration.Input) =>
@@ -702,5 +737,5 @@ export const makeDeviceHubOperations = (options: {
         Effect.withSpan("DeviceHubOperations.screenshot"),
       );
 
-  return { list, boot, attach, shutdown, screenshot };
+  return { list, boot, attach, hasStaleIosInput, shutdown, screenshot };
 };

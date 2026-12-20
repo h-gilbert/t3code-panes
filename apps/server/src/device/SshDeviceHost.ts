@@ -106,7 +106,7 @@ const commandArgs = (script: string) => [
 const bootstrap = (
   config: SshDeviceHostConfig,
   owner: string,
-  mode: "probe" | "start" | "agent-start" | "stop-agent" | "stop",
+  mode: "probe" | "start" | "agent-start" | "stop-hub" | "stop-agent" | "stop",
 ) =>
   runSshCommand(targetFor(config), {
     preHostArgs: identityArgs(config),
@@ -630,6 +630,27 @@ export const make = Effect.fn("SshDeviceHost.make")(function* (
         );
       }),
     );
+  const restartHub: NonNullable<DeviceHost.DeviceHost["Service"]["restartHub"]> = (
+    staleHubOrigin,
+  ) =>
+    lock.withPermit(
+      Effect.gen(function* () {
+        if (staleHubOrigin !== undefined && ready && ready.hub.origin !== staleHubOrigin) {
+          return ready;
+        }
+        stopped = false;
+        ready = null;
+        const previousScope = connectionScope;
+        connectionScope = null;
+        if (previousScope) yield* Scope.close(previousScope, Exit.void);
+        yield* provide(bootstrap(config, owner, "stop-hub"));
+        return yield* connect().pipe(
+          Effect.tapError(() =>
+            connectionScope ? Scope.close(connectionScope, Exit.void) : Effect.void,
+          ),
+        );
+      }),
+    );
   const stop = lock.withPermit(
     Effect.gen(function* () {
       stopped = true;
@@ -678,6 +699,7 @@ export const make = Effect.fn("SshDeviceHost.make")(function* (
       ),
     ),
     current: Effect.sync(() => ready),
+    restartHub,
     ensureReady,
     ensureAgentReady: (onPhase) =>
       ensureReady(onPhase).pipe(

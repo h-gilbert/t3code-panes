@@ -484,6 +484,28 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
     readonly androidIncomplete: boolean;
   }
 
+  interface IosHubTracker {
+    readonly hubKey: string;
+    readonly seen: Set<string>;
+    readonly stale: Set<string>;
+  }
+
+  // Tracks iOS simulators attached in each hub process lifetime. expo-device-hub 0.26.1 caches
+  // boot-bound HID handles in a process-global native BootBoundCache that survives shutdowns,
+  // so reopening a simulator after a shutdown (via T3 or externally) requires a hub restart.
+  const iosHubTrackers = new Map<DeviceHostId, IosHubTracker>();
+  const iosHubTracker = (
+    hostId: DeviceHostId,
+    hub: DeviceHost.DeviceHubEndpoint,
+  ): IosHubTracker => {
+    const hubKey = `${hub.origin}\u0000${hub.token ?? ""}`;
+    const existing = iosHubTrackers.get(hostId);
+    if (existing && existing.hubKey === hubKey) return existing;
+    const created: IosHubTracker = { hubKey, seen: new Set(), stale: new Set() };
+    iosHubTrackers.set(hostId, created);
+    return created;
+  };
+
   // Readiness phases replace the shown detail; this restores an incomplete listing's cause once ready.
   const discoveryDetails = new Map<DeviceHostId, string>();
   // Tracks the last failed or incomplete device listing per host separately from readiness so a
@@ -601,6 +623,42 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
     lifecycleLock.withPermit,
   );
 
+  const restartHostHub = Effect.fn("DeviceService.restartHostHub")(function* (
+    host: DeviceHost.DeviceHost["Service"],
+    staleHubOrigin: string,
+  ) {
+    if (!host.restartHub) return yield* readiness(host.id);
+    const restarted = yield* host.restartHub(staleHubOrigin).pipe(
+      Effect.tapError((error) =>
+        setHostStatus(host.id, {
+          status: "failed",
+          detail:
+            (error._tag === "DeviceHostError" && actionableHostFailure(error)) || error.message,
+        }),
+      ),
+      Effect.mapError(
+        (error) =>
+          new DeviceHostUnavailableError({
+            hostId: host.id,
+            hostLabel: host.label,
+            reason:
+              error._tag === "NodeRuntimeUnavailableError"
+                ? nodeRuntimeUnavailableMessage("Local device support")
+                : (actionableHostFailure(error) ?? `Device support failed during ${error.step}.`),
+            cause: error,
+          }),
+      ),
+    );
+    if (hosts.get(host.id) !== host)
+      return yield* new DeviceHostUnavailableError({
+        hostId: host.id,
+        hostLabel: host.label,
+        reason: "Host configuration changed. Retry the operation.",
+      });
+    yield* setHostStatus(host.id, { status: "ready" });
+    return { hostId: host.id, ...restarted } satisfies DeviceReadiness;
+  });
+
   const readinessIfSupported: DeviceService["Service"]["readinessIfSupported"] = Effect.fn(
     "DeviceService.readinessIfSupported",
   )(function* (hostId) {
@@ -711,6 +769,15 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
           failedListings.delete(ready.hostId);
           discoveryDetails.delete(ready.hostId);
         }
+        if (!incompletePlatforms.includes("ios")) {
+          const tracker = iosHubTracker(ready.hostId, ready.hub);
+          for (const device of devices) {
+            if (device.platform === "ios" && !device.physical && !device.booted) {
+              const udid = device.id.toUpperCase();
+              if (tracker.seen.has(udid)) tracker.stale.add(udid);
+            }
+          }
+        }
         return yield* publish((state) => ({
           ...state,
           hosts: hostSummaries,
@@ -771,6 +838,7 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
         yield* Effect.forEach(hosts.values(), (host) => host.stop, { discard: true });
         failedListings.clear();
         discoveryDetails.clear();
+        iosHubTrackers.clear();
       }
       yield* publish((state) => ({
         ...state,
@@ -1002,11 +1070,35 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
     function* (input, context) {
       const host = yield* resolveHost(input.hostId);
       yield* ensurePlatform(host, input.platform);
-      const ready = yield* readiness(host.id);
+      let ready = yield* readiness(host.id);
       let state = yield* refresh(ready);
       let device = findDeviceOrBootedAvd(state, host.id, input.deviceId, input.platform);
       if (!device) {
         return yield* missingAfterRefresh(state, host.id, input.deviceId, input.platform);
+      }
+      if (
+        device.platform === "ios" &&
+        !device.physical &&
+        (device.booted || input.boot !== false) &&
+        host.restartHub
+      ) {
+        const udid = device.id.toUpperCase();
+        const tracker = iosHubTracker(host.id, ready.hub);
+        const trackedStale = tracker.stale.has(udid) || (!device.booted && tracker.seen.has(udid));
+        const needsRestart =
+          trackedStale ||
+          (ready.devices.hasStaleIosInput
+            ? yield* ready.devices.hasStaleIosInput({ id: device.id, booted: device.booted })
+            : false);
+        if (needsRestart) {
+          yield* Effect.logInfo("Restarting device hub to clear stale iOS simulator input state", {
+            hostId: host.id,
+            deviceId: device.id,
+            booted: device.booted,
+            reason: trackedStale ? "tracked_shutdown" : "capture_rewired",
+          });
+          ready = yield* restartHostHub(host, ready.hub.origin);
+        }
       }
       // Hosts that route their own streams never encode emulator video with serve-emu's ffmpeg.
       if (device.platform === "android" && !device.physical && !ready.upstream) {
@@ -1071,6 +1163,13 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
         }
       } else if (device.booted) {
         yield* ready.devices.attach(device);
+      }
+      if (
+        device.platform === "ios" &&
+        !device.physical &&
+        (device.booted || input.boot !== false)
+      ) {
+        iosHubTracker(host.id, ready.hub).seen.add(device.id.toUpperCase());
       }
       if (hosts.get(host.id) !== host)
         return yield* new DeviceHostUnavailableError({
@@ -1149,6 +1248,11 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
     platform: DevicePlatform,
   ) {
     yield* ready.devices.shutdown({ id: deviceId, platform });
+    if (platform === "ios") {
+      const udid = deviceId.toUpperCase();
+      const tracker = iosHubTracker(ready.hostId, ready.hub);
+      if (tracker.seen.has(udid)) tracker.stale.add(udid);
+    }
     yield* publish((state) => ({
       ...state,
       devices: state.devices.map((device) =>
@@ -1610,6 +1714,9 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
       }
       for (const id of discoveryDetails.keys()) {
         if (!unchanged(id)) discoveryDetails.delete(id);
+      }
+      for (const id of iosHubTrackers.keys()) {
+        if (!unchanged(id)) iosHubTrackers.delete(id);
       }
       yield* publish((state) => ({
         ...state,

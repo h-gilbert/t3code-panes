@@ -336,6 +336,7 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
   const startLock = yield* Semaphore.make(1);
   const runningRef = yield* Ref.make<RunningHost | null>(null);
   const restartDelayRef = yield* Ref.make(0);
+  const replacingHubPids = new Set<number>();
   const hostId = LOCAL_DEVICE_HOST_ID;
 
   const platformAvailability = Effect.fn("LocalDeviceHost.platformAvailability")(function* (
@@ -391,6 +392,11 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
 
   const stopHub = (hub: HubProcess | undefined) =>
     hub ? Scope.close(hub.scope, Exit.void).pipe(Effect.ignore) : Effect.void;
+
+  const stopHubForReplacement = (hub: HubProcess) => {
+    replacingHubPids.add(Number(hub.child.pid));
+    return stopHub(hub);
+  };
 
   const hubStatePath = () => path.join(agentDeviceStateDir(path, config.stateDir), "hub.json");
 
@@ -623,6 +629,7 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
     Effect.fnUntraced(
       function* (hub: HubProcess, hubTool: DeviceToolPaths) {
         yield* Effect.result(hub.child.exitCode);
+        if (replacingHubPids.delete(Number(hub.child.pid))) return;
         const running = yield* Ref.get(runningRef);
         if (running?.hub.child.pid !== hub.child.pid) return;
         const uptime = (yield* Clock.currentTimeMillis) - hub.startedAtMillis;
@@ -848,6 +855,7 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
 
   const ensureHubReady = Effect.fn("LocalDeviceHost.ensureHubReady")(function* (
     onPhase: (phase: "installing" | "starting", detail?: string) => Effect.Effect<void>,
+    forceRestart = false,
   ): Effect.fn.Return<RunningHost, DeviceHost.DeviceHostError | NodeRuntimeUnavailableError> {
     const running = yield* Ref.get(runningRef);
     let env: NodeJS.ProcessEnv | undefined;
@@ -855,7 +863,7 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
     // daemon outlives the hub, and close needs its endpoint if the restart fails.
     if (running) {
       const alive = yield* running.hub.child.isRunning.pipe(Effect.orElseSucceed(() => false));
-      if (alive) {
+      if (alive && !forceRestart) {
         const stamp = yield* emulatorStamp;
         if (stamp === running.hub.emulatorStamp) return running;
         // An updated emulator can change the camera overrides; replace the hub only if they did.
@@ -865,7 +873,9 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
           yield* Ref.set(runningRef, next);
           return next;
         }
-        yield* stopHub(running.hub);
+        yield* stopHubForReplacement(running.hub);
+      } else if (alive) {
+        yield* stopHubForReplacement(running.hub);
       }
     }
     const nodePath = yield* resolveNodeExecutable(
@@ -928,6 +938,20 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
 
   const ensureReady: DeviceHost.DeviceHost["Service"]["ensureReady"] = (onPhase) =>
     startLock.withPermits(1)(ensureHubReady(onPhase).pipe(Effect.map(toReady)));
+
+  const restartHub: NonNullable<DeviceHost.DeviceHost["Service"]["restartHub"]> = (
+    staleHubOrigin,
+  ) =>
+    startLock.withPermits(1)(
+      Effect.gen(function* () {
+        const running = yield* Ref.get(runningRef);
+        if (staleHubOrigin !== undefined && running && running.hub.origin !== staleHubOrigin) {
+          const alive = yield* running.hub.child.isRunning.pipe(Effect.orElseSucceed(() => false));
+          if (alive) return toReady(running);
+        }
+        return yield* ensureHubReady(() => Effect.void, true).pipe(Effect.map(toReady));
+      }),
+    );
 
   const ensureAgentReady: DeviceHost.DeviceHost["Service"]["ensureAgentReady"] = (onPhase) =>
     startLock.withPermits(1)(
@@ -1102,6 +1126,7 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
     ensureReady,
     ensureAgentReady,
     current,
+    restartHub,
     stopAgent,
     stop,
   };

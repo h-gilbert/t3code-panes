@@ -194,6 +194,49 @@ describe("AgentDevice startup", () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
+  it.effect(
+    "restartHub replaces the hub without restarting the agent daemon and skips already-replaced origins",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        let daemonStarts = 0;
+        let hubStops = 0;
+        const { host, hub } = yield* agentFixture((stateDir) =>
+          Effect.gen(function* () {
+            daemonStarts++;
+            yield* fs
+              .writeFileString(
+                `${stateDir}/daemon.json`,
+                JSON.stringify({ httpPort: 12400 + daemonStarts, token: `token-${daemonStarts}` }),
+              )
+              .pipe(Effect.orDie);
+            return processOutput(0);
+          }),
+        );
+        hub.cleanup = Effect.sync(() => {
+          hubStops++;
+        });
+        const before = yield* host.ensureAgentReady(() => Effect.void);
+        expect(daemonStarts).toBe(1);
+        expect(hub.spawnedArgs).toHaveLength(1);
+
+        const after = yield* host.restartHub!(before.hub.origin);
+        expect(hubStops).toBe(1);
+        expect(hub.spawnedArgs).toHaveLength(2);
+        expect(after.hub.origin).not.toBe(before.hub.origin);
+        // Agent daemon stayed alive and attached across the hub restart.
+        const agentAfter = yield* host.ensureAgentReady(() => Effect.void);
+        expect(daemonStarts).toBe(1);
+        expect(agentAfter.agentDevice).toEqual(before.agentDevice);
+
+        // A concurrent caller reporting the old hub origin does not restart the fresh hub again.
+        const skipped = yield* host.restartHub!(before.hub.origin);
+        expect(hubStops).toBe(1);
+        expect(hub.spawnedArgs).toHaveLength(2);
+        expect(skipped.hub.origin).toBe(after.hub.origin);
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
   // regression: #41190 a daemon left by the previous pin keeps answering /health
   it.effect("hands a daemon recorded at another agent-device version to the pinned client", () =>
     Effect.gen(function* () {

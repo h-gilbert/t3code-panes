@@ -1154,6 +1154,155 @@ it.effect.each([{ hubReports: "off", outcome: "succeeds" }] as const)(
     }).pipe(Effect.provide(ServerSettings.layerTest({ enableDeviceSupport: true }))),
 );
 
+it.effect("restarts the device hub before opening an iOS simulator with stale input state", () =>
+  Effect.gen(function* () {
+    const deviceId = DeviceId.make("22222222-2222-2222-2222-222222222222");
+    const threadId = ThreadId.make("stale-ios-input");
+    let booted = true;
+    let hubGeneration = 1;
+    let statsStatus = 404;
+    let rewires = 0;
+    const restarts: Array<string | undefined> = [];
+    const startedGenerations: Array<number> = [];
+
+    const makeReady = (generation: number): DeviceHost.DeviceHostReady => {
+      const origin = `http://device-${generation}.test`;
+      const http = HttpClient.make((request) =>
+        Effect.sync(() => {
+          const path = new URL(request.url).pathname;
+          if (path === "/api/devices") {
+            return HttpClientResponse.fromWeb(
+              request,
+              Response.json({
+                emulators: [],
+                simulators: [
+                  {
+                    id: deviceId,
+                    name: "iPhone",
+                    platform: "ios",
+                    version: "iOS 27.2",
+                    physical: false,
+                    booted,
+                  },
+                ],
+              }),
+            );
+          }
+          if (path === `/vendor/serve-sim/helper/${deviceId}/webrtc/stats`) {
+            return HttpClientResponse.fromWeb(
+              request,
+              statsStatus === 200
+                ? Response.json({ capture: { rewires } })
+                : new Response("No serve-sim device", { status: statsStatus }),
+            );
+          }
+          if (path === "/vendor/serve-sim/grid/api/start") {
+            startedGenerations.push(generation);
+            statsStatus = 200;
+            rewires = 0;
+            return HttpClientResponse.fromWeb(request, Response.json({ ok: true }));
+          }
+          if (path === "/vendor/serve-sim/grid/api/shutdown") {
+            booted = false;
+            statsStatus = 404;
+            rewires = 0;
+            return HttpClientResponse.fromWeb(request, Response.json({ ok: true }));
+          }
+          if (path === "/api/devices/boot") {
+            booted = true;
+            return HttpClientResponse.fromWeb(request, Response.json({ ok: true, id: deviceId }));
+          }
+          throw new Error(`Unexpected hub path: ${path}`);
+        }),
+      );
+      const run = () => Effect.succeed({ code: 0, stdout: "", stderr: "" });
+      return {
+        nodePath: process.execPath,
+        hub: { origin, token: `token-${generation}` },
+        devices: makeDeviceHubOperations({
+          hostId: LOCAL_DEVICE_HOST_ID,
+          origin,
+          token: `token-${generation}`,
+          http,
+          run,
+          platformAvailable: () => Effect.succeed(true),
+        }),
+        helpers: { serveSimAxSettings: null, serveSimCli: null },
+        run,
+      };
+    };
+
+    let currentReady = makeReady(hubGeneration);
+    const host: DeviceHost.DeviceHost["Service"] = {
+      id: LOCAL_DEVICE_HOST_ID,
+      label: "This machine",
+      summary: Effect.succeed({
+        id: LOCAL_DEVICE_HOST_ID,
+        kind: "local",
+        label: "Simulator host",
+        platforms: [{ platform: "ios", available: true }],
+        hubInstalled: true,
+        agentDeviceInstalled: false,
+      }),
+      platformAvailability: (platform) => Effect.succeed({ platform, available: true }),
+      ensureReady: () => Effect.sync(() => currentReady),
+      ensureAgentReady: () => Effect.die("Agent access is not used in this test"),
+      current: Effect.sync(() => currentReady),
+      restartHub: (staleOrigin) =>
+        Effect.sync(() => {
+          restarts.push(staleOrigin);
+          if (staleOrigin === undefined || currentReady.hub.origin === staleOrigin) {
+            hubGeneration++;
+            statsStatus = 404;
+            rewires = 0;
+            currentReady = makeReady(hubGeneration);
+          }
+          return currentReady;
+        }),
+      stopAgent: Effect.void,
+      stop: Effect.void,
+    };
+
+    const service = yield* DeviceService.makeWithHosts(new Map([[host.id, host]])).pipe(
+      Effect.provide(NodeCrypto.layer),
+    );
+
+    // 1. First open and normal reopen while booted (rewires=0) do not restart the hub.
+    yield* service.open({ threadId, deviceId, platform: "ios" });
+    yield* service.open({ threadId, deviceId, platform: "ios" });
+    expect(restarts).toEqual([]);
+    expect(startedGenerations).toEqual([1, 1]);
+
+    // 2. External shutdown+reboot leaves SimCapture rewired (rewires > 0): restarts hub before attach.
+    rewires = 1;
+    yield* service.open({ threadId, deviceId, platform: "ios" });
+    expect(restarts).toEqual(["http://device-1.test"]);
+    expect(startedGenerations).toEqual([1, 1, 2]);
+
+    // 3. T3 shutdown evicts VK (stats=404), but native BootBoundCache stays stale until hub restarts.
+    yield* service.shutdown({ deviceId, platform: "ios" });
+    expect(statsStatus).toBe(404);
+    yield* service.open({ threadId, deviceId, platform: "ios" });
+    expect(restarts).toEqual(["http://device-1.test", "http://device-2.test"]);
+    expect(startedGenerations).toEqual([1, 1, 2, 3]);
+
+    // 4. Simulator powered off externally while a live serve-sim session exists (stats=200 while !booted).
+    booted = false;
+    statsStatus = 200;
+    rewires = 0;
+    // Clear local tracker by advancing to a fresh hub identity that already holds a cached session.
+    hubGeneration = 4;
+    currentReady = makeReady(hubGeneration);
+    yield* service.open({ threadId, deviceId, platform: "ios" });
+    expect(restarts).toEqual([
+      "http://device-1.test",
+      "http://device-2.test",
+      "http://device-4.test",
+    ]);
+    expect(startedGenerations).toEqual([1, 1, 2, 3, 5]);
+  }).pipe(Effect.provide(ServerSettings.layerTest({ enableDeviceSupport: true }))),
+);
+
 describe("Android close with shutdown", () => {
   const openEmulator = Effect.fn("openEmulator")(function* () {
     const harness = yield* fixture();
