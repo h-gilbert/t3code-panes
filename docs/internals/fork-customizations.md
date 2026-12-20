@@ -257,6 +257,12 @@ on the send button (`ComposerPrimaryActions`).
   pin the active run in `running` forever and starve queued runs. Replace and remove this bandaid
   (and its test cases in `AntigravityProtocol.test.ts` / `AntigravityAdapter.test.ts`) as soon as
   upstream lands its proper schedule-detachment fix covering both open-prompt and settled `IsDaemon` schedules.
+- **Temporary bandaid (replace with upstream fix on the next full update once `pingdotgg/t3code#60410` or an equivalent upstream fix for `#57925` lands):**
+  `apps/mobile/src/features/threads/ThreadDetailScreen.tsx` (in both `main` and `.t3/ios/source`)
+  drops `previous !== null` from the `composerRowHeight` `useAnimatedReaction` so the initial
+  reaction still calls `measureComposerOverlay()` when layout ran before `composerRowHeight` was
+  populated (preventing the 44 pt bottom scroll-buffer shortfall introduced by `#57925`). Replace
+  this local port with upstream's fix and remove this note on the next full update.
 - Updating source does not authorize replacing or restarting the installed app.
   Follow `docs/operations/fork-releases.md` for an authorized release and
   `docs/operations/local-desktop-promotion.md` for a requested one-off local install.
