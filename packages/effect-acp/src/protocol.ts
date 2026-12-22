@@ -665,36 +665,53 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
       Effect.timeoutOption("250 millis"),
       Effect.provideService(Clock.Clock, Clock.Clock.defaultValue()),
       Effect.map(Option.getOrElse(() => fallback)),
+      Effect.catchDefect(() => Effect.succeed(fallback)),
     ) ?? Effect.succeed(fallback);
 
   const handleTermination = (
-    classify: () => Effect.Effect<AcpError.AcpError>,
+    fallback: AcpError.AcpError,
+    classify: Effect.Effect<AcpError.AcpError> = classifyProcessTermination(fallback),
     onClassified?: (error: AcpError.AcpError) => Effect.Effect<void>,
   ) =>
-    Ref.modify(terminationHandled, (handled) => {
-      if (handled) {
-        const finish =
-          onClassified === undefined
-            ? Effect.void
-            : Deferred.await(terminationFailure).pipe(Effect.flip, Effect.flatMap(onClassified));
-        return [finish, true] as const;
-      }
-      return [
-        Effect.gen(function* () {
-          yield* Queue.offer(disconnects, 0);
-          yield* Queue.end(rawNotifications);
-          const error = yield* classify();
-          yield* Deferred.fail(terminationFailure, error);
-          if (onClassified !== undefined) yield* onClassified(error);
-          yield* failAllExtPending(error);
-          yield* emitClientProtocolError(error);
-          if (options.onTermination) {
-            yield* options.onTermination(error);
-          }
-        }),
-        true,
-      ] as const;
-    }).pipe(Effect.flatten);
+    Effect.uninterruptibleMask((restore) =>
+      Ref.modify(terminationHandled, (handled) => {
+        if (handled) {
+          const finish =
+            onClassified === undefined
+              ? Effect.void
+              : restore(Deferred.await(terminationFailure)).pipe(
+                  Effect.flip,
+                  Effect.flatMap(onClassified),
+                );
+          return [finish, true] as const;
+        }
+        return [
+          Effect.gen(function* () {
+            yield* Queue.offer(disconnects, 0);
+            yield* Queue.end(rawNotifications);
+            const classified = yield* Effect.exit(restore(classify));
+            const error = Exit.isSuccess(classified) ? classified.value : fallback;
+            yield* Deferred.fail(terminationFailure, error);
+            if (onClassified !== undefined) yield* onClassified(error);
+            yield* failAllExtPending(error);
+            yield* emitClientProtocolError(error);
+            const interrupted =
+              Exit.isFailure(classified) && Cause.hasInterruptsOnly(classified.cause);
+            if (options.onTermination) {
+              if (interrupted) {
+                yield* Effect.forkDetach(options.onTermination(error));
+              } else {
+                yield* restore(options.onTermination(error));
+              }
+            }
+            if (interrupted) {
+              return yield* Effect.failCause(classified.cause);
+            }
+          }),
+          true,
+        ] as const;
+      }).pipe(Effect.flatten),
+    );
 
   const respondWithSuccess = (requestId: AcpError.AcpRequestId, value: unknown) =>
     offerOutgoing({
@@ -1003,16 +1020,14 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
               cause: error,
             });
         // A failed read may be the exit's echo; an ACP error or a defect is the cause itself.
-        return handleTermination(() =>
+        return handleTermination(
+          normalized,
           Option.isSome(failure) && !isAcpError(failure.value)
             ? classifyProcessTermination(normalized)
             : Effect.succeed(normalized),
         );
       },
-      onSuccess: () =>
-        handleTermination(() =>
-          classifyProcessTermination(new AcpError.AcpInputStreamEndedError({})),
-        ),
+      onSuccess: () => handleTermination(new AcpError.AcpInputStreamEndedError({})),
     }),
     Effect.forkScoped,
   );
@@ -1086,8 +1101,8 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
           });
           if (interrupted) return failOutgoingWrites(error);
           return handleTermination(
-            () =>
-              isClosedWritePipe(cause) ? classifyProcessTermination(error) : Effect.succeed(error),
+            error,
+            isClosedWritePipe(cause) ? classifyProcessTermination(error) : Effect.succeed(error),
             failOutgoingWrites,
           ).pipe(
             Effect.interruptible,
@@ -1105,7 +1120,8 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
                       cause: "Output writer ended",
                     });
                     return handleTermination(
-                      () => classifyProcessTermination(error),
+                      error,
+                      classifyProcessTermination(error),
                       failOutgoingWrites,
                     );
                   })();
@@ -1218,18 +1234,19 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
       (current) => [current, current + 1] as const,
     );
     const deferred = yield* Deferred.make<unknown, AcpError.AcpError>();
-    yield* Ref.update(extPending, (pending) =>
-      new Map(pending).set(acpRequestIdentity(requestId), { deferred, method }),
-    );
-    return yield* offerOutgoing({
-      _tag: "Request",
-      id: requestId,
-      tag: method,
-      payload,
-      headers: [],
-    }).pipe(
-      Effect.andThen(Deferred.await(deferred)),
-      Effect.onError(() => removeExtPending(requestId)),
+    return yield* Effect.acquireUseRelease(
+      Ref.update(extPending, (pending) =>
+        new Map(pending).set(acpRequestIdentity(requestId), { deferred, method }),
+      ),
+      () =>
+        offerOutgoing({
+          _tag: "Request",
+          id: requestId,
+          tag: method,
+          payload,
+          headers: [],
+        }).pipe(Effect.andThen(Deferred.await(deferred))),
+      () => removeExtPending(requestId),
     );
   });
 

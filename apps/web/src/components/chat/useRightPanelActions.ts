@@ -34,6 +34,7 @@ import {
   useRightPanelStore,
   withPullRequestUrlHost,
 } from "../../rightPanelStore";
+import { closeRightPanel } from "../../lib/closeRightPanel";
 import { requestWorkspaceContentFocus, requestWorkspaceFocus } from "../../lib/workspaceFocus";
 import { readThreadPreviewState, setActivePreviewTab } from "../../previewStateStore";
 import { isBrowserSettingsReadError } from "../../browser/openFileInPreview";
@@ -49,10 +50,6 @@ import { openDeviceSetupDialog } from "./ChatOverlayHosts";
 import { previewEnvironment } from "../../state/preview";
 import { useAtomCommand } from "../../state/use-atom-command";
 import type { ChatShortcutCommands } from "./useChatShortcuts";
-import { panelSurfaceMiniPlayerSource } from "../preview/agentOpenedPreviews";
-import { floatPanelSurfaceOnClose } from "../preview/agentOpenedPreviews";
-import { getClientSettings } from "../../hooks/useSettings";
-
 interface RightPanelActionsInput {
   readonly activeThreadRef: ScopedThreadRef | null;
   readonly activeProject: EnvironmentProject | null;
@@ -212,25 +209,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   };
   const keepFileSurfaceStable = useStableCallback(keepFileSurface);
   const closePreviewPanel = () => {
-    if (activeThreadRef) {
-      if (activeRightPanelSurface?.kind === "preview" && activeRightPanelSurface.resourceId) {
-        showBrowserInset(activeThreadRef, activeRightPanelSurface.resourceId);
-      } else {
-        const source = panelSurfaceMiniPlayerSource(activeRightPanelSurface);
-        if (source) {
-          floatPanelSurfaceOnClose(activeThreadRef, source, {
-            autoShowFloatingPreview: getClientSettings().browserAutoShowFloatingPreview,
-            previewState: readThreadPreviewState(activeThreadRef),
-            deviceState:
-              source.kind === "device"
-                ? readLoadedDeviceState(activeThreadRef.environmentId)
-                : null,
-          });
-        }
-      }
-      useRightPanelStore.getState().setMaximized(activeThreadRef, false);
-      useRightPanelStore.getState().close(activeThreadRef);
-    }
+    if (activeThreadRef) closeRightPanel(activeThreadRef, activeRightPanelSurface);
   };
   const closePreviewPanelStable = useStableCallback(closePreviewPanel);
   const togglePreviewPanel = () => {

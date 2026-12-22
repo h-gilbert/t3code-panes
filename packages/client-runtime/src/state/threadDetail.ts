@@ -480,11 +480,29 @@ export function makeVisibleTurnItemsSelector() {
   };
 }
 
-/** @public */
+/**
+ * Each new structure publishes new rows, as readers of the quiet thread expect, even when the
+ * structure kept its rows.
+ * @public
+ */
 export function makeQuietVisibleTurnItemsSelector() {
   const projectQuestionHistory = createQuestionHistoryProjector<ThreadStructureVisibleTurnItem>();
-  return (thread: EnvironmentThreadStructure | null) =>
-    thread === null ? EMPTY_THREAD_STRUCTURE_TURN_ITEMS : projectQuestionHistory(thread.projection);
+  let previousThread: EnvironmentThreadStructure | null = null;
+  let previousRows: ReadonlyArray<ThreadStructureVisibleTurnItem> | null = null;
+  let value = EMPTY_THREAD_STRUCTURE_TURN_ITEMS;
+  return (thread: EnvironmentThreadStructure | null) => {
+    if (thread === null) {
+      previousThread = null;
+      previousRows = null;
+      value = EMPTY_THREAD_STRUCTURE_TURN_ITEMS;
+    } else if (thread !== previousThread) {
+      const rows = projectQuestionHistory(thread.projection);
+      value = rows === previousRows ? rows.slice() : rows;
+      previousThread = thread;
+      previousRows = rows;
+    }
+    return value;
+  };
 }
 
 /**

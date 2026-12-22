@@ -57,28 +57,56 @@ function sortSnoozedThreads<T extends { readonly snoozedUntil?: string | null | 
     .map(({ thread }) => thread);
 }
 
+function sameElements<T>(left: readonly T[], right: readonly T[]) {
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
+}
+
+/** Reuses the last sorted array while the input (and context) hold the same objects in order. */
+function reuseLastSort<T>(sort: (threads: readonly T[], context: readonly T[]) => readonly T[]) {
+  let last: { input: readonly T[]; context: readonly T[]; output: readonly T[] } | undefined;
+  return (threads: readonly T[], context: readonly T[] = threads): readonly T[] => {
+    if (
+      last !== undefined &&
+      sameElements(threads, last.input) &&
+      sameElements(context, last.context)
+    ) {
+      return last.output;
+    }
+    const output = sort(threads, context);
+    last = { input: threads, context, output };
+    return output;
+  };
+}
+
 /** Reuses the last sorted settled array when input elements are reference-identical. */
 export function createMemoizedSettledThreadSorter<
   T extends SettledThreadTimestampInput & { readonly id: string },
 >(): (settled: readonly T[]) => readonly T[] {
-  let lastInput: readonly T[] = [];
-  let lastOutput: readonly T[] = [];
-  return (settled) => {
-    if (settled.length === lastInput.length) {
-      let same = true;
-      for (let index = 0; index < settled.length; index += 1) {
-        if (settled[index] !== lastInput[index]) {
-          same = false;
-          break;
-        }
-      }
-      if (same) return lastOutput;
-    }
-    lastInput = settled;
-    lastOutput = sortSettledThreads(settled);
-    return lastOutput;
+  return reuseLastSort<T>((settled) => sortSettledThreads(settled));
+}
+
+/**
+ * Section order and the list layout sort the same pinned and active threads on each shell
+ * update; sharing these lets the second sort reuse the first while nothing in it changed.
+ */
+export function createMemoizedSectionThreadSorters<T extends PartitionableThread>(
+  sortActive: (threads: readonly T[], context: readonly T[]) => readonly T[] = (threads, context) =>
+    sortActiveThreadsByOrderKey(threads, undefined, context),
+) {
+  return {
+    pinned: reuseLastSort<T>((threads) => sortPinnedThreadsByOrderKey(threads)),
+    active: reuseLastSort<T>(sortActive),
   };
 }
+
+export type ThreadListSectionSorters<T extends PartitionableThread> = ReturnType<
+  typeof createMemoizedSectionThreadSorters<T>
+>;
 
 /**
  * Visible threads for a thread list: unarchived, not shown under a listed parent
@@ -177,10 +205,8 @@ export interface PartitionThreadListInput<T extends PartitionableThread> {
   readonly sortActiveBySend?: boolean | undefined;
   readonly isWorking?: ((thread: T) => boolean) | undefined;
   readonly inboxReturnAt?: ((thread: T) => number | undefined) | undefined;
-  readonly sortActive?:
-    | ((threads: readonly T[], context: readonly T[]) => readonly T[])
-    | undefined;
   readonly sortSettled?: ((threads: readonly T[]) => readonly T[]) | undefined;
+  readonly sortSections?: ThreadListSectionSorters<T> | undefined;
   readonly overrideThread?:
     | ((
         thread: T,
@@ -252,14 +278,16 @@ export function partitionThreadList<T extends PartitionableThread>(
   }
 
   placePinnedGroups(pinned, active);
-  const pinnedThreads = adjacentGroupMembers(sortPinnedThreadsByOrderKey(pinned));
+  const pinnedThreads = adjacentGroupMembers(
+    input.sortSections?.pinned(pinned) ?? sortPinnedThreadsByOrderKey(pinned),
+  );
   // Project folders show flat rows, so hidden groups must not change send order.
   const activeThreads = input.sortActiveBySend
     ? sortWorkingThreadsBySend(active)
     : adjacentGroupMembers(
         workingShelfEnabled
           ? sortInboxThreadsByReturn(active, input.inboxReturnAt, visibleThreads)
-          : (input.sortActive?.(active, visibleThreads) ??
+          : (input.sortSections?.active(active, visibleThreads) ??
               sortActiveThreadsByOrderKey(active, undefined, visibleThreads)),
         true,
       );

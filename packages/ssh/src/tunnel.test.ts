@@ -140,14 +140,19 @@ describe("ssh tunnel scripts", () => {
       script,
       'T3_LOCK="$HOME/.t3/runtime/versions/.$T3_ARCHIVE_VERSION.install.lock"',
     );
-    assert.include(script, 'if ! kill -0 "$T3_LOCK_OWNER" 2>/dev/null; then');
-    assert.include(script, 'if [ "$T3_LOCK_UNOWNED" -ge 5 ]; then');
-    assert.include(script, 'if [ "$T3_LOCK_WAITED" -ge 360 ]; then');
+    assert.include(script, 't3_acquire_lock "$T3_LOCK" 360 ');
     assert.include(script, '"$T3_STAGING/SHA256SUMS" 30');
     assert.include(script, '"$T3_STAGING/$T3_ARCHIVE" 240');
     assert.notInclude(script, "T3_LOCK_CANDIDATE");
     assert.notInclude(script, "-mmin");
-    assert.equal(script.split("if ! t3_runtime_ready; then").length - 1, 2);
+    assert.isBelow(
+      script.indexOf("if t3_runtime_ready; then exec"),
+      script.indexOf('t3_acquire_lock "$T3_LOCK" 360 '),
+    );
+    assert.isBelow(
+      script.indexOf('t3_acquire_lock "$T3_LOCK" 360 '),
+      script.indexOf("if ! t3_runtime_ready; then"),
+    );
     assert.isBelow(
       script.indexOf('"$T3_STAGING/t3" --version'),
       script.indexOf('> "$T3_STAGING/.install-complete"'),
@@ -1820,7 +1825,11 @@ describe("archive runner script", () => {
           assert.include(result.stdout, `t3 v${archiveVersion}`);
         }
         const versionsDir = `${home}/.t3/runtime/versions`;
-        assert.deepEqual(yield* fs.readDirectory(versionsDir), [archiveVersion]);
+        assert.deepEqual((yield* fs.readDirectory(versionsDir)).toSorted(), [
+          // The empty lock guard stays so waiters always lock the same file.
+          `.${archiveVersion}.install.lock.guard`,
+          archiveVersion,
+        ]);
         assert.equal(
           (yield* fs.readFileString(`${versionsDir}/${archiveVersion}/.install-complete`)).trim(),
           archiveVersion,
@@ -2693,18 +2702,15 @@ describe("SSH launch during desktop update", () => {
     ["dead owner", "99999999\n", 0],
     ["empty file", "", 4_000],
   ] as const)(
-    "fails fast without deleting an abandoned recovery lock (%s)",
+    "launches without deleting an abandoned recovery lock (%s)",
     ([, breakLock, expectedNow]) =>
       Effect.gen(function* () {
         const result = runLauncher(yield* captureLauncher, {
           launchLocks: { lock: "99999999\n", breakLock },
-          allowFailure: true,
         });
-        assert.equal(result.status, 1);
+        assert.deepEqual(result.output, { remotePort: 5999, serverKind: "managed" });
         assert.equal(result.now, expectedNow);
         assert.isTrue(result.breakLockExists);
-        assert.include(result.stderr, "A T3 server launch stopped while recovering");
-        assert.include(result.stderr, ".launch.lock.break");
       }),
   );
 

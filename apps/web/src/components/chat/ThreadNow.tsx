@@ -96,7 +96,7 @@ function ThreadNowLine({
           >
             {item.icon}
           </span>
-          <span ref={textRef} className={cn("min-w-0 truncate", active && "flex-1")}>
+          <span dir="auto" ref={textRef} className={cn("min-w-0 truncate", active && "flex-1")}>
             {item.title}
             {item.description ? (
               <>

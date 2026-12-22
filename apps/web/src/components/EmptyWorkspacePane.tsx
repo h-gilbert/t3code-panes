@@ -22,7 +22,7 @@ import {
   type WorkspaceThreadPickerItem,
   type WorkspaceThreadPickerProfile,
 } from "../workspacePaneThreadPicker";
-import { formatRelativeTimeLabel } from "../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/button";
@@ -451,7 +451,11 @@ export function EmptyWorkspacePane({
                 </span>
               ) : null}
               <time dateTime={thread.updatedAt}>
-                {formatRelativeTimeLabel(thread.updatedAt, Date.parse(`${now}:00.000Z`))}
+                {formatRelativeTimeLabel(
+                  thread.updatedAt,
+                  resolveMessage,
+                  Date.parse(`${now}:00.000Z`),
+                )}
               </time>
             </span>
           </TooltipTrigger>

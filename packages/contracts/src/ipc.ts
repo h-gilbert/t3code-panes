@@ -1459,6 +1459,12 @@ export interface DesktopBridge {
   cancelProviderAuthCallback: (authorizationUrl: string) => Promise<void>;
   startFileDrag: (input: { environmentId: EnvironmentId; path: string }) => Promise<boolean>;
   openExternal: (url: string) => Promise<boolean>;
+  /** Reads http(s) media in the main process, outside renderer CORS and CSP; null on network failure. */
+  readMedia: (url: string) => Promise<DesktopMediaRead | null>;
+  /** Writes a PNG from the main process; the renderer's clipboard rejects writes while the window is unfocused. */
+  writeClipboardPng: (png: Uint8Array) => Promise<void>;
+  /** Consumes a native Ctrl+V in a WSL desktop window when Chromium supplied no paste data. */
+  takeWslImagePaste?: () => Promise<Uint8Array | null>;
   /** Reveal a local file in the desktop file manager. Optional for older desktop builds. */
   revealPath?: (path: string) => Promise<boolean>;
   /**
@@ -1474,10 +1480,6 @@ export interface DesktopBridge {
    * `threadPopoutName`. Does nothing when another window has the keyboard by then.
    */
   pasteAsText?: (threadPopoutName?: string) => Promise<void>;
-  /** Reads http(s) media in the main process, outside renderer CORS and CSP; null on network failure. */
-  readMedia: (url: string) => Promise<DesktopMediaRead | null>;
-  /** Writes a PNG from the main process; the renderer's clipboard rejects writes while the window is unfocused. */
-  writeClipboardPng: (png: Uint8Array) => Promise<void>;
   onMenuAction: (listener: (action: string) => void) => () => void;
   onSnapShotEvent: (listener: (event: DesktopSnapShotEvent) => void) => () => void;
   onQuitShortcut: (listener: (event: QuitShortcutHintEvent) => void) => () => void;
@@ -1488,6 +1490,8 @@ export interface DesktopBridge {
     threadPopoutName?: string,
   ) => () => void;
   getWindowZoomFactor: () => number;
+  /** Whether the main window is minimized or hidden, which its page cannot see while a pop-out is open. */
+  onWindowHiddenStateChange: (listener: (hidden: boolean) => void) => () => void;
   getUpdateState: () => Promise<DesktopUpdateState>;
   /** `minimumVersion` is a track switch's checked release; nothing older is offered after. */
   connectedUpdates: (enabled?: boolean) => Promise<boolean>;

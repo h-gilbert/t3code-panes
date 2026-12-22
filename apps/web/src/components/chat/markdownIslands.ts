@@ -12,6 +12,8 @@ export interface MarkdownIslandOptions {
   readonly staticElement: (node: Element) => Element;
   /** Separates static HTML that `staticElement` renders differently, such as a heading offset. */
   readonly variant: string;
+  /** Everything `isIsland` reads besides the node; equal values mean the same islands. */
+  readonly islandInputs: ReadonlyArray<unknown>;
 }
 
 const VOID_ELEMENTS = new Set(
