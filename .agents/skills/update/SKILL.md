@@ -105,8 +105,9 @@ what was preserved in the body.
   and `<`/`>` escaping. Upstream often adds or grows tools. After merging, check the
   compact sizes in `apps/server/src/mcp/advertisedJsonSchema.ts` against that real ceiling, not the
   current constants, and keep the compaction described in the custom behavior doc.
-- **Dependencies.** Use the repo's package manager and `engines.node` (26.13.1), not the shell's
-  Node: local tests failed under Node 24 and Linux packaging under 26.12.1. Keep the patched
+- **Dependencies.** Use the repo's package manager and `engines.node` (26.14.0 as of nightly
+  6614), not the shell's Node: local tests failed under Node 24 and Linux packaging under 26.12.1.
+  On Jeff, put `~/.local/share/vite-plus/fallback-bin` first in `PATH` and check `node -v`. Keep the patched
   `node-pty` pin and matching Effect patches; regenerate the lockfile only through `vp i`.
 
 ## 5. Verify

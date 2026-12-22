@@ -79,6 +79,10 @@ repair at 46, project icons at 47, branch pull requests at 48 and manual active 
 defaults is omitted so saved project choices remain intact. Manually assigned titles remain protected
 from automatic title generation.
 
+Migration 176 keeps upstream's number, but this fork's active shell index also carries the
+delegating environment (`$.lineage.parentEnvironmentId`). Without it, listing active threads parses
+every payload.
+
 ## Distribution
 
 Self-hosted mobile builds retain direct pairing and APNs registration, private signing identifiers,

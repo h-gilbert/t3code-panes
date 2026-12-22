@@ -316,3 +316,11 @@ keeping attachment overflow held. Queue edits retain the original model selectio
   `environmentId`, redeems it directly for a renewable DPoP session, and registers the LAN route
   ahead of SSH so traffic (including `/api/preview-stream`) stays on the local network at home and
   falls back to SSH when away.
+
+## Browser automation input
+
+- Text for a field inside a child frame is edited in that frame's DOM, because native keys can time
+  out in a desktop guest's cross-site frame. A target can be a paragraph inside a rich text editor:
+  focus goes to its editing host and the caret to the paragraph.
+- Preview shortcuts stay out of the host window, except `mod+,`, which opens Settings from a focused
+  preview as it does upstream.
