@@ -98,15 +98,14 @@ function UsageLimitsView() {
     if (refreshingRef.current) return;
     refreshingRef.current = true;
     setRefreshing(true);
-    try {
-      await Promise.all(
-        connected.map(([environmentId]) => refreshProviders({ environmentId, input: {} })),
-      );
-    } finally {
+    // A promise chain, because React Compiler skips a component with `try`/`finally`.
+    await Promise.all(
+      connected.map(([environmentId]) => refreshProviders({ environmentId, input: {} })),
+    ).finally(() => {
       setNow(Date.now());
       refreshingRef.current = false;
       setRefreshing(false);
-    }
+    });
   };
 
   return (
@@ -155,13 +154,9 @@ function UsageModelsView() {
 
   const refreshModels = async () => {
     setRefreshing(true);
-    try {
-      const nextWindow = makeWindow(days, undefined, days === 1 ? "hour" : "day");
-      setSelection({ days, window: nextWindow });
-      await refresh(nextWindow);
-    } finally {
-      setRefreshing(false);
-    }
+    const nextWindow = makeWindow(days, undefined, days === 1 ? "hour" : "day");
+    setSelection({ days, window: nextWindow });
+    await refresh(nextWindow).finally(() => setRefreshing(false));
   };
 
   return (

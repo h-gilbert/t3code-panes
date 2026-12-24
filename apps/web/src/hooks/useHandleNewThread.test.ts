@@ -209,10 +209,6 @@ vi.mock("@t3tools/client-runtime/environment", () => ({
   scopeProjectRef: (environmentId: string, projectId: string) => ({ environmentId, projectId }),
   scopeThreadRef: (environmentId: string, threadId: string) => ({ environmentId, threadId }),
 }));
-vi.mock("@t3tools/contracts/providerPolicy", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@t3tools/contracts/providerPolicy")>()),
-  DEFAULT_RUNTIME_MODE: "default",
-}));
 
 vi.mock("../components/ui/toast", () => ({ toastManager: { add: vi.fn() } }));
 

@@ -20,6 +20,8 @@ vi.mock("@effect/atom-react", () => ({
 vi.mock("../browser/useOpenInSystemBrowser", () => ({ useOpenInSystemBrowser: () => vi.fn() }));
 vi.mock("../assets/assetUrls", () => ({
   useAssetUrlRefresh: () => vi.fn(),
+  useShownImageAssetUrlState: (_environmentId: unknown, _resource: unknown, state: unknown) =>
+    state,
   useAssetUrlState: (_environmentId: unknown, resource: unknown) => {
     testState.resources.push(resource);
     if (testState.assetState === "loading") return { _tag: "Loading" };

@@ -1603,17 +1603,18 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("tracked folders multi repo workspace code-workspace rescan add folder")],
   },
   {
-    id: "all-clients",
-    title: msg("Clients on every environment"),
-    to: "/settings/access",
-    searchTerms: [msg("devices browsers sessions access revoke last connected everywhere")],
-  },
-  {
     id: "environment-icon",
     title: msg("Environment icon"),
     to: "/settings/access",
     targetId: "connections-environment",
     searchTerms: [msg("machine glyph sidebar mac mini studio laptop desktop server cloud vm")],
+  },
+  // After the first Sharing & access row: a section-name match jumps to the page's first item.
+  {
+    id: "all-clients",
+    title: msg("Clients on every environment"),
+    to: "/settings/access",
+    searchTerms: [msg("devices browsers sessions access revoke last connected everywhere")],
   },
   {
     id: "credential-vault",
