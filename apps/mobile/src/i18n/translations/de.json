@@ -689,6 +689,8 @@
   "c64ab020a8d1c210": "Modell",
   "aaefb2f83f151149": "Standard",
   "0487e070e5500e83": "Veraltet",
+  "228a4d50a9bcd113": ["Aus Favoriten entfernen: ", ["provider"], ", ", ["model"]],
+  "aa1e4aeb8bc13a5c": ["Zu Favoriten hinzufügen: ", ["provider"], ", ", ["model"]],
   "7c8d8879807f87f4": "Weniger anzeigen",
   "31339673e5f0d894": "Mehr anzeigen",
   "9102cb0042528fe0": "Laufzeit",
