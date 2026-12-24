@@ -1,7 +1,7 @@
 // Tabs stay agent-driven from an agent action until the next human input.
 // Pickers and downloads started in that window wait for `preview_upload` /
 // `preview_download` instead of opening native dialogs over the user's work.
-import type { PreviewAutomationFileActionReason } from "@t3tools/contracts";
+import type { PreviewAutomationFileActionReason } from "@t3tools/contracts/previewAutomation";
 import * as Schema from "effect/Schema";
 
 export const AGENT_DOWNLOAD_RETENTION = 20;

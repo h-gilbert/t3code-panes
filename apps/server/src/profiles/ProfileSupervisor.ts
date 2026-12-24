@@ -4,28 +4,28 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import {
-  EnvironmentId,
-  IsoDateTime,
-  type ProfileAdoptInput,
-  type ProfileBrowserHostSessionResult,
-  type ProfileConfig,
-  type ProfileCreateInput,
-  type ProfileCreatePairingLinkResult,
-  type ProfileDeleteInput,
-  type ProfileId,
-  type ProfileProjectAssignment,
-  type ProfileRuntimeStatus,
-  type ProfileSetPasswordInput,
-  type ProfileSummary,
-  type ProfileUpdatePatch,
-} from "@t3tools/contracts";
+import { EnvironmentId, IsoDateTime } from "@t3tools/contracts/baseSchemas";
+import type {
+  ProfileAdoptInput,
+  ProfileBrowserHostSessionResult,
+  ProfileConfig,
+  ProfileCreateInput,
+  ProfileCreatePairingLinkResult,
+  ProfileDeleteInput,
+  ProfileId,
+  ProfileProjectAssignment,
+  ProfileRuntimeStatus,
+  ProfileSetPasswordInput,
+  ProfileSummary,
+  ProfileUpdatePatch,
+} from "@t3tools/contracts/profiles";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { buildTailscaleHttpsBaseUrl, readTailscaleStatus } from "@t3tools/tailscale";
 import * as Context from "effect/Context";
 import * as NodeTimers from "node:timers";
 import * as Clock from "effect/Clock";
-import { FetchHttpClient, HttpClient } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";

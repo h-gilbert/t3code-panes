@@ -1,9 +1,8 @@
-import {
-  CommandId,
-  MessageId,
-  type OrchestrationV2Subagent,
-  type OrchestrationV2RuntimeRequest,
-} from "@t3tools/contracts";
+import { CommandId, MessageId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2Subagent,
+  OrchestrationV2RuntimeRequest,
+} from "@t3tools/contracts/orchestrationV2";
 import { reportLabel } from "@t3tools/provider-core/server/notification";
 
 export function delegatedTaskQuestionCommand(

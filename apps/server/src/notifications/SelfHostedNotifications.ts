@@ -2,7 +2,8 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeHttp2 from "node:http2";
 
-import type { OrchestrationV2DomainEvent, ThreadId } from "@t3tools/contracts";
+import type { OrchestrationV2DomainEvent } from "@t3tools/contracts/orchestrationV2";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   RelayAgentActivityAggregateState,
   type RelayAgentActivityAggregateState as RelayAgentActivityAggregateStateType,

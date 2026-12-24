@@ -1,13 +1,20 @@
-import {
-  DesktopPreviewSyncCaptureHostInput,
-  DesktopRemoteBrowserConnectInput,
-  DesktopRemoteBrowserFetchCommandInput,
-} from "@t3tools/contracts";
 import * as RemoteBrowserTransfer from "../../preview/RemoteBrowserTransfer.ts";
 import * as DesktopBrowserCaptureHost from "../../window/DesktopBrowserCaptureHost.ts";
 import * as Stream from "effect/Stream";
 // oxlint-disable effecttsgo/node-builtin-import -- Preserve synchronous browser partition hashing at the Electron boundary.
-import { PreviewAutomationSnapshot } from "@t3tools/contracts";
+import {
+  PreviewAutomationSnapshot,
+  PreviewAutomationInputResult,
+} from "@t3tools/contracts/previewAutomation";
+import {
+  BrowserImportResult,
+  BrowserImportSource,
+  DesktopPreviewImportCookiesInputSchema,
+} from "@t3tools/contracts/browserImport";
+import {
+  DEFAULT_BROWSER_PROFILE_ID,
+  INCOGNITO_BROWSER_PROFILE_ID,
+} from "@t3tools/contracts/browserProfile";
 import {
   DesktopPreviewAnnotationSendEnabledInputSchema,
   DesktopPreviewAnnotationThemeInputSchema,
@@ -18,7 +25,6 @@ import {
   DesktopPreviewAutomationDownloadInputSchema,
   DesktopPreviewAutomationUploadInputSchema,
   DesktopPreviewDownloadedFileSchema,
-  PreviewAutomationInputResult,
   DesktopPreviewAutomationEvaluateInputSchema,
   DesktopPreviewAutomationPressInputSchema,
   DesktopPreviewAutomationScrollInputSchema,
@@ -38,10 +44,7 @@ import {
   DesktopPreviewSetCaptureDrawnInputSchema,
   DesktopPreviewSetColorSchemeInputSchema,
   DesktopPreviewSetZoomFactorInputSchema,
-  BrowserImportResult,
-  BrowserImportSource,
   DesktopPreviewClearDataInputSchema,
-  DesktopPreviewImportCookiesInputSchema,
   DesktopPreviewCreateTabInputSchema,
   DesktopPreviewAutomationRelayInputSchema,
   DesktopPreviewAutomationRelayResponseInputSchema,
@@ -56,12 +59,12 @@ import {
   DesktopSharesLoopbackInputSchema,
   DesktopPreviewWebviewConfigSchema,
   PreviewAnnotationSubmissionResultSchema,
-  PreviewCaptureFailure,
-  DEFAULT_BROWSER_PROFILE_ID,
-  INCOGNITO_BROWSER_PROFILE_ID,
-  PreviewForwardedShortcut,
-  MAX_KEYBINDINGS_COUNT,
-} from "@t3tools/contracts";
+  DesktopPreviewSyncCaptureHostInput,
+  DesktopRemoteBrowserConnectInput,
+  DesktopRemoteBrowserFetchCommandInput,
+} from "@t3tools/contracts/ipc";
+import { PreviewForwardedShortcut, MAX_KEYBINDINGS_COUNT } from "@t3tools/contracts/keybindings";
+import { PreviewCaptureFailure } from "@t3tools/contracts/previewCapture";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as NodeCrypto from "node:crypto";
@@ -471,6 +474,11 @@ const openDevTools = tabMethod(
   IpcChannels.PREVIEW_OPEN_DEVTOOLS_CHANNEL,
   "desktop.ipc.preview.openDevTools",
   (manager, tabId) => manager.openDevTools(tabId),
+);
+const closeDevTools = tabMethod(
+  IpcChannels.PREVIEW_CLOSE_DEVTOOLS_CHANNEL,
+  "desktop.ipc.preview.closeDevTools",
+  (manager, tabId) => manager.closeDevTools(tabId),
 );
 const cancelPickElement = tabMethod(
   IpcChannels.PREVIEW_CANCEL_PICK_ELEMENT_CHANNEL,
@@ -972,6 +980,7 @@ export const methods = [
   setShown,
   setCaptureDrawn,
   openDevTools,
+  closeDevTools,
   clearCookies,
   clearCache,
   getPreviewConfig,

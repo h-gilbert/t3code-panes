@@ -1,4 +1,4 @@
-import type { DesktopBrowserEvent } from "@t3tools/contracts";
+import type { DesktopBrowserEvent } from "@t3tools/contracts/desktopBrowser";
 
 /** Keep protocol order without paying one network round trip per CDP event. */
 export function createRemoteBrowserEventQueue(

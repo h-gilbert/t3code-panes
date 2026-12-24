@@ -9,7 +9,8 @@ import {
   threadFamilies,
   useEnvironmentThread,
 } from "../state/threads";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import {
   useConnectedEnvironmentIds,
   useEnvironmentIdentities,
@@ -27,13 +28,10 @@ import {
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { canSettle, effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-  AuthAccessReadScope,
-  isListedThreadLineage,
-  type EnvironmentId,
-  type ScopedProjectRef,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { AuthAccessReadScope } from "@t3tools/contracts/auth";
+import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   ArrowLeftIcon,
   BotIcon,
@@ -325,7 +323,7 @@ function WorkspaceThreadPane({
 
   if (
     threadHidden ||
-    (offShellBlocked && unlistedThread !== undefined) ||
+    (offShellBlocked && unlistedThread !== undefined && !environmentUnreachable) ||
     renderState === "missing"
   ) {
     return (
@@ -335,7 +333,7 @@ function WorkspaceThreadPane({
     );
   }
 
-  if (renderState === "unreachable") {
+  if (renderState === "unreachable" || (offShellBlocked && environmentUnreachable)) {
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
         <div className="space-y-1">

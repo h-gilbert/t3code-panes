@@ -1,9 +1,6 @@
-import {
-  type ManagedPolicyDocument,
-  type ManagedPolicySetting,
-  type ProfileConfig,
-  ProfileProjectAssignment,
-} from "@t3tools/contracts";
+import type { ManagedPolicyDocument, ManagedPolicySetting } from "@t3tools/contracts/managedPolicy";
+import type { ProfileConfig } from "@t3tools/contracts/profiles";
+import { ProfileProjectAssignment } from "@t3tools/contracts/profiles";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

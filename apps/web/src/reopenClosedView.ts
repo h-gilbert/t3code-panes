@@ -1,5 +1,4 @@
-import { showBrowserInset } from "./components/preview/showBrowserInset";
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 
 import type { OpenPreviewMutation } from "./browser/openFileInPreview";
 import type { ClosedView, ClosedViewEntry } from "./closedViewStore";
@@ -11,6 +10,7 @@ import {
   type ThreadRightPanelState,
   useRightPanelStore,
 } from "./rightPanelStore";
+import { showBrowserInset } from "./components/preview/showBrowserInset";
 
 export interface ReopenOwnerState {
   environmentKnown: boolean;

@@ -1,12 +1,10 @@
-import {
-  DEFAULT_PROVIDER_REASONING_EFFORT,
-  type CustomModelSetting,
-  type ModelCapabilities,
-  type ModelSelection,
-  ProviderDriverKind,
-  type ServerProviderModel,
-  type ServerProviderUpdateRequiredModel,
-} from "@t3tools/contracts";
+import type { CustomModelSetting, ModelCapabilities } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type {
+  ServerProviderModel,
+  ServerProviderUpdateRequiredModel,
+} from "@t3tools/contracts/server";
 import type { ModelInfo as ClaudeModelInfo } from "@anthropic-ai/claude-agent-sdk";
 import * as Option from "effect/Option";
 import {
@@ -25,6 +23,7 @@ import {
 } from "./ClaudeModelManifest.ts";
 import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog";
 import { BUNDLED_MODEL_MANIFEST, resolveProviderCatalog } from "./ModelManifest.ts";
+import { DEFAULT_PROVIDER_REASONING_EFFORT } from "@t3tools/contracts/model";
 
 const CLAUDE = ProviderDriverKind.make("claudeAgent");
 const EMPTY_CAPABILITIES: ModelCapabilities = { optionDescriptors: [] };

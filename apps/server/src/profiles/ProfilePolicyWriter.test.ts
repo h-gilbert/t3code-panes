@@ -1,11 +1,8 @@
-import { ProviderDriverKind } from "@t3tools/contracts";
-import {
-  IsoDateTime,
-  ManagedPolicyDocument,
-  type ProfileConfig,
-  ProfileId,
-  type ProfileSlug,
-} from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { IsoDateTime } from "@t3tools/contracts/baseSchemas";
+import { ManagedPolicyDocument } from "@t3tools/contracts/managedPolicy";
+import type { ProfileConfig, ProfileSlug } from "@t3tools/contracts/profiles";
+import { ProfileId } from "@t3tools/contracts/profiles";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 

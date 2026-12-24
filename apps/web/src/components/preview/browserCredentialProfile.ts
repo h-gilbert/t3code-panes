@@ -1,4 +1,4 @@
-import { DEFAULT_BROWSER_PROFILE_ID } from "@t3tools/contracts";
+import { DEFAULT_BROWSER_PROFILE_ID } from "@t3tools/contracts/browserProfile";
 
 /** Legacy scopes retain their saved logins; managed profiles have separate identities. */
 export function browserCredentialProfile(

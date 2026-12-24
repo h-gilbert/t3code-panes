@@ -1,5 +1,5 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { vi } from "vite-plus/test";
 import {
   resolveThreadActionProjectRef,
@@ -7,7 +7,8 @@ import {
   startNewThreadFromContext,
   type ChatThreadActionContext,
 } from "./chatThreadActions";
-import { ProviderInstanceId, type ModelSelection } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { describe, expect, it } from "vite-plus/test";
 import { resolveNewThreadModelSelectionOverride } from "./chatThreadActions";
 

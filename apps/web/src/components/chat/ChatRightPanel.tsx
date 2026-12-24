@@ -1,10 +1,10 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
-import { useGT } from "gt-react";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { previewRuntimeTabId } from "../../browser/previewRuntimeTabId";
 import { usePreviewPanelInlineSize } from "../../hooks/usePreviewPanelInlineSize";
 import { useThreadPreviewState } from "../../previewStateStore";
 import { Dialog, DialogPopup } from "../ui/dialog";
 import { RightPanelTabs, type RightPanelTabsProps } from "../RightPanelTabs";
+import { useGT } from "gt-react";
 
 type ChatRightPanelProps = Omit<
   RightPanelTabsProps,

@@ -1,14 +1,7 @@
 import { expect, it } from "@effect/vitest";
-import {
-  EnvironmentId,
-  IsoDateTime,
-  ProfileId,
-  ProfileSlug,
-  ProviderInstanceId,
-  SecretRef,
-  ThreadId,
-  type ProfileSummary,
-} from "@t3tools/contracts";
+import { EnvironmentId, IsoDateTime, SecretRef, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProfileId, ProfileSlug, type ProfileSummary } from "@t3tools/contracts/profiles";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -24,7 +17,7 @@ import {
   compactMcpToolForSizeBudget,
   mcpToolWireBytes,
 } from "../../advertisedJsonSchema.ts";
-import { Tool } from "effect/ai";
+import * as Tool from "effect/ai/Tool";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { liveThreadShell } from "../../McpToolAccess.testkit.ts";

@@ -1,4 +1,5 @@
-import { EnvironmentId, ThreadId, type PreviewAutomationRequest } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { PreviewAutomationRequest } from "@t3tools/contracts/previewAutomation";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 // One fake desktop process connecting the requesting window to the owner.

@@ -9,8 +9,8 @@ import {
   DesktopBrowserCommand,
   DesktopBrowserEvent,
   type DesktopBrowserCommand as DesktopBrowserCommandType,
-  type PreviewAutomationLoadError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/desktopBrowser";
+import type { PreviewAutomationLoadError } from "@t3tools/contracts/previewAutomation";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -81,7 +81,9 @@ export class DesktopBrowserChannel extends Context.Service<
     readonly attached: Stream.Stream<DesktopTabKey>;
     readonly isAttached: (key: DesktopTabKey) => Effect.Effect<boolean>;
     /** Whether a desktop window draws the tab on screen, which no streamed viewer counts. */
-    readonly isShown: (key: DesktopTabKey) => boolean;
+    readonly isShown: (key: DesktopTabKey, ifUnknown?: boolean) => boolean;
+    /** Whether the desktop app itself records the tab, which it can do while the tab is hidden. */
+    readonly isRecording: (key: DesktopTabKey) => boolean;
     /** Resolves true once the tab is shown, or false on timeout. */
     readonly awaitShown: (key: DesktopTabKey, timeout: Duration.Input) => Effect.Effect<boolean>;
     /** A load failure the desktop saw, possibly before the server connected to the tab. */
@@ -123,6 +125,7 @@ const makeChannel = Effect.fn("DesktopBrowserChannel.makeChannel")(function* <E 
   const attachedTabs = new Set<string>();
   // Missing reports protect desktop tabs until the renderer explicitly marks them hidden.
   const shownTabs = new Map<string, boolean>();
+  const recordingTabs = new Set<string>();
   const shownReports = yield* PubSub.unbounded<string>();
   const popupOffers = yield* PubSub.unbounded<{
     opener: DesktopTabKey;
@@ -203,6 +206,7 @@ const makeChannel = Effect.fn("DesktopBrowserChannel.makeChannel")(function* <E 
         attachedTabs.delete(id);
         loadFailures.delete(id);
         shownTabs.delete(id);
+        recordingTabs.delete(id);
         const queue = inbound.get(id);
         return (queue ? Queue.shutdown(queue) : Effect.void).pipe(
           Effect.andThen(
@@ -222,6 +226,10 @@ const makeChannel = Effect.fn("DesktopBrowserChannel.makeChannel")(function* <E 
       case "shown":
         shownTabs.set(id, event.shown);
         return event.shown ? PubSub.publish(shownReports, id) : Effect.void;
+      case "recording":
+        if (event.recording) recordingTabs.add(id);
+        else recordingTabs.delete(id);
+        return Effect.void;
       case "popup":
         return PubSub.publish(popupOffers, {
           opener: key,
@@ -254,6 +262,7 @@ const makeChannel = Effect.fn("DesktopBrowserChannel.makeChannel")(function* <E 
       Effect.ensuring(
         Effect.sync(() => {
           shownTabs.clear();
+          recordingTabs.clear();
           loadFailures.clear();
         }),
       ),
@@ -339,7 +348,7 @@ const makeChannel = Effect.fn("DesktopBrowserChannel.makeChannel")(function* <E 
       return yield* new DesktopBrowserHostError({ reason: "disconnected" });
     yield* receive(event);
   });
-  const isShown = (key: DesktopTabKey) => shownTabs.get(keyOf(key)) ?? true;
+  const isShown = (key: DesktopTabKey, ifUnknown = true) => shownTabs.get(keyOf(key)) ?? ifUnknown;
 
   return DesktopBrowserChannel.of({
     readRemoteCommand: Effect.fn("DesktopBrowserChannel.readRemoteCommand")(
@@ -479,11 +488,12 @@ const makeChannel = Effect.fn("DesktopBrowserChannel.makeChannel")(function* <E 
       return Effect.sync(() => attachedTabs.has(keyOf(key)));
     }),
     isShown,
+    isRecording: (key) => recordingTabs.has(keyOf(key)),
     awaitShown: Effect.fn("DesktopBrowserChannel.awaitShown")(function (key, timeout) {
       return Effect.scoped(
         Effect.gen(function* () {
           const subscription = yield* PubSub.subscribe(shownReports);
-          if (isShown(key)) return true;
+          if (isShown(key, false)) return true;
           return yield* Stream.fromSubscription(subscription).pipe(
             Stream.filter((id) => id === keyOf(key)),
             Stream.runHead,

@@ -3,7 +3,8 @@ import { act, render } from "../../test/render";
 import { page } from "vite-plus/test/browser";
 import { flushSync } from "react-dom";
 import { expect, it } from "vite-plus/test";
-import { EnvironmentId, MessageId, ThreadId, type AssistantCitation } from "@t3tools/contracts";
+import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
 import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
 
 import {

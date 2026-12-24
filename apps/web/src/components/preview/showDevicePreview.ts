@@ -1,4 +1,5 @@
-import type { DevicePresentation, ScopedThreadRef } from "@t3tools/contracts";
+import type { DevicePresentation } from "@t3tools/contracts/device";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   previewMiniPlayerSourceKey,
   selectThreadPreviewMiniPlayer,

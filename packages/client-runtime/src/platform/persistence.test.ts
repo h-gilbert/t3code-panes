@@ -1,10 +1,10 @@
+import { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  OrchestrationProjectShell,
-  EnvironmentId,
   OrchestrationV2ShellSnapshot,
   OrchestrationV2ShellSnapshotJson,
   OrchestrationV2ThreadShell,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import { describe, expect, it } from "@effect/vitest";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";

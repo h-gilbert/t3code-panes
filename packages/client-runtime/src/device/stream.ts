@@ -11,7 +11,7 @@ import * as Option from "effect/Option";
 import { createScreenshotView } from "./screenshotView.ts";
 import { createCanvasFrameSink, type DeviceFrameSink } from "./frame.ts";
 import { type DeviceHubAccess, withDeviceHubQuery } from "./hubAccess.ts";
-import type { DevicePlatform } from "@t3tools/contracts";
+import type { DevicePlatform } from "@t3tools/contracts/device";
 import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 

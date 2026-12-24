@@ -1,14 +1,13 @@
-import type {
-  CodexMcpToolApproval,
-  EnvironmentId,
-  ExecutionEnvironmentCapabilities,
-  ProjectId,
-  ServerSettings,
-  ServerSettingsPatch,
-} from "@t3tools/contracts";
+import type { ExecutionEnvironmentCapabilities } from "@t3tools/contracts/environment";
 import { isModelSelectionProviderEnabled } from "@t3tools/shared/serverSettings";
 import * as Equal from "effect/Equal";
 import * as Struct from "effect/Struct";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type {
+  CodexMcpToolApproval,
+  ServerSettings,
+  ServerSettingsPatch,
+} from "@t3tools/contracts/settings";
 import { msg } from "gt-i18n";
 
 import type { ProjectGroup } from "./projectGrouping.ts";

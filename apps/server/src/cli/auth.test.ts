@@ -1,7 +1,8 @@
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { AuthMcpClientAccess, AuthSessionId } from "@t3tools/contracts";
+import { AuthMcpClientAccess } from "@t3tools/contracts/auth";
+import { AuthSessionId } from "@t3tools/contracts/baseSchemas";
 import * as NetService from "@t3tools/shared/Net";
 import { expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
@@ -12,7 +13,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as TestConsole from "effect/testing/TestConsole";
-import { Command } from "effect/cli";
+import * as Command from "effect/cli/Command";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import { makeCli } from "../binCli.ts";

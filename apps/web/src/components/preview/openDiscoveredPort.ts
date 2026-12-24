@@ -1,5 +1,5 @@
-import { showBrowserInset } from "./showBrowserInset";
-import type { DiscoveredLocalServer, ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { DiscoveredLocalServer } from "@t3tools/contracts/preview";
 import {
   mapAtomCommandResult,
   type AtomCommandResult,
@@ -10,6 +10,7 @@ import type { BrowserSettingsReadError, OpenPreviewMutation } from "~/browser/op
 import { recordVisitForThread } from "~/browserHistoryStore";
 import { openPreviewSession } from "./openPreviewSession";
 import { previewRuntimeFor } from "~/browser/previewRuntime";
+import { showBrowserInset } from "./showBrowserInset";
 
 export async function openDiscoveredPort<E>(input: {
   readonly threadRef: ScopedThreadRef;

@@ -2,16 +2,14 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeOS from "node:os";
 
-import {
-  IsoDateTime,
-  type ProfileAdoptInput,
-  ProfileConfig,
-  type ProfileCreateInput,
-  ProfileId,
-  type ProfileProjectAssignment,
-  ProfileSlug,
-  type ProfileUpdatePatch,
-} from "@t3tools/contracts";
+import { IsoDateTime } from "@t3tools/contracts/baseSchemas";
+import type {
+  ProfileAdoptInput,
+  ProfileCreateInput,
+  ProfileProjectAssignment,
+  ProfileUpdatePatch,
+} from "@t3tools/contracts/profiles";
+import { ProfileConfig, ProfileId, ProfileSlug } from "@t3tools/contracts/profiles";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";

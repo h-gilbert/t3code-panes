@@ -1,7 +1,9 @@
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
-  ModelSelection,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
+} from "@t3tools/contracts/orchestratorMcp";
+import {
   ProfileBrowserMode,
   ProfileCreatePairingLinkResult,
   ProfileGitIdentity,
@@ -11,15 +13,14 @@ import {
   ProfileSlug,
   ProfileSummary,
   ProfilesListResult,
-  ProviderDriverKind,
-  RuntimeMode,
-  SecretRef,
-  ThreadEnvMode,
-  TrimmedNonEmptyString,
-  TrimmedString,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/profiles";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { SecretRef, TrimmedNonEmptyString, TrimmedString } from "@t3tools/contracts/baseSchemas";
+import { ThreadEnvMode } from "@t3tools/contracts/environment";
 import * as Schema from "effect/Schema";
-import { Tool, Toolkit } from "effect/ai";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ProfileSupervisor from "../../../profiles/ProfileSupervisor.ts";

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { DesktopBrowserEvent } from "@t3tools/contracts";
+import type { DesktopBrowserEvent } from "@t3tools/contracts/desktopBrowser";
 import { createRemoteBrowserEventQueue } from "./remoteBrowserEventQueue.ts";
 
 const deferred = <A>() => {

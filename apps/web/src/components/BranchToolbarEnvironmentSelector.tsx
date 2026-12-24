@@ -3,8 +3,8 @@ import { ComposerContextLabel } from "./ComposerContextLabel";
 import { useAtomValue } from "@effect/atom-react";
 import { shortcutLabelForCommand } from "../keybindings";
 import { primaryServerKeybindingsAtom } from "../state/server";
-import type { EnvironmentId } from "@t3tools/contracts";
-import { CloudDownloadIcon, PlusIcon, ScaleIcon } from "lucide-react";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { PlusIcon, ScaleIcon } from "lucide-react";
 import { Fragment, memo, useState } from "react";
 import { T, useGT } from "gt-react";
 
@@ -29,6 +29,7 @@ import {
 } from "./ui/select";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { textDirection } from "~/textDirection";
+import { CloudDownloadIcon } from "lucide-react";
 
 interface BranchToolbarEnvironmentSelectorProps {
   autoEnvironmentLabel?: string | undefined;

@@ -1,4 +1,5 @@
-import type { BrowserHostPartitionIsolation, EnvironmentId } from "@t3tools/contracts";
+import type { BrowserHostPartitionIsolation } from "@t3tools/contracts/profiles";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 /**
  * Picks which environment owns the Electron partition and saved logins for a hosted webview.

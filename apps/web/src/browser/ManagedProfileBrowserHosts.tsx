@@ -1,19 +1,16 @@
 import { useAtomValue } from "@effect/atom-react";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { AuthAccessReadScope, AuthPreviewOperateScope } from "@t3tools/contracts/auth";
+import type { DesktopPreviewColorScheme } from "@t3tools/contracts/ipc";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  AuthAccessReadScope,
-  AuthPreviewOperateScope,
-  type DesktopPreviewColorScheme,
-  type EnvironmentId,
   ORCHESTRATION_PROTOCOL_QUERY_PARAM,
   ORCHESTRATION_PROTOCOL_VERSION,
-  type PreviewSessionSnapshot,
-  type ProfileId,
-  type ProfileSummary,
-  ThreadId,
-  WS_METHODS,
-  WsRpcGroup,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/environment";
+import type { PreviewSessionSnapshot } from "@t3tools/contracts/preview";
+import type { ProfileId, ProfileSummary } from "@t3tools/contracts/profiles";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { WS_METHODS, WsRpcGroup } from "@t3tools/contracts/rpc";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";

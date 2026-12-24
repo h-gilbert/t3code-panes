@@ -1,4 +1,4 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { createContext, useContext } from "react";
 
 export const WorkspacePaneNavigationContext = createContext<

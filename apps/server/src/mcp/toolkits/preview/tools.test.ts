@@ -1,7 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
-import { Tool } from "effect/ai";
+import * as Tool from "effect/ai/Tool";
 
 import { PreviewStandardToolkit, PreviewToolkit } from "./tools.ts";
 const schemaHasDescription = (schema: unknown): boolean => {

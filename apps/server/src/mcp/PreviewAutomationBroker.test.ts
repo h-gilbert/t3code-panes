@@ -2,21 +2,22 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Layer from "effect/Layer";
 import { expect, it } from "@effect/vitest";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { PreviewTabId } from "@t3tools/contracts/preview";
 import {
   PREVIEW_AUTOMATION_OPERATIONS,
-  EnvironmentId,
   PreviewAutomationBusyError,
   PreviewAutomationClientDisconnectedError,
-  PreviewTabId,
-  ProviderInstanceId,
-  ThreadId,
+  PreviewAutomationInvalidSelectorError,
+  PreviewAutomationMalformedResponseError,
+  PreviewAutomationNoAvailableHostError,
+  PreviewAutomationTargetNotEditableError,
+  SERVER_BROWSER_AUTOMATION_CLIENT_ID,
   type PreviewAutomationHost,
   type PreviewAutomationRequest,
   type PreviewAutomationStreamEvent,
-  SERVER_BROWSER_AUTOMATION_CLIENT_ID,
-  PreviewAutomationInvalidSelectorError,
-  PreviewAutomationTargetNotEditableError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/previewAutomation";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
@@ -30,8 +31,6 @@ import * as PreviewAutomationBroker from "./PreviewAutomationBroker.ts";
 import * as Exit from "effect/Exit";
 import * as Scheduler from "effect/Scheduler";
 import * as TestClock from "effect/testing/TestClock";
-import { PreviewAutomationMalformedResponseError } from "@t3tools/contracts";
-import { PreviewAutomationNoAvailableHostError } from "@t3tools/contracts";
 
 const makeBroker = PreviewAutomationBroker.make.pipe(
   Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),

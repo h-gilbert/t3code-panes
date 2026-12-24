@@ -4,9 +4,11 @@ import {
   DEFAULT_BROWSER_PROFILE_ID,
   resolveBrowserProfiles,
   type BrowserProfile,
-  type DesktopBrowserCredentialSaveInput,
-  type DesktopBrowserCredentialSummary,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/browserProfile";
+import type {
+  DesktopBrowserCredentialSaveInput,
+  DesktopBrowserCredentialSummary,
+} from "@t3tools/contracts/ipc";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { randomUUID } from "~/lib/utils";

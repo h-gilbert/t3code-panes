@@ -1,13 +1,11 @@
-import { DesktopBrowserEvent } from "@t3tools/contracts";
+import { DesktopBrowserEvent } from "@t3tools/contracts/desktopBrowser";
 import * as Effect from "effect/Effect";
 import * as ByteSize from "effect/ByteSize";
 import * as Schema from "effect/Schema";
-import {
-  HttpIncomingMessage,
-  HttpRouter,
-  HttpServerRequest,
-  HttpServerResponse,
-} from "effect/http";
+import * as HttpIncomingMessage from "effect/http/HttpIncomingMessage";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as DesktopBrowserChannel from "./DesktopBrowserChannel.ts";
 
 const decodeEvent = Schema.decodeUnknownEffect(DesktopBrowserEvent);

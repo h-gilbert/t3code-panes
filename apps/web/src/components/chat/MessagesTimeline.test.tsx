@@ -3,10 +3,10 @@ import {
   CheckpointRef,
   EnvironmentId,
   MessageId,
-  type ServerProvider,
   RunId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import {
   createRef,
   useLayoutEffect,

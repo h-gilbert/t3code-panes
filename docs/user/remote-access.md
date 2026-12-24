@@ -214,6 +214,8 @@ Over a link with less than full access, the thread arrives limited the way that 
 
 Manage pairing links and active client sessions in **Settings → Sharing & access** or via `t3 auth --help`.
 
+With several environments, **Clients** at the top of that page lists every client once, with when it last connected to each environment. Open a device to revoke it on every connected environment that lists it and that you can manage. The app names any environment where it may still have access, so you can try again there. Clients that only look alike stay separate sessions, because T3 Code can't tell whether they are the same device. If a device you revoke is also listed as a separate client, revoke that one too.
+
 Treat pairing URLs and codes as passwords. Keep them out of logs and screenshots.
 
 ### Choose the permissions for a pairing

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
 import type { SavedRemoteConnection } from "../../lib/connection";

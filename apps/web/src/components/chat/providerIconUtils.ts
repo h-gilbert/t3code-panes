@@ -1,4 +1,4 @@
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 const PROVIDER_MODEL_NAME_QUALIFIERS: Partial<Record<ProviderDriverKind, readonly string[]>> = {
   [ProviderDriverKind.make("codex")]: ["Codex", "OpenAI"],
   [ProviderDriverKind.make("claudeAgent")]: ["Claude", "Anthropic"],

@@ -1,4 +1,5 @@
-import type { PreviewAutomationOpenInput, PreviewSessionSnapshot } from "@t3tools/contracts";
+import type { PreviewAutomationOpenInput } from "@t3tools/contracts/previewAutomation";
+import type { PreviewSessionSnapshot } from "@t3tools/contracts/preview";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

@@ -1,11 +1,13 @@
+import { DEFAULT_BROWSER_AUTO_SHOW_FLOATING_PREVIEW } from "@t3tools/contracts/settings";
 import {
-  DEFAULT_BROWSER_AUTO_SHOW_FLOATING_PREVIEW,
   FILL_PREVIEW_VIEWPORT,
-  type PreviewAutomationOperation,
-  type PreviewAutomationOpenInput,
   type PreviewSessionSnapshot,
   type PreviewViewportSetting,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/preview";
+import type {
+  PreviewAutomationOperation,
+  PreviewAutomationOpenInput,
+} from "@t3tools/contracts/previewAutomation";
 
 /**
  * Viewport an agent-opened tab falls back to when the user has no configured

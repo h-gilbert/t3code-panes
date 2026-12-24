@@ -1,6 +1,6 @@
 /* oxlint-disable effecttsgo/node-builtin-import -- runs the generated launch script with a real shell and Node server */
 import { assert, it } from "@effect/vitest";
-import { DESKTOP_HOME_HOLD_FILE } from "@t3tools/contracts";
+import { DESKTOP_HOME_HOLD_FILE } from "@t3tools/contracts/desktopBootstrap";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

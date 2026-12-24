@@ -1,4 +1,4 @@
-import type { DesktopBridge } from "@t3tools/contracts";
+import type { DesktopBridge } from "@t3tools/contracts/ipc";
 import { useSyncExternalStore } from "react";
 
 import { isMacPlatform } from "../lib/utils";

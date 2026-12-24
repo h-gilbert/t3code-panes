@@ -1,4 +1,4 @@
-import { DeviceOperationError, type DeviceSummary } from "@t3tools/contracts";
+import { DeviceOperationError, type DeviceSummary } from "@t3tools/contracts/device";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";

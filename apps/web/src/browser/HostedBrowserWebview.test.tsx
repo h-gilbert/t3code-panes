@@ -5,14 +5,10 @@ vi.mock("./useBrowserLayoutZoomFactor", () => ({
 vi.mock("~/hooks/useViewportSize", () => ({
   useViewportSize: () => ({ width: 3840, height: 2160 }),
 }));
-import {
-  DEFAULT_CLIENT_SETTINGS,
-  EnvironmentId,
-  FILL_PREVIEW_VIEWPORT,
-  ThreadId,
-  type ClientSettings,
-  type DesktopPreviewBridge,
-} from "@t3tools/contracts";
+import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { FILL_PREVIEW_VIEWPORT } from "@t3tools/contracts/preview";
+import type { DesktopPreviewBridge } from "@t3tools/contracts/ipc";
 // oxlint-disable-next-line t3code/require-disposable-render -- Electron guest lifecycle tests use react-test-renderer node mocks without a browser DOM.
 import { act } from "react";
 import * as CommandRuntime from "@t3tools/client-runtime/state/runtime";

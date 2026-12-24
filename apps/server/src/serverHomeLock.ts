@@ -1,4 +1,4 @@
-import { SERVER_EXIT_CODE_STATE_DIR_OWNED } from "@t3tools/contracts";
+import { SERVER_EXIT_CODE_STATE_DIR_OWNED } from "@t3tools/contracts/desktopBootstrap";
 import * as Runtime from "effect/Runtime";
 import * as NodeSqlite from "node:sqlite";
 

@@ -1,7 +1,7 @@
 import type {
   DesktopBrowserCredentialSaveInput,
   DesktopBrowserCredentialSummary,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/ipc";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";

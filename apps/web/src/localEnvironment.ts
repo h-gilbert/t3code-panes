@@ -1,4 +1,4 @@
-import type { DesktopBridge } from "@t3tools/contracts";
+import type { DesktopBridge } from "@t3tools/contracts/ipc";
 
 // Changing the setting relaunches the app, so one synchronous read per bridge is enough.
 const localEnvironmentEnabledByBridge = new WeakMap<

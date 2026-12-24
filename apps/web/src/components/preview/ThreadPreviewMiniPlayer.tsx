@@ -1,12 +1,12 @@
-import { msg, useGT, useMessages } from "gt-react";
-import { PreviewView } from "./PreviewView";
-import { showBrowserInset } from "./showBrowserInset";
+import { useGT, useMessages } from "gt-react";
+
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { previewPdfAssetUrl } from "@t3tools/shared/preview";
 import { useEnvironmentHttpBaseUrl } from "~/state/environments";
 import { observeResize } from "~/lib/observeResize";
 import { DeviceMiniPlayer } from "./DeviceMiniPlayer";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { FILL_PREVIEW_VIEWPORT, type ScopedThreadRef } from "@t3tools/contracts";
+import { FILL_PREVIEW_VIEWPORT } from "@t3tools/contracts/preview";
 import { Maximize2Icon, Minimize2Icon, PictureInPicture2, XIcon } from "lucide-react";
 import {
   type PointerEvent as ReactPointerEvent,
@@ -50,6 +50,9 @@ import {
   PREVIEW_MINI_PLAYER_EDGE_GAP,
 } from "./previewMiniPlayerLayout";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+import { msg } from "gt-react";
+import { PreviewView } from "./PreviewView";
+import { showBrowserInset } from "./showBrowserInset";
 
 interface DragState {
   readonly pointerId: number;

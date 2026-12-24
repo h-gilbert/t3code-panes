@@ -1,18 +1,11 @@
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import {
   BrowserNavigationTarget,
-  PreviewAutomationAutofillInput,
-  PreviewAutomationAutofillResult,
-  ToolActivityIcon,
-  PreviewAutomationCloseInput,
-  PreviewAutomationCloseResult,
-  PreviewAutomationDownloadArtifact,
-  PreviewAutomationDownloadInput,
+  PreviewAutomationActInput,
+  PreviewAutomationDialogInput,
   PreviewAutomationError,
   PreviewAutomationEvaluateInput,
   PreviewAutomationInputResult,
-  OrchestratorMcpFailure,
-  PreviewAutomationDialogInput,
-  PreviewAutomationActInput,
   PreviewAutomationNavigateInput,
   PreviewAutomationOpenInput,
   PreviewAutomationRecordingArtifact,
@@ -29,17 +22,26 @@ import {
   PreviewAutomationUploadInput,
   PreviewAutomationUploadResult,
   PreviewAutomationWaitForInput,
-} from "@t3tools/contracts";
+  PreviewAutomationAutofillInput,
+  PreviewAutomationAutofillResult,
+  PreviewAutomationCloseInput,
+  PreviewAutomationCloseResult,
+  PreviewAutomationDownloadArtifact,
+  PreviewAutomationDownloadInput,
+} from "@t3tools/contracts/previewAutomation";
+import { ToolActivityIcon } from "@t3tools/contracts/providerRuntime";
 import * as Schema from "effect/Schema";
 import * as FileSystem from "effect/FileSystem";
-import * as Path from "effect/Path";
-import { McpSchema, Tool, Toolkit } from "effect/ai";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 
 import * as ServerSecretStore from "../../../auth/ServerSecretStore.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as PreviewAutomationBroker from "../../PreviewAutomationBroker.ts";
 import * as ServerConfig from "../../../config.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as Path from "effect/Path";
 
 const dependencies = [
   McpInvocationContext.McpInvocationContext,

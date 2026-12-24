@@ -1,12 +1,14 @@
 import { EnvironmentRegistry } from "@t3tools/client-runtime/connection";
 import { subscribe } from "@t3tools/client-runtime/rpc";
-import { WS_METHODS, type DesktopPreviewBridge, type EnvironmentId } from "@t3tools/contracts";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { DesktopPreviewBridge } from "@t3tools/contracts/ipc";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { connectionAtomRuntime } from "~/connection/runtime";
 import { readPreparedConnection } from "~/state/session";
 

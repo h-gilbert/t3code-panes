@@ -1,5 +1,5 @@
 import type { AnyRouter } from "@tanstack/react-router";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it } from "vite-plus/test";
 import { useWorkspacePaneStore } from "../workspacePaneStore";
 import { readCurrentWorkspaceTarget } from "./currentWorkspaceTarget";

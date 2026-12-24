@@ -5,6 +5,8 @@ import { rewindToMessage } from "./chat/chatViewSend";
 import * as session from "../state/session";
 import {
   environmentContextReference,
+  responseContextRecord,
+  responseContextReference,
   reviewCommentContextRecord,
   terminalContextRecord,
   threadContextReference,
@@ -22,14 +24,7 @@ import {
   deriveProactiveSubagentsKey,
   reconcileProjectedSubagent,
 } from "./chat/threadSubagentsPanel.logic";
-import { NodeId } from "@t3tools/contracts";
-
 import { resolveThreadErrorBanner } from "./ChatView.logic";
-import {
-  ANTIGRAVITY_DEFAULT_MODEL,
-  ProviderDriverKind,
-  type ServerProvider,
-} from "@t3tools/contracts";
 import { deriveProviderInstanceEntries, NO_PROVIDER_MODEL_SELECTION } from "../providerInstances";
 import { selectThreadDiffPanelSelection, useDiffPanelStore } from "../diffPanelStore";
 import {
@@ -38,8 +33,13 @@ import {
   useRightPanelStore,
   type RightPanelSurface,
 } from "../rightPanelStore";
-import { ensureInlineContextReferences } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import {
+  ensureInlineContextReferences,
+  formatInlineContextReference,
+} from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import {
+  NodeId,
+  TurnItemId,
   CheckpointId,
   CheckpointScopeId,
   ContextHandoffId,
@@ -47,18 +47,20 @@ import {
   EnvironmentId,
   MessageId,
   ProjectId,
-  ProviderInstanceId,
   ProviderSessionId,
   ProviderThreadId,
   ThreadId,
   RunId,
-  type ScopedThreadRef,
-  TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { ANTIGRAVITY_DEFAULT_MODEL } from "@t3tools/contracts/model";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
 import * as Option from "effect/Option";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentThreadDetails } from "../state/threads";
 import type { Thread, TurnDiffSummary } from "../types";
@@ -128,10 +130,10 @@ import {
   rememberCheckoutIsRepo,
   threadShellHasStarted,
 } from "./ChatView.logic";
-import { type WorktreeSetupSnapshot } from "@t3tools/contracts";
+import type { WorktreeSetupSnapshot } from "@t3tools/contracts/worktreeSetup";
 import * as DateTime from "effect/DateTime";
-import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts";
-import { type OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
+import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import { prepareRevertedMessageAttachments } from "./ChatView.logic";
 import { DraftId } from "../composerDraftStore";
 import { hydrateImagesFromPersisted } from "../composerDraftStore";
@@ -2909,10 +2911,30 @@ describe("snapshotComposerSend", () => {
     replyTo: null,
   });
 
-  it("keeps the first line's indentation of a multi-line message", () => {
+  it("keeps the first line's indentation when sending a multi-line message or restoring a reply", () => {
     const fragment = '    if ready:\n        print("go")';
     expect(snapshotComposerSend(contents(`\n  \n${fragment}\n\n`)).messageText).toBe(fragment);
     expect(snapshotComposerSend(contents("  one line  ")).messageText).toBe("one line");
+
+    const responseText = "Show me the body of the function.";
+    const replyTo = responseContextRecord({
+      citation: {
+        version: 1,
+        environmentId: EnvironmentId.make("local"),
+        threadId: ThreadId.make("thread:reply"),
+        messageId: MessageId.make("message:response"),
+        text: responseText,
+        start: 0,
+        end: responseText.length,
+        prefix: "",
+        suffix: "",
+      },
+      itemId: TurnItemId.make("item:response"),
+      subagents: [],
+    });
+    const reference = formatInlineContextReference(responseContextReference(replyTo));
+    const snapshot = snapshotComposerSend({ ...contents(`${reference} ${fragment}`), replyTo });
+    expect(snapshot.draftText).toBe(fragment);
   });
 });
 

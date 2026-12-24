@@ -4,8 +4,7 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it, vi } from "vite-plus/test";
 
 import { page } from "vite-plus/test/browser";

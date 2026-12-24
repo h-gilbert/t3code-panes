@@ -1,20 +1,19 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useSearch } from "@tanstack/react-router";
-import {
-  AuthAccessReadScope,
-  AuthAccessWriteScope,
-  EnvironmentId,
-  resolveEnvironmentMachineKind,
-  type ProfileBrowserMode,
-  type ProfileNetworkMode,
-  type ProfileProjectAssignment,
-  type ProfileRuntimeStatus,
-  type ProfileSummary,
-  type ProfileUpdatePatch,
-  ProviderDriverKind,
-  type RuntimeMode,
-  type ThreadEnvMode,
-} from "@t3tools/contracts";
+import { AuthAccessReadScope, AuthAccessWriteScope } from "@t3tools/contracts/auth";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import type {
+  ProfileBrowserMode,
+  ProfileNetworkMode,
+  ProfileProjectAssignment,
+  ProfileRuntimeStatus,
+  ProfileSummary,
+  ProfileUpdatePatch,
+} from "@t3tools/contracts/profiles";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { ThreadEnvMode } from "@t3tools/contracts/environment";
 import { msg, T, useGT, useMessages } from "gt-react";
 import {
   CopyIcon,

@@ -1,35 +1,11 @@
-import type { ProjectIconColor } from "@t3tools/contracts";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import {
   getProjectFaviconResourceKey,
   isProjectFaviconFallbackUrl,
 } from "@t3tools/shared/projectFavicon";
-import type { ProjectIconOverride, ThreadGroup } from "@t3tools/contracts";
-import {
-  BotIcon,
-  BookOpenIcon,
-  BracesIcon,
-  CircuitBoardIcon,
-  CloudCogIcon,
-  Code2Icon,
-  DatabaseIcon,
-  FlaskConicalIcon,
-  FolderCodeIcon,
-  Gamepad2Icon,
-  Globe2Icon,
-  ImageIcon,
-  Layers3Icon,
-  ListTreeIcon,
-  MonitorIcon,
-  MusicIcon,
-  PackageIcon,
-  ServerIcon,
-  ShieldCheckIcon,
-  ShoppingBagIcon,
-  SmartphoneIcon,
-  TerminalIcon,
-  VideoIcon,
-} from "lucide-react";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import type { ProjectIconOverride, ProjectIconColor } from "@t3tools/contracts/project";
+import { FolderCodeIcon, ListTreeIcon } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import { createElement, lazy, Suspense, useState } from "react";
 import { useAtomValue } from "@effect/atom-react";
@@ -40,6 +16,27 @@ import { projectIconColorClassName } from "../projectIconColors";
 import { ProjectMonogram } from "./ProjectMonogram";
 import { observeIntersection } from "~/lib/observeIntersection";
 import { cn } from "~/lib/utils";
+import { BotIcon } from "lucide-react";
+import { BookOpenIcon } from "lucide-react";
+import { BracesIcon } from "lucide-react";
+import { CircuitBoardIcon } from "lucide-react";
+import { CloudCogIcon } from "lucide-react";
+import { Code2Icon } from "lucide-react";
+import { DatabaseIcon } from "lucide-react";
+import { FlaskConicalIcon } from "lucide-react";
+import { Gamepad2Icon } from "lucide-react";
+import { Globe2Icon } from "lucide-react";
+import { ImageIcon } from "lucide-react";
+import { Layers3Icon } from "lucide-react";
+import { MonitorIcon } from "lucide-react";
+import { MusicIcon } from "lucide-react";
+import { PackageIcon } from "lucide-react";
+import { ServerIcon } from "lucide-react";
+import { ShieldCheckIcon } from "lucide-react";
+import { ShoppingBagIcon } from "lucide-react";
+import { SmartphoneIcon } from "lucide-react";
+import { TerminalIcon } from "lucide-react";
+import { VideoIcon } from "lucide-react";
 
 // All lucide icons load as one chunk, only once a project uses a lucide override.
 const LucideProjectIcon = lazy(() =>

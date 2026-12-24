@@ -1,5 +1,6 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
+import { closeThreadDevTools } from "../browser/desktopTabLifetime";
 import {
   floatPanelSurfaceOnClose,
   panelSurfaceMiniPlayerSource,
@@ -10,7 +11,10 @@ import { readThreadPreviewState } from "../previewStateStore";
 import { type RightPanelSurface, useRightPanelStore } from "../rightPanelStore";
 import { readLoadedDeviceState } from "../state/device";
 
-/** Closes the thread's panel, keeping the browser or device that `activeSurface` shows in its pane. */
+/**
+ * Closes the thread's panel and its tabs' DevTools, keeping the browser or device that
+ * `activeSurface` shows in its pane.
+ */
 export function closeRightPanel(
   threadRef: ScopedThreadRef,
   activeSurface: RightPanelSurface | null,
@@ -28,6 +32,7 @@ export function closeRightPanel(
       });
     }
   }
+  closeThreadDevTools(threadRef);
   const panels = useRightPanelStore.getState();
   panels.setMaximized(threadRef, false);
   panels.close(threadRef);

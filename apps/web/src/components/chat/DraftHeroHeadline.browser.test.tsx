@@ -1,6 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { ProjectId, WS_METHODS } from "@t3tools/contracts";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -20,6 +21,7 @@ import {
   installFakeEnvironment,
   type FakeDriver,
 } from "../../../test/fakeEnvironment";
+import { openApp } from "../../../test/openApp";
 import { render } from "../../../test/render";
 import { DraftHeroHeadline } from "./DraftHeroHeadline";
 import { useUiStateStore } from "~/uiStateStore";
@@ -64,6 +66,7 @@ it("the new-thread project picker follows the manual sidebar project order", asy
     [Symbol.dispose]: () => useComposerDraftStore.getState().clearDraftThread(draftId),
   };
 
+  // openApp resets client settings to the defaults, and this test needs the manual project order.
   const router = getRouter(createMemoryHistory({ initialEntries: ["/workspace"] }));
   await router.load();
   await using _app = await render(<AppRoot router={router} />, {
@@ -109,22 +112,13 @@ it("starting without a project moves focus to the newly mounted No project trigg
   using _scratchRpc = answerRpc(WS_METHODS.projectsEnsureScratch, () =>
     Effect.succeed({ projectId: scratchProjectId }),
   );
-  __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-  });
 
   const emptyDraft = DraftId.make("draft-scratch-focus-empty");
   useComposerDraftStore
     .getState()
     .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), emptyDraft);
 
-  const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${emptyDraft}`] }));
-  await router.load();
-  await using _app = await render(<AppRoot router={router} />, {
-    // AppRoot brings its own router.
-    router: false,
-  });
+  await using _app = await openApp(`/draft/${emptyDraft}`);
 
   function ScratchHero() {
     const scratchDraft = useComposerDraftStore(
@@ -172,19 +166,13 @@ it("lays a right-to-left project name out right to left in the project tooltip",
   using _environment = installFakeEnvironment([], {
     extraProjects: [{ id: rtlProjectId, title: projectTitle }],
   });
-  __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-  });
 
   const draftId = DraftId.make("draft-rtl-project-tooltip");
   useComposerDraftStore
     .getState()
     .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, rtlProjectId), draftId);
 
-  const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
-  await router.load();
-  await using _app = await render(<AppRoot router={router} />, { router: false });
+  await using _app = await openApp(`/draft/${draftId}`);
 
   const trigger = page.getByRole("combobox", { name: projectTitle });
   await expect.element(trigger).toBeVisible();

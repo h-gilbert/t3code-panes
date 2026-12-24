@@ -1,4 +1,4 @@
-import { DesktopBrowserCommand, type DesktopBrowserEvent } from "@t3tools/contracts";
+import { DesktopBrowserCommand, type DesktopBrowserEvent } from "@t3tools/contracts/desktopBrowser";
 import * as Electron from "electron";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

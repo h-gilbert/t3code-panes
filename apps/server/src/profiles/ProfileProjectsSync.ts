@@ -1,4 +1,5 @@
-import { CommandId, ProjectId, type ProjectTrackedFolder } from "@t3tools/contracts";
+import { CommandId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ProjectTrackedFolder } from "@t3tools/contracts/project";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

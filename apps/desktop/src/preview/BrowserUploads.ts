@@ -1,9 +1,9 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Desktop file transfers run in native callbacks.
+import type { DesktopBrowserPrivateOperation } from "@t3tools/contracts/desktopBrowser";
 import {
-  type DesktopBrowserPrivateOperation,
   PREVIEW_UPLOAD_CHUNK_BYTES,
   PREVIEW_UPLOAD_MAX_FILE_BYTES,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/previewAutomation";
 import { safeFileNameSegment } from "@t3tools/shared/fileNameSegment";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";

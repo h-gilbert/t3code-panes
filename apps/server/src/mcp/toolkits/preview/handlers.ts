@@ -6,11 +6,11 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts/chatAttachment";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { PreviewTabId } from "@t3tools/contracts/preview";
 import {
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
-  PREVIEW_FILE_TRANSFER_TIMEOUT_MS,
-  PREVIEW_UPLOAD_MAX_FILE_BYTES,
-  PREVIEW_UPLOAD_TIMEOUT_MS,
   PREVIEW_RECORDING_STOP_TIMEOUT_MS,
   PreviewAutomationFileTooLargeError,
   PreviewAutomationFileTransferError,
@@ -24,20 +24,20 @@ import {
   type PreviewAutomationUploadInput,
   type PreviewAutomationUploadResult,
   PreviewAutomationActInputs,
-  OrchestratorMcpFailure,
-  type ToolActivityIcon,
   type PreviewAutomationOperation,
   type PreviewAutomationOpenInput,
   PreviewAutomationRecordingArtifact,
-  type ThreadId,
   type PreviewAutomationRecordingStatus,
   type PreviewAutomationResizeResult,
   type PreviewAutomationSetColorSchemeResult,
   type PreviewAutomationSnapshot,
   type PreviewAutomationSnapshotMetadata,
   type PreviewAutomationStatus,
-  PreviewTabId,
-} from "@t3tools/contracts";
+  PREVIEW_FILE_TRANSFER_TIMEOUT_MS,
+  PREVIEW_UPLOAD_MAX_FILE_BYTES,
+  PREVIEW_UPLOAD_TIMEOUT_MS,
+} from "@t3tools/contracts/previewAutomation";
+import type { ToolActivityIcon } from "@t3tools/contracts/providerRuntime";
 
 import {
   attachmentFileExtension,
@@ -78,7 +78,7 @@ const invoke = Effect.fn("PreviewToolkit.invoke")(function* <A>(
   tabId?: PreviewTabId,
 ): Effect.fn.Return<
   { result: A; toolIcon?: ToolActivityIcon },
-  import("@t3tools/contracts").PreviewAutomationError,
+  import("@t3tools/contracts/previewAutomation").PreviewAutomationError,
   McpInvocationContext.McpInvocationContext | PreviewAutomationBroker.PreviewAutomationBroker
 > {
   const scope = yield* McpInvocationContext.requireThreadMcpCapability("preview");
@@ -356,6 +356,9 @@ const handlers = {
       return yield* invokeTargeted<PreviewAutomationStatus>("navigate", {
         target,
         tabId: opened.tabId,
+        ...((input.open ?? input.show) === true
+          ? { [PreviewAutomationBroker.explicitReveal]: true }
+          : {}),
       });
     }),
   ),

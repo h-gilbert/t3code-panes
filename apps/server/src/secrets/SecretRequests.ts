@@ -4,19 +4,21 @@
 // A secret the user pasted in chat goes straight to such a file, with no card.
 import {
   CommandId,
+  SecretRef,
+  type ProjectId,
+  type ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
+import type { SecretReference } from "@t3tools/contracts/secretReference";
+import {
+  SecretRequestError,
+  type SecretRequestAnswerInput,
   CredentialRequest,
   type CredentialCaller,
   type CredentialMetadata,
   type CredentialVaultPeerInput,
   type CredentialVaultPeerResult,
-  SecretRef,
-  SecretRequestError,
-  type OrchestrationV2TurnItem,
-  type ProjectId,
-  type SecretReference,
-  type SecretRequestAnswerInput,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/secretRequest";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 
 import * as Clock from "effect/Clock";

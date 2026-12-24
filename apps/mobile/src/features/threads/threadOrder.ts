@@ -67,14 +67,12 @@ export function sortThreadsForListV2<T extends ThreadActivityInput & { readonly 
 }
 
 export {
-  applyPendingThreadOrder,
   createPendingThreadOrder,
   reconcilePendingThreadOrder,
   threadDropLifecycle,
   threadOrderAfterMove,
   type PendingThreadOrder,
   type ThreadDragSection,
-  type ThreadMoveAvailability,
   type ThreadMoveDestination,
 } from "@t3tools/client-runtime/state/thread-order";
 

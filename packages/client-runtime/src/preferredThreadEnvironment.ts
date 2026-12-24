@@ -2,13 +2,10 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
-import {
-  type EnvironmentId,
-  type ModelSelection,
-  type ProjectId,
-  type ServerConfig,
-  resolveProjectProviderInstanceEnabled,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ServerConfig } from "@t3tools/contracts/server";
+import { resolveProjectProviderInstanceEnabled } from "@t3tools/contracts/settings";
 import type { EnvironmentProject } from "./state/models.ts";
 import {
   deriveLogicalProjectKeyFromSettings,

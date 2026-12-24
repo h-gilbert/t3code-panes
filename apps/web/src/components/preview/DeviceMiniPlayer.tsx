@@ -5,7 +5,7 @@ import { T, useGT } from "gt-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { observeResize } from "~/lib/observeResize";
 
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 import { Maximize2Icon, Minimize2Icon, PictureInPicture2, XIcon } from "lucide-react";
 import {

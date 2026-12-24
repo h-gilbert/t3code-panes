@@ -1,9 +1,9 @@
-import {
-  OrchestratorMcpFailure,
-  type ProfileAdoptInput,
-  type ProfileCreateInput,
-  type ProfileUpdatePatch,
-} from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import type {
+  ProfileAdoptInput,
+  ProfileCreateInput,
+  ProfileUpdatePatch,
+} from "@t3tools/contracts/profiles";
 import * as Effect from "effect/Effect";
 
 import * as ProfileSupervisor from "../../../profiles/ProfileSupervisor.ts";

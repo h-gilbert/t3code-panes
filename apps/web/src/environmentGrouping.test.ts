@@ -1,4 +1,5 @@
-import { EnvironmentId, ProjectId, ProviderInstanceId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { describe, expect, it } from "vite-plus/test";
 import {
   buildPhysicalToLogicalProjectKeyMap,
@@ -13,7 +14,6 @@ import {
   filterWorkspaceThreadPickerItems,
 } from "./workspacePaneThreadPicker";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { ThreadId } from "@t3tools/contracts";
 import { deriveLogicalProjectKeyFromSettings } from "@t3tools/client-runtime/state/project-grouping";
 import { resolveSidebarProjectScopeKey } from "./sidebarProjectGrouping";
 import { getSidebarProjectSettingsKey } from "./sidebarProjectGrouping";

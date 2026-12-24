@@ -1,4 +1,4 @@
-import type { OrchestrationV2PendingBackgroundTask } from "@t3tools/contracts";
+import type { OrchestrationV2PendingBackgroundTask } from "@t3tools/contracts/orchestrationV2";
 import { presentPendingBackgroundWork } from "@t3tools/client-runtime/state/thread-execution";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { mSource, msg } from "gt-react-native";

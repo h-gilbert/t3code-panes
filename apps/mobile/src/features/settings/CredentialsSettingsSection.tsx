@@ -1,6 +1,7 @@
 import { useProjects } from "../../state/entities";
 import { useAtomValue } from "@effect/atom-react";
-import { AuthAccessReadScope, type EnvironmentId } from "@t3tools/contracts";
+import { AuthAccessReadScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT } from "gt-react-native";
 import { useState } from "react";
 import { AppText as Text } from "../../components/ui/AppText";

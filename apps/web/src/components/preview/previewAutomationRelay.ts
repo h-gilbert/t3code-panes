@@ -1,8 +1,8 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   PreviewAutomationRequest,
   PreviewAutomationResponse,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/previewAutomation";
 
 import { RelayedPreviewAutomationError } from "./previewAutomationErrors";
 import { serializePreviewAutomationError } from "./previewAutomationRequestConsumer";

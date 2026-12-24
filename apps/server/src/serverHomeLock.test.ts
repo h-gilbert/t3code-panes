@@ -16,7 +16,7 @@ import * as NodeEvents from "node:events";
 import { acquireServerHomeLock } from "./serverHomeLock.ts";
 import { persistServerRuntimeState } from "./serverRuntimeState.ts";
 import * as ServerConfig from "./config.ts";
-import { runServer } from "./server.ts";
+import { runServer } from "./serverStartup.ts";
 
 const fixture = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;

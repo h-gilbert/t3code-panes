@@ -1,8 +1,6 @@
-import {
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  type OrchestrationV2ConversationMessage,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
+import type { OrchestrationV2ConversationMessage } from "@t3tools/contracts/orchestrationV2";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useComposerDraftStore, type ComposerThreadTarget } from "../../composerDraftStore";
 import {
   asKnownContextRecord,

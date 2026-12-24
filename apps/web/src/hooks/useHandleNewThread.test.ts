@@ -1,12 +1,9 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import {
-  ProviderInstanceId,
-  type EnvironmentId,
-  type ModelSelection,
-  type ProjectId,
-  type RuntimeMode,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 
 const testState = vi.hoisted(() => {
   type ProjectFile = { readonly defaultThreadEnvMode?: "local" | "worktree" } | null;
@@ -212,8 +209,8 @@ vi.mock("@t3tools/client-runtime/environment", () => ({
   scopeProjectRef: (environmentId: string, projectId: string) => ({ environmentId, projectId }),
   scopeThreadRef: (environmentId: string, threadId: string) => ({ environmentId, threadId }),
 }));
-vi.mock("@t3tools/contracts", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@t3tools/contracts")>()),
+vi.mock("@t3tools/contracts/providerPolicy", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@t3tools/contracts/providerPolicy")>()),
   DEFAULT_RUNTIME_MODE: "default",
 }));
 
@@ -221,7 +218,7 @@ vi.mock("../components/ui/toast", () => ({ toastManager: { add: vi.fn() } }));
 
 vi.mock("@t3tools/shared/projectSettings", async (importOriginal) => {
   const original = await importOriginal<typeof import("@t3tools/shared/projectSettings")>();
-  const { DEFAULT_SERVER_SETTINGS } = await import("@t3tools/contracts");
+  const { DEFAULT_SERVER_SETTINGS } = await import("@t3tools/contracts/settings");
   return {
     ...original,
     resolveProjectSettings: (

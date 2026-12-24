@@ -1,5 +1,6 @@
 import { uuidv4 } from "../../lib/uuid";
-import type { DeviceSummary, EnvironmentId } from "@t3tools/contracts";
+import type { DeviceSummary } from "@t3tools/contracts/device";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT } from "gt-react-native";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, View } from "react-native";

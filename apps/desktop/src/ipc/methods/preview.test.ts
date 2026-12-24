@@ -2,9 +2,9 @@ import { it as effectIt } from "@effect/vitest";
 import {
   DEFAULT_BROWSER_PROFILE_ID,
   INCOGNITO_BROWSER_PROFILE_ID,
-  PreviewCaptureFailure,
-  PreviewAutomationStatus,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/browserProfile";
+import { PreviewAutomationStatus } from "@t3tools/contracts/previewAutomation";
+import { PreviewCaptureFailure } from "@t3tools/contracts/previewCapture";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";

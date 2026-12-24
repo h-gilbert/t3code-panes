@@ -1,3 +1,4 @@
+import { PreviewTabId } from "@t3tools/contracts/preview";
 import {
   PREVIEW_AUTOMATION_V1_OPERATIONS,
   PreviewAutomationBusyError,
@@ -17,7 +18,6 @@ import {
   PreviewAutomationFileActionReason,
   PreviewAutomationFileTooLargeError,
   PreviewAutomationFileTransferError,
-  PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   PREVIEW_UPLOAD_MAX_FILE_BYTES,
   PreviewAutomationRecordingDeadlineExpiredError,
   PreviewAutomationRequestQueueClosedError,
@@ -27,14 +27,14 @@ import {
   PreviewAutomationTimeoutError,
   PreviewAutomationTimeoutDetail,
   PreviewAutomationUnsupportedClientError,
-  PreviewTabId,
   type PreviewAutomationError,
   type PreviewAutomationOperation,
   type PreviewAutomationHost,
   type PreviewAutomationHostFocus,
   type PreviewAutomationResponse,
   type PreviewAutomationStreamEvent,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/previewAutomation";
+import { PROVIDER_SEND_TURN_MAX_FILE_BYTES } from "@t3tools/contracts/chatAttachment";
 import * as Context from "effect/Context";
 import type * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -51,6 +51,9 @@ import * as McpInvocationContext from "./McpInvocationContext.ts";
 
 /** How long past a request's timeout an evicting caller waits for the host's own reply. */
 export const PREVIEW_AUTOMATION_RESPONSE_GRACE_MS = 5_000;
+
+// Carry an explicit preview_open reveal through navigation only on the in-process host.
+export const explicitReveal = Symbol("explicitReveal");
 
 export interface PreviewAutomationInvokeInput {
   readonly scope: McpInvocationContext.McpThreadInvocationScope;

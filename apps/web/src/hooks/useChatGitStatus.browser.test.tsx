@@ -1,7 +1,9 @@
 import { RegistryContext } from "@effect/atom-react";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../test/render";
@@ -16,10 +18,24 @@ vi.mock("../state/vcs", async (importOriginal) => ({
   },
 }));
 
-const environmentId = EnvironmentId.make("test");
+// The hook listens for the thread's workspace mutation id instead of taking it as a prop.
+const mutationIdAtom = vi.hoisted(() => ({ current: null as unknown }));
+vi.mock("../state/threads", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../state/threads")>();
+  return {
+    ...original,
+    environmentThreadDetails: {
+      ...original.environmentThreadDetails,
+      workspaceMutationIdAtom: () => mutationIdAtom.current,
+    },
+  };
+});
 
-function ChatStatus({ mutationId }: { readonly mutationId: string | null }) {
-  useChatGitStatus({ environmentId, cwd: "/repo", threadKey: "thread", mutationId });
+const environmentId = EnvironmentId.make("test");
+const detailRef = { environmentId, threadId: ThreadId.make("thread") };
+
+function ChatStatus() {
+  useChatGitStatus({ environmentId, cwd: "/repo", threadKey: "thread", detailRef });
   return null;
 }
 
@@ -36,20 +52,24 @@ it("refreshes the checkout through the RPC and keeps the status subscription mou
   vcs.status.mockReturnValue(status);
   vcs.refresh.mockImplementation(() => Effect.void);
   const registry = AtomRegistry.make();
-  const element = (mutationId: string | null) => (
+  const mutationId = Atom.make<string | null>(null);
+  mutationIdAtom.current = mutationId;
+  const element = (
     <RegistryContext.Provider value={registry}>
-      <ChatStatus mutationId={mutationId} />
+      <ChatStatus />
     </RegistryContext.Provider>
   );
 
   try {
     // Hook-only harness; does not read router context.
-    await using screen = await render(element(null), { router: false });
+    await using screen = await render(element, { router: false });
     expect(subscribe).toHaveBeenCalledOnce();
     expect(vcs.refresh).not.toHaveBeenCalled();
 
-    await screen.rerender(element("command-completed"));
-    await screen.rerender(element("command-completed"));
+    registry.set(mutationId, "command-completed");
+    await screen.rerender(element);
+    registry.set(mutationId, "command-completed");
+    await screen.rerender(element);
     expect(vcs.refresh).toHaveBeenCalledExactlyOnceWith(registry, {
       environmentId,
       input: { cwd: "/repo", localOnly: true },

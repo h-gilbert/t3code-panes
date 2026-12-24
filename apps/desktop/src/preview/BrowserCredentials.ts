@@ -13,7 +13,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as SynchronizedRef from "effect/SynchronizedRef";
-import type { DesktopBrowserCredentialSummary } from "@t3tools/contracts";
+import type { DesktopBrowserCredentialSummary } from "@t3tools/contracts/ipc";
 import { isLoopbackHost } from "@t3tools/shared/preview";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";

@@ -6,8 +6,9 @@ import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Stream from "effect/Stream";
 import type * as Scope from "effect/Scope";
-import { TestClock } from "effect/testing";
+import * as TestClock from "effect/testing/TestClock";
 import { beforeEach, describe, expect, vi } from "vite-plus/test";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
@@ -51,6 +52,7 @@ const layer = PreviewManager.layer.pipe(
     Layer.succeed(DesktopRendererHistory.DesktopRendererHistory, {
       register: () => Effect.void,
       recordMetrics: () => Effect.void,
+      mainRendererGone: Stream.empty,
       shutdown: Effect.void,
     }),
   ),

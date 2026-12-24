@@ -1,11 +1,11 @@
 import {
   CommandId,
-  OrchestratorMcpFailure,
   RuntimeRequestId,
   type RunId,
-  type ServerSettingsPatch,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import type { ServerSettingsPatch } from "@t3tools/contracts/settings";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";

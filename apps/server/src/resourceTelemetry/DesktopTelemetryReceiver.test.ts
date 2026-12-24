@@ -12,8 +12,8 @@ import * as Path from "effect/Path";
 import { describe, expect } from "vite-plus/test";
 
 import { makeApplyDesktopShellEnvironmentSnapshot } from "./DesktopTelemetryReceiver.ts";
-import { ChildProcessSpawner } from "effect/process";
-import { ChildProcess } from "effect/process";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as ChildProcess from "effect/process/ChildProcess";
 import * as Stream from "effect/Stream";
 
 describe("DesktopTelemetryReceiver", () => {
@@ -98,6 +98,7 @@ NodeAssert.deepEqual(fingerprints(NodeTls.getCACertificates("default")), expecte
         type: "shellEnvironment",
         platform: "darwin",
         discovered: true,
+        profileKnown: true,
         environment: { NODE_EXTRA_CA_CERTS: certificatePath },
       } as const;
       const fingerprints = (certificates: ReadonlyArray<string>) =>
@@ -156,11 +157,13 @@ NodeAssert.deepEqual(fingerprints(NodeTls.getCACertificates("default")), expecte
   );
 
   it.effect.each([
-    { platform: "darwin", discovered: true, applied: true, pending: false },
-    { platform: "darwin", discovered: false, applied: true, pending: true },
+    { platform: "darwin", discovered: true, profileKnown: true, applied: true, pending: false },
+    // A fallback shell's PATH does not rule out an opt-out in the user's own profile.
+    { platform: "darwin", discovered: true, profileKnown: false, applied: true, pending: true },
+    { platform: "darwin", discovered: false, profileKnown: false, applied: true, pending: true },
   ])(
-    "applies platform=$platform discovered=$discovered with pending=$pending",
-    ({ platform, discovered, applied, pending }) =>
+    "applies platform=$platform discovered=$discovered profileKnown=$profileKnown with pending=$pending",
+    ({ platform, discovered, profileKnown, applied, pending }) =>
       Effect.gen(function* () {
         const environment: NodeJS.ProcessEnv = {
           PATH: "/old/bin",
@@ -176,6 +179,7 @@ NodeAssert.deepEqual(fingerprints(NodeTls.getCACertificates("default")), expecte
           type: "shellEnvironment",
           platform,
           discovered,
+          profileKnown,
           environment: { PATH: "/fresh/bin", JAVA_HOME: null },
         });
         expect(environment).toEqual({
