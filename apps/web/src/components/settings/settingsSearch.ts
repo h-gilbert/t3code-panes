@@ -2041,8 +2041,7 @@ export function searchSettings(
     if (
       matchingItems.some(
         (item) =>
-          item.to === to &&
-          normalizeSearchText(untranslated(item.title)) === normalizeSearchText(title),
+          item.to === to && normalizeSearchText(mSource(item.title)) === normalizeSearchText(title),
       )
     ) {
       return [];
