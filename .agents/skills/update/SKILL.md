@@ -100,19 +100,39 @@ what was preserved in the body.
   and Settings, scheduled Claude delivery, provider delegation, PR watches waking on merge
   (`PullRequestWatchReactor` `merged`), floating and fullscreen preview keeping composer focus, and
   capture host recovery after its renderer dies (`DesktopBrowserCaptureHost.ts`).
-- **Antigravity tool budget.** `agy` silently drops MCP tools whose declaration exceeds about
-  2 KiB after it adds its own description prefix, a `toolSummary` parameter (about 300 B together)
-  and `<`/`>` escaping. Upstream often adds or grows tools. After merging, check the
-  compact sizes in `apps/server/src/mcp/advertisedJsonSchema.ts` against that real ceiling, not the
-  current constants, and keep the compaction described in the custom behavior doc.
-- **Dependencies.** Use the repo's package manager and `engines.node` (26.14.0 as of nightly
-  6614), not the shell's Node: local tests failed under Node 24 and Linux packaging under 26.12.1.
+- **Antigravity tool budget.** `agy` silently drops the largest MCP tools when the whole
+  `tools/list` payload passes about 59 KB (see the custom behavior doc). Upstream often adds or
+  grows tools. `apps/server/src/provider/AgentContextBudget.test.ts` measures the real tool list
+  against the compact ceilings in `apps/server/src/mcp/advertisedJsonSchema.ts`; it stops at its
+  first assertion, so set `agentContextBudget.json` to the measured values first, then rerun to
+  reach the ceiling checks. Growth from upstream's own text needs no cut; run the evals in
+  `evals/README.md` before you shorten anything.
+- **Dependencies.** Use the repo's package manager and `engines.node` (26.15.1 as of nightly
+  6701), not the shell's Node: local tests failed under Node 24 and Linux packaging under 26.12.1.
   On Jeff, put `~/.local/share/vite-plus/fallback-bin` first in `PATH` and check `node -v`. Keep the patched
-  `node-pty` pin and matching Effect patches; regenerate the lockfile only through `vp i`.
+  `node-pty` pin and matching Effect patches; regenerate the lockfile only through `vp i`
+  (start from upstream's `pnpm-lock.yaml`, then let `vp i` add the fork's overrides).
+- **Upstream cleanups reach fork-only code without a conflict.** Nightly 6701 removed the
+  `@t3tools/contracts` barrel (subpath imports only), moved Effect to namespace imports and
+  deleted exports it no longer used but the fork still does (preview automation schemas,
+  `PreviewOperationError.toTimelineMessage`). It also moved 17 auto-merged imports onto the wrong
+  contracts module. Run the whole-workspace `vp run check` straight after resolving conflicts,
+  move fork-only files to the new convention, and restore a deleted export only where fork code
+  still calls it.
+- **Some fork tests already fail on `main`.** Before 6701 about 60 web unit tests, 4 server tests
+  and a handful of desktop, mobile and package tests failed on the fork's own `main`. Run a failing
+  file on current `main` (the primary checkout works) before treating it as a regression; only
+  the difference belongs to the update. The fork runs no test workflow on push, so the suites
+  you run are the only ones.
 
 ## 5. Verify
 
-Targeted checks only; CI owns the full suites. Per AGENTS.md:
+Targeted checks first, then the affected packages' suites. When Jeff is busy, run suites on
+Fred: clone the pushed integration branch under `/tank/appdata/t3-workspaces/scratch`, unpack a
+Node tarball matching `engines.node`, install with `pnpm install --frozen-lockfile`, and wrap
+each run in `fred-heavy run`. The server suite takes about three hours there. `packages/ssh` tests
+can leave a `fake-server.mjs` process that keeps the run from exiting; stop it by the PID whose
+`/proc/<pid>/cwd` is your clone. Per AGENTS.md:
 
 - `vp run check:changed` and `vp run typecheck` for affected packages
 - `bash scripts/fork/check-browser.sh`
