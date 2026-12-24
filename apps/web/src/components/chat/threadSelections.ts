@@ -101,15 +101,16 @@ export const selectPendingHandoffSource = (structure: ThreadStructure | null) =>
   };
 };
 
-/** User messages and question cards: every row ChatView reads unless it anchors or shows feedback. */
-export const selectConversationRows = (rows: Rows) =>
-  rows.filter(
-    (row): row is OrchestrationV2ProjectedTurnItem =>
-      isCompleteTurnItemRow(row) &&
-      (row.item.type === "user_message" || row.item.type === "user_input_request"),
-  );
+const isConversationRow = (row: Rows[number]): row is OrchestrationV2ProjectedTurnItem =>
+  isCompleteTurnItemRow(row) &&
+  (row.item.type === "user_message" || row.item.type === "user_input_request");
 
-export const selectVisibleRowCount = (rows: Rows) => rows.length;
+/** User messages and question cards: every row ChatView reads unless it anchors or shows feedback. */
+export const selectConversationRows = (rows: Rows) => rows.filter(isConversationRow);
+
+/** A boolean, so the chat view does not render for each tool row the way a row count would. */
+export const selectHasRowsBeyondConversation = (rows: Rows) =>
+  rows.some((row) => !isConversationRow(row));
 
 export const selectCompactionRows = (rows: Rows) =>
   rows.filter((row) => row.item.type === "compaction");

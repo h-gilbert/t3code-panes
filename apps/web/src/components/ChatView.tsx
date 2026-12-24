@@ -127,7 +127,7 @@ import { useWorktreeSetup } from "./chat/useWorktreeSetup";
 import {
   runStateSelector,
   selectCompactionRows,
-  selectVisibleRowCount,
+  selectHasRowsBeyondConversation,
   selectConversationRows,
   selectHasDeferredTurnWork,
   selectPendingBackgroundTasks,
@@ -815,9 +815,9 @@ export const ChatViewContent = memo(function ChatViewContent(props: ChatViewProp
     routeThreadDetailRef,
     selectCompactionRows,
   );
-  const serverVisibleRowCount = useQuietThreadVisibleTurnItemsValue(
+  const hasRowsBeyondConversation = useQuietThreadVisibleTurnItemsValue(
     routeThreadDetailRef,
-    selectVisibleRowCount,
+    selectHasRowsBeyondConversation,
   );
   const serverThreadHistory = useThreadHistory(routeThreadDetailRef);
   const loadOldestTimelineHistory = (signal: AbortSignal) => {
@@ -2125,9 +2125,11 @@ export const ChatViewContent = memo(function ChatViewContent(props: ChatViewProp
   const timelineMessages = timelineEntries.flatMap((entry) =>
     entry.kind === "message" ? [entry.message] : [],
   );
-  const timelineEmpty =
-    timelineEntries.length === 0 &&
-    !(isServerThread && serverTimelineRows.length !== serverVisibleRowCount);
+  // Rows the timeline shows but this view does not read (tool calls, assistant text) still count.
+  const viewReadsEveryRow = needsChatViewWorkEntries
+    ? serverWorkRows.every(isCompleteTurnItemRow)
+    : !hasRowsBeyondConversation;
+  const timelineEmpty = timelineEntries.length === 0 && !(isServerThread && !viewReadsEveryRow);
   const displayedTimelineKey = activeThreadKey ?? routeThreadKey;
   const paintOnlyDisplayedTimeline = false;
   const displayedThreadRef = parseScopedThreadKey(displayedTimelineKey);
