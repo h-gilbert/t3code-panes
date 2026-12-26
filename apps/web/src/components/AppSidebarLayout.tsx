@@ -465,14 +465,17 @@ export function AppSidebarLayout({
     // Route params can lag the location while the router commits a navigation.
     select: (params) => resolveThreadRouteTarget(params, pathname),
   });
-  const sidebarUtilityOpen = isSidebarUtilityPage(pathname);
+  const wrappedOpen = pathname === "/wrapped" || pathname === "/wrapped/";
+  const appModalOpen = isAppModalPage(pathname);
+  const fullOverlayOpen = appModalOpen || wrappedOpen;
+  const sidebarUtilityOpen = isSidebarUtilityPage(pathname) && !wrappedOpen;
   const showWorkspace =
     isOnWorkspace ||
-    isAppModalPage(pathname) ||
+    fullOverlayOpen ||
     sidebarUtilityOpen ||
     threadTarget !== null ||
     pathname === "/";
-  const isUtility = isAppModalPage(pathname) || sidebarUtilityOpen;
+  const isUtility = fullOverlayOpen || sidebarUtilityOpen;
   const closeUtility = () =>
     void navigate({ to: "/workspace", search: { workspace: retainedWorkspaceKey } });
   const [sidebarState, setSidebarState] = useState({ pathname, open: false });
@@ -523,7 +526,6 @@ export function AppSidebarLayout({
     panelAnimationsActive,
   );
   const routePanelAnimationsActive = panelAnimationsActive && !panelAnimationsSuppressed;
-  const appModalOpen = isAppModalPage(pathname);
   const [sidebarWidth, setSidebarWidth] = useState(readInitialThreadSidebarWidth);
   // A clamped drag may not change width, so viewport changes need a separate subscription.
   const viewportWidth = useSyncExternalStore(subscribeToViewportWidth, readViewportWidth);
@@ -591,8 +593,8 @@ export function AppSidebarLayout({
               hidden={!showWorkspace}
               className={showWorkspace ? "flex min-h-0 min-w-0 flex-1" : "hidden"}
             >
-              {/* Settings and Usage overlay the panes; their composer menus must not stay open above. */}
-              <HiddenThreadContext value={appModalOpen}>
+              {/* Settings, Usage, and Wrapped overlay the panes; their composer menus must not stay open above. */}
+              <HiddenThreadContext value={fullOverlayOpen}>
                 <ProjectPaneWorkspace
                   workspaceKey={retainedWorkspaceKey}
                   active={showWorkspace && !isUtility}
@@ -602,7 +604,7 @@ export function AppSidebarLayout({
             {threadTarget?.kind === "server" ? (
               <ThreadLinkPrompt threadRef={threadTarget.threadRef} />
             ) : null}
-            {appModalOpen ? children : null}
+            {fullOverlayOpen ? children : null}
             {sidebarUtilityOpen ? (
               <Sheet
                 open
@@ -631,7 +633,7 @@ export function AppSidebarLayout({
             sidebarOpen || isUtility || (isOnWorkspace && isMacosDesktop && isWindowFullscreen)
           }
         />
-        <GlobalVoiceInputIndicator hidden={appModalOpen || !showSidebar} />
+        <GlobalVoiceInputIndicator hidden={fullOverlayOpen || !showSidebar} />
         {isElectron ? <HistorySwipeNavigation /> : null}
       </SidebarProvider>
     </PanelAnimationSuppressionProvider>
