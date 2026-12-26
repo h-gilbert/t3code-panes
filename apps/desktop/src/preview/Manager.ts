@@ -66,7 +66,6 @@ import {
   BrowserWindow,
   WebContentsView,
   Menu,
-  ClipboardItem,
   app,
   type Session,
   clipboard,
@@ -102,6 +101,7 @@ import { msg } from "gt-i18n";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import { makeComponentLogger } from "../app/DesktopObservability.ts";
+import { writeClipboardPng } from "../electron/ElectronClipboard.ts";
 import { makeFocusDiagnostics } from "../window/FocusDiagnostics.ts";
 import { buildAutofillExpression, decodeAutofillOutcome } from "./AutofillScript.ts";
 import * as BrowserCredentials from "./BrowserCredentials.ts";
@@ -3552,7 +3552,10 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       return;
     }
     yield* leaveBusyPage(wc);
-    if (!agentDriven) leavingGuests.add(wc.id);
+    if (!agentDriven) {
+      leavingGuests.add(wc.id);
+      browserHost.personTookPage(wc);
+    }
     if (wc.getURL() === url) {
       yield* attempt({ operation: "navigate.reload", tabId, webContentsId: wc.id }, () =>
         wc.reload(),
@@ -3628,6 +3631,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     yield* leaveBusyPage(wc);
     yield* attempt({ operation, tabId, webContentsId: wc.id }, () => {
       leavingGuests.add(wc.id);
+      browserHost.personTookPage(wc);
       use(wc);
     });
   });
@@ -3668,7 +3672,8 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     const webContentsId = (yield* SynchronizedRef.get(tabsRef)).get(tabId)?.webContentsId;
     if (webContentsId == null) return;
     const wc = webContents.fromId(webContentsId);
-    if (!wc || wc.isDestroyed() || !wc.isDevToolsOpened()) return;
+    if (!wc || wc.isDestroyed()) return;
+    // No isDevToolsOpened() check: it is false while DevTools is opening, and this cancels that.
     yield* attempt({ operation: "closeDevTools", tabId, webContentsId }, () => wc.closeDevTools());
   });
 
@@ -6431,14 +6436,15 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
     if (image.isEmpty()) {
       return yield* new PreviewArtifactImageLoadError({ artifactPath: resolvedPath });
     }
-    yield* attemptPromise(
-      { operation: "copyArtifactToClipboard.write", artifactPath: resolvedPath },
-      () =>
-        clipboard.write([
-          new ClipboardItem({
-            "image/png": new Blob([Uint8Array.from(image.toPNG())], { type: "image/png" }),
+    yield* writeClipboardPng(image.toPNG()).pipe(
+      Effect.mapError(
+        (cause) =>
+          new PreviewOperationError({
+            operation: "copyArtifactToClipboard.write",
+            artifactPath: resolvedPath,
+            cause: cause._tag === "ClipboardWriteError" ? cause.cause : cause,
           }),
-        ]),
+      ),
     );
   });
 

@@ -47,6 +47,7 @@ import { ThreadLinkPrompt } from "./promptLinks/ThreadLinkPrompt";
 import { Sheet, SheetPopup, SheetTitle } from "./ui/sheet";
 import { resolveThreadRouteTarget } from "../threadRoutes";
 import { cn } from "../lib/utils";
+import { readPagePanelRef } from "../state/pagePanel";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import {
   DEFAULT_WORKSPACE_KEY,
@@ -127,7 +128,10 @@ function isKeybindingCaptureTarget(event: KeyboardEvent) {
 function readRoutePanelsOpen(router: AnyRouter) {
   const target = readCurrentWorkspaceTarget(router);
   const routeThreadRef = target?.kind === "server" ? target.threadRef : null;
-  if (!routeThreadRef) return { terminalOpen: false, previewOpen: false, rightPanelOpen: false };
+  if (!routeThreadRef) {
+    const rightPanelOpen = isRightPanelOpen(readPagePanelRef(router.state.location.pathname));
+    return { terminalOpen: false, previewOpen: false, rightPanelOpen };
+  }
   return {
     terminalOpen: selectThreadTerminalUiState(
       useTerminalUiStateStore.getState().terminalUiStateByThreadKey,
@@ -327,6 +331,8 @@ function SidebarControl({
   const gt = useGT();
   const router = useRouter();
   const usagePageOpen = useLocation({ select: (location) => location.pathname === "/usage" });
+  // Wrapped fills the window under the dialogs, where this control would sit on top of it.
+  const wrappedOpen = useLocation({ select: (location) => location.pathname === "/wrapped" });
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const { toggleSidebar } = useSidebar();
   const mobileSidebarSheetMounted = useMobileSidebarSheetMounted();
@@ -397,7 +403,7 @@ function SidebarControl({
       ref={appShellCommandsRef}
       className={cn(
         "pointer-events-none fixed left-[var(--workspace-controls-left)] top-[var(--workspace-controls-top)] z-50 flex h-[var(--workspace-topbar-height)] items-center",
-        (hidden || mobileSidebarSheetMounted) && "hidden",
+        (hidden || mobileSidebarSheetMounted || wrappedOpen) && "hidden",
       )}
       data-sidebar-control=""
     >

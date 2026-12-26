@@ -10,6 +10,7 @@ import { type ReactNode, useState } from "react";
 import {
   rightPanelHostRef,
   selectThreadRightPanelState,
+  startPanelOpen,
   useRightPanelStore,
   type RightPanelSurface,
 } from "~/rightPanelStore";
@@ -126,6 +127,7 @@ export function DevicePanel(props: {
     const device = state.devices.find((candidate) => deviceKey(candidate) === value);
     if (!device) return;
     const settleOperation = startOperation(device);
+    const openPanel = startPanelOpen();
     // The new session's snapshot arrives before `open` resolves; the picker reveals it below.
     const untrack = trackUserDeviceOpen(environmentId, threadId, {
       hostId: device.hostId,
@@ -155,16 +157,18 @@ export function DevicePanel(props: {
     if (result._tag === "Failure") settleOperation(formatEnvironmentQueryError(result.cause, m));
     else {
       if (!pickerClosed) {
-        showDevicePreview(
-          props.threadRef,
-          {
-            hostId: result.value.hostId,
-            deviceId: result.value.deviceId,
-            platform: device.platform,
-            name: device.name,
-            physical: device.physical,
-          },
-          "inset",
+        openPanel(() =>
+          showDevicePreview(
+            props.threadRef,
+            {
+              hostId: result.value.hostId,
+              deviceId: result.value.deviceId,
+              platform: device.platform,
+              name: device.name,
+              physical: device.physical,
+            },
+            "inset",
+          ),
         );
       }
       settleOperation(null);

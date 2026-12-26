@@ -68,6 +68,7 @@ import { withTestI18n } from "../../test/unitI18n";
 import ChatMarkdown from "./ChatMarkdown";
 import { ChatMarkdownAssetImage } from "./chat/ChatMarkdownMedia";
 import { FileMarkdownPreview } from "./files/FileMarkdownPreview";
+import { markdownPieces } from "./files/markdownPieces";
 
 const threadRef = {
   environmentId: EnvironmentId.make("env-windows"),
@@ -87,12 +88,14 @@ function renderWithoutThread(markdown: string): string {
 }
 
 function renderFilePreview(cwd: string, relativePath: string): string {
+  const [piece] = markdownPieces("![diagram](images/diagram.png)", false);
+  if (!piece) throw new Error("Expected markdown piece");
   return renderToStaticMarkup(
     <FileMarkdownPreview
       cwd={cwd}
       workspaceMutationId={null}
       relativePath={relativePath}
-      text="![diagram](images/diagram.png)"
+      piece={piece}
       threadRef={threadRef}
     />,
   );

@@ -4,6 +4,7 @@ import type { OpenPreviewMutation } from "./browser/openFileInPreview";
 import type { ClosedView, ClosedViewEntry } from "./closedViewStore";
 import { openPreviewSession } from "./components/preview/openPreviewSession";
 import {
+  openPanelInPlace,
   rightPanelHostRef,
   type RightPanelSurface,
   selectThreadRightPanelState,
@@ -88,6 +89,7 @@ export function issuesSearchForRestore<S extends object>(
   };
 }
 
+/** Opens the view where it was and leaves the user in place: going there is the caller's. */
 export async function reopenClosedView(
   view: ClosedView,
   options: {
@@ -95,7 +97,6 @@ export async function reopenClosedView(
     workspaceAvailable: boolean;
   },
 ): Promise<boolean> {
-  const panels = useRightPanelStore.getState();
   const ref = view.threadRef;
 
   if (view.kind === "browser") {
@@ -112,27 +113,37 @@ export async function reopenClosedView(
         : { colorScheme: view.snapshot.colorScheme }),
     });
     if (result._tag === "Failure") return false;
-    showBrowserInset(ref, result.value.tabId);
+    openPanelInPlace(() => showBrowserInset(ref, result.value.tabId));
     return true;
   }
+  if (view.surface.kind === "preview") {
+    if (view.surface.resourceId !== null) return false;
+    const result = await openPreviewSession({
+      openPreview: options.openPreview,
+      threadRef: ref,
+    });
+    if (result._tag === "Failure") return false;
+    openPanelInPlace(() => showBrowserInset(ref, result.value.tabId));
+    return true;
+  }
+  return openPanelInPlace(() => reopenPanelTab(view, options.workspaceAvailable));
+}
+
+function reopenPanelTab(
+  view: Extract<ClosedView, { kind: "panel-tab" }>,
+  workspaceAvailable: boolean,
+): boolean {
+  const panels = useRightPanelStore.getState();
+  const ref = view.threadRef;
   const surface = view.surface;
   if (
-    !options.workspaceAvailable &&
+    !workspaceAvailable &&
     (surface.kind === "files" || (surface.kind === "file" && !surface.attachment))
   )
     return false;
   switch (surface.kind) {
     case "preview":
-      if (surface.resourceId !== null) return false;
-      {
-        const result = await openPreviewSession({
-          openPreview: options.openPreview,
-          threadRef: ref,
-        });
-        if (result._tag === "Failure") return false;
-        showBrowserInset(ref, result.value.tabId);
-      }
-      break;
+      return false;
     case "file":
       if (surface.attachment) panels.openAttachment(ref, surface.attachment);
       else {

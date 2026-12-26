@@ -102,7 +102,7 @@ const isStoredQuery = Schema.is(
 );
 /**
  * A saved thread whose text is gzipped. `head` repeats the start of that text, up to the
- * projection, so a save can compare sequences inside its transaction.
+ * projection, so a save can compare cursors inside its transaction.
  */
 const PackedThread = Schema.Struct({
   head: Schema.String,
@@ -548,7 +548,7 @@ function removeDatabaseValuesInRangeOnConnection(
 
 /**
  * Every write to the thread store. With `olderThan`, it writes only over a copy that is absent or
- * has a lower sequence, read in the same transaction so another tab cannot write between them.
+ * has an older cursor, read in the same transaction so another tab cannot write between them.
  * Succeeds with whether it wrote.
  */
 function saveThreadOnConnection(
@@ -556,7 +556,7 @@ function saveThreadOnConnection(
   key: string,
   row: ReturnType<typeof threadCacheRow> | undefined,
   wanted: () => boolean,
-  olderThan?: number,
+  olderThan?: Parameters<typeof storedThreadIsOlderThan>[1],
 ) {
   return Effect.callback<boolean, ConnectionTransientError>((resume) => {
     if (!wanted()) {
@@ -1347,7 +1347,7 @@ export const layer = Layer.effectContext(
               threadCacheKey(environmentId, threadId),
               row,
               wanted,
-              snapshot.snapshotSequence,
+              snapshot,
             ),
           );
         },
