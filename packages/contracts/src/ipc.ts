@@ -1364,36 +1364,6 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
-export const DesktopWorkspaceWindowBoundsSchema = Schema.Struct({
-  x: Schema.Number,
-  y: Schema.Number,
-  width: Schema.Number,
-  height: Schema.Number,
-});
-export type DesktopWorkspaceWindowBounds = typeof DesktopWorkspaceWindowBoundsSchema.Type;
-
-export const DesktopWorkspaceWindowSizeSchema = Schema.Struct({
-  width: Schema.Number,
-  height: Schema.Number,
-});
-export type DesktopWorkspaceWindowSize = typeof DesktopWorkspaceWindowSizeSchema.Type;
-
-export const DesktopOpenWorkspaceWindowInputSchema = Schema.Struct({
-  workspaceId: Schema.String,
-  bounds: Schema.optionalKey(DesktopWorkspaceWindowBoundsSchema),
-  positionAtCursor: Schema.optionalKey(Schema.Boolean),
-  preferredSize: Schema.optionalKey(DesktopWorkspaceWindowSizeSchema),
-});
-export type DesktopOpenWorkspaceWindowInput = typeof DesktopOpenWorkspaceWindowInputSchema.Type;
-
-export const DesktopPaneDragPreviewInputSchema = Schema.Struct({
-  visible: Schema.Boolean,
-  title: Schema.optionalKey(Schema.String),
-  projectName: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  end: Schema.optionalKey(Schema.Boolean),
-});
-export type DesktopPaneDragPreviewInput = typeof DesktopPaneDragPreviewInputSchema.Type;
-
 export interface DesktopBridge {
   isCustomFrontend?: () => boolean;
   restoreBundledFrontend?: () => Promise<void>;
@@ -1428,10 +1398,6 @@ export interface DesktopBridge {
    */
   allowThreadPopout: (name: string) => Promise<void>;
   revealThreadPopout: (name: string) => Promise<void>;
-  /** Opens a managed workspace window, optionally positioned at the OS cursor across displays. */
-  openWorkspaceWindow?: (input: DesktopOpenWorkspaceWindowInput) => Promise<void>;
-  /** Shows, hides, or destroys the cross-monitor floating preview while tearing off a pane. */
-  updatePaneDragPreview?: (input: DesktopPaneDragPreviewInput) => Promise<void>;
   /**
    * The OS locale as a BCP-47 tag, which the renderer cannot read for itself:
    * the packaged app ships only the `en-US` Chromium locale pak, so

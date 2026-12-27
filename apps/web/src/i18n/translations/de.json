@@ -5068,7 +5068,6 @@
   "5f76b92791b4a117": ["Beim nächsten Senden bleiben alle ", ["tokens"], " Tokens erhalten."],
   "5f81bd52fafe64f3": "Der Browserspeicher ist nicht verfügbar, daher wurde die Änderung nicht übernommen.",
   "5f91777b499d38fd": "Remove from pane. Thread keeps running",
-  "7306b6218f22490e": ["Bereich ", ["paneNumber"]],
   "5f9284ed52ff7256": [
     [
       "term",
@@ -9120,6 +9119,7 @@
   "a9441aac26d163eb": "Keine Berechtigung",
   "a94654682a3c939c": "Vorschauen von Einträgen sind auf 10 MB begrenzt.",
   "a94b0ca26f435c08": [["term", "select", { "cr": "Weitere Aktionen für die Änderungsanfrage", "mr": "Weitere Aktionen für den Merge Request", "other": "Weitere Aktionen für den Pull Request" }]],
+  "a94e18504d347ec4": "Drag onto another pane to swap",
   "a94e7cc3467cdfec": "Klicke zum Vergrößern oder zum Einpassen. Zum Zoomen zusammenziehen oder Ctrl+Scrollen, zum Verschieben scrollen oder ziehen. Enter schaltet den Zoom um, Plus oder Minus zoomt, 0 passt ein.",
   "a94e98bb5f6ae323": "Aus dem Zurückstellen geweckt",
   "a95055a8bc99c595": "In einem Thread gefragt",
@@ -11006,9 +11006,6 @@
   "cbffef669b8d6c8f": "Noch nie gelaufen.",
   "cc01216ec16e1229": [["term", "select", { "cr": "Beschreibung der Änderungsanfrage", "mr": "Beschreibung des Merge Requests", "other": "Beschreibung des Pull Requests" }]],
   "cc08f6097b09da56": "Running agents",
-  "4d7c5fdf06b6d110": "Loslassen, um in neuem Fenster zu öffnen",
-  "1fc4f304cf559124": "Ziehen, um Bereiche zu tauschen, oder aus dem Fenster ziehen, um in einem neuen Fenster zu öffnen",
-  "e2789fa9b937d335": "Aus dem Fenster ziehen, um in einem neuen Fenster zu öffnen",
   "cc0b642bad761dcd": "In Verwendung",
   "cc0ceb7aff25af18": ["What should we build in ", { "i": 1, "v": "v" }, "?"],
   "cc10e21581cfcf1b": "Ungültige Altersgrenze",

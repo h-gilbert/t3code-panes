@@ -1,11 +1,10 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import * as Equal from "effect/Equal";
 import { create } from "zustand";
-import { persist, type PersistStorage, type StorageValue } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 
 import type { DraftId } from "./composerDraftStore";
-import { mergeTabRecord, resolveStorage } from "./lib/storage";
+import { resolveStorage } from "./lib/storage";
 import { stripDelegatedCaptureSuffix } from "./workspaceRouteSearch";
 
 export const WORKSPACE_PANE_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
@@ -77,11 +76,6 @@ export interface WorkspacePaneState {
     projectKey: string,
     fromIndex: WorkspacePaneIndex,
     toIndex: WorkspacePaneIndex,
-  ) => void;
-  detachPaneToWorkspace: (
-    sourceWorkspaceKey: string,
-    paneIndex: WorkspacePaneIndex,
-    targetWorkspaceKey: string,
   ) => void;
   setPaneCount: (projectKey: string, paneCount: WorkspacePaneCount) => void;
   setLayoutMode: (projectKey: string, layoutMode: WorkspaceLayoutMode) => void;
@@ -506,57 +500,6 @@ export const useWorkspacePaneStore = create<WorkspacePaneState>()(
             swapWorkspaceLayoutPanes(layout, fromIndex, toIndex),
           ),
         ),
-      detachPaneToWorkspace: (sourceWorkspaceKey, paneIndex, targetWorkspaceKey) =>
-        set((state) => {
-          if (sourceWorkspaceKey === targetWorkspaceKey) return state;
-          const layouts = state.layoutsByProjectKey ?? {};
-          const sourceLayout = layouts[sourceWorkspaceKey] ?? DEFAULT_PROJECT_WORKSPACE_LAYOUT;
-          const detachedTarget = sourceLayout.panes[paneIndex] ?? null;
-          const detachedProjectKey = sourceLayout.projectKeys[paneIndex] ?? null;
-          const detachedBackStack = sourceLayout.backStacks?.[paneIndex] ?? [];
-
-          const nextSourcePanes = [...sourceLayout.panes] as Array<WorkspacePaneTarget | null>;
-          const nextSourceProjects = [...sourceLayout.projectKeys] as Array<string | null>;
-          const nextSourceBackStacks = EMPTY_PANES.map((_, i) =>
-            i === paneIndex ? [] : (sourceLayout.backStacks?.[i] ?? []),
-          );
-          nextSourcePanes[paneIndex] = null;
-          nextSourceProjects[paneIndex] = null;
-
-          const targetPanes = [...EMPTY_PANES] as Array<WorkspacePaneTarget | null>;
-          const targetProjects = [...EMPTY_PANE_PROJECTS] as Array<string | null>;
-          const targetBackStacks = EMPTY_PANES.map((_, i): ReadonlyArray<WorkspacePaneTarget> =>
-            i === 0 ? detachedBackStack : [],
-          );
-          targetPanes[0] = detachedTarget;
-          targetProjects[0] = detachedProjectKey;
-
-          return {
-            layoutsByProjectKey: {
-              ...layouts,
-              [sourceWorkspaceKey]: {
-                ...sourceLayout,
-                panes: nextSourcePanes as unknown as WorkspacePanes,
-                projectKeys: nextSourceProjects as unknown as WorkspacePaneProjects,
-                backStacks: nextSourceBackStacks,
-                maximizedPaneIndex:
-                  sourceLayout.maximizedPaneIndex === paneIndex
-                    ? null
-                    : sourceLayout.maximizedPaneIndex,
-              },
-              [targetWorkspaceKey]: {
-                ...DEFAULT_PROJECT_WORKSPACE_LAYOUT,
-                panes: targetPanes as unknown as WorkspacePanes,
-                projectKeys: targetProjects as unknown as WorkspacePaneProjects,
-                backStacks: targetBackStacks,
-                paneCount: 1,
-                layoutMode: "grid",
-                focusedPaneIndex: 0,
-                maximizedPaneIndex: null,
-              },
-            },
-          };
-        }),
       setPaneCount: (projectKey, paneCount) =>
         set((state) =>
           updateProjectLayout(state, projectKey, (layout) =>
@@ -589,7 +532,9 @@ export const useWorkspacePaneStore = create<WorkspacePaneState>()(
     {
       name: WORKSPACE_PANE_STORAGE_KEY,
       version: 2,
-      storage: createWorkspacePaneStorage(),
+      storage: createJSONStorage(() =>
+        resolveStorage(typeof localStorage === "undefined" ? null : localStorage),
+      ),
       partialize: ({ layoutsByProjectKey, hiddenPickerProjectKeys }) => ({
         layoutsByProjectKey,
         hiddenPickerProjectKeys,
@@ -598,69 +543,6 @@ export const useWorkspacePaneStore = create<WorkspacePaneState>()(
     },
   ),
 );
-
-type PersistedWorkspacePaneState = Pick<
-  WorkspacePaneState,
-  "layoutsByProjectKey" | "hiddenPickerProjectKeys"
->;
-
-function createWorkspacePaneStorage(): PersistStorage<PersistedWorkspacePaneState> {
-  const rawStorage = resolveStorage(typeof localStorage === "undefined" ? null : localStorage);
-  let baseline: StorageValue<PersistedWorkspacePaneState> | null = null;
-  let lastWrite: { text: string; value: StorageValue<PersistedWorkspacePaneState> } | null = null;
-
-  const parse = (text: unknown): StorageValue<PersistedWorkspacePaneState> | null => {
-    if (typeof text !== "string") return null;
-    try {
-      return JSON.parse(text) as StorageValue<PersistedWorkspacePaneState>;
-    } catch {
-      return null;
-    }
-  };
-
-  const readStored = (text: unknown): StorageValue<PersistedWorkspacePaneState> | null =>
-    typeof text === "string" && text === lastWrite?.text ? lastWrite.value : parse(text);
-
-  return {
-    getItem: (name) => {
-      baseline = null;
-      const parsed = parse(rawStorage.getItem(name));
-      baseline = parsed;
-      return parsed;
-    },
-    setItem: (name, value) => {
-      const stored = readStored(rawStorage.getItem(name));
-      let nextState = value.state;
-      if (stored && stored.version === value.version && baseline) {
-        const mergedLayouts = mergeTabRecord(
-          stored.state.layoutsByProjectKey,
-          value.state.layoutsByProjectKey,
-          baseline.state.layoutsByProjectKey,
-        );
-        const mergedHidden = Equal.equals(
-          value.state.hiddenPickerProjectKeys,
-          baseline.state.hiddenPickerProjectKeys,
-        )
-          ? stored.state.hiddenPickerProjectKeys
-          : value.state.hiddenPickerProjectKeys;
-        nextState = {
-          layoutsByProjectKey: mergedLayouts,
-          hiddenPickerProjectKeys: mergedHidden,
-        };
-      }
-      const merged: StorageValue<PersistedWorkspacePaneState> = { ...value, state: nextState };
-      const text = JSON.stringify(merged);
-      rawStorage.setItem(name, text);
-      lastWrite = { text, value: merged };
-      baseline = value;
-    },
-    removeItem: (name) => {
-      baseline = null;
-      lastWrite = null;
-      rawStorage.removeItem(name);
-    },
-  };
-}
 
 export function selectProjectWorkspaceLayout(
   state: Pick<WorkspacePaneState, "layoutsByProjectKey">,
