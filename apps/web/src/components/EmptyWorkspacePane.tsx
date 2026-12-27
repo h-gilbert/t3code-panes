@@ -450,6 +450,10 @@ export function EmptyWorkspacePane({
                     Pane <Var>{thread.paneIndex + 1}</Var>
                   </T>
                 </span>
+              ) : thread.openInOtherWindow ? (
+                <span className="rounded bg-primary/10 px-1.5 py-0.5 text-primary">
+                  <T>Other window</T>
+                </span>
               ) : null}
               <time dateTime={thread.updatedAt}>
                 {formatRelativeTimeLabel(
@@ -463,7 +467,9 @@ export function EmptyWorkspacePane({
           <TooltipPopup>
             {thread.paneIndex !== null
               ? gt`Focus ${{ threadTitle: thread.title }} in pane ${{ paneNumber: thread.paneIndex + 1 }}`
-              : thread.title}
+              : thread.openInOtherWindow
+                ? gt`Focus ${{ threadTitle: thread.title }} in another window`
+                : thread.title}
           </TooltipPopup>
         </Tooltip>
       );

@@ -321,6 +321,7 @@ import {
   selectProjectWorkspaceLayout,
   useWorkspacePaneStore,
 } from "../workspacePaneStore";
+import { focusThreadInOtherWindow } from "../workspaceWindowSync";
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { readPullRequestListPreferences } from "~/components/pullRequest/pullRequestListPreferences";
 import { readIssueListPreferences } from "~/components/issue/issueListPreferences";
@@ -1259,6 +1260,9 @@ function OpenCommandPaletteDialog(props: {
   );
 
   const openPaletteThread = async (threadRef: ScopedThreadRef) => {
+    if (focusThreadInOtherWindow(threadRef, workspaceActive ? activeWorkspaceKey : undefined)) {
+      return;
+    }
     if (workspaceActive) {
       const selectedThread = threads.find(
         (thread) =>

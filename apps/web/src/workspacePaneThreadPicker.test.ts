@@ -148,6 +148,35 @@ describe("workspace pane thread picker", () => {
     ]);
   });
 
+  it("excludes open threads visible in another window and marks settled ones", () => {
+    const items = buildWorkspaceThreadPickerItems({
+      threads: [
+        thread("available", projectA),
+        thread("open-other-window", projectA),
+        thread("settled-other-window", projectA),
+      ],
+      projects,
+      paneTargets: [],
+      otherWindowOpenThreadKeys: new Set([
+        `${environmentId}:open-other-window`,
+        `${environmentId}:settled-other-window`,
+      ]),
+      settledThreadKeys: new Set([`${environmentId}:settled-other-window`]),
+    });
+
+    expect(
+      items.map(({ threadRef, status, paneIndex, openInOtherWindow }) => ({
+        id: threadRef.threadId,
+        status,
+        paneIndex,
+        openInOtherWindow: openInOtherWindow ?? false,
+      })),
+    ).toEqual([
+      { id: "available", status: "open", paneIndex: null, openInOtherWindow: false },
+      { id: "settled-other-window", status: "settled", paneIndex: null, openInOtherWindow: true },
+    ]);
+  });
+
   it("separates scheduled threads from regular all-thread and project views", () => {
     const remoteId = EnvironmentId.make("remote");
     const items = buildWorkspaceThreadPickerItems({

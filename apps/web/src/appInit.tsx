@@ -1,4 +1,5 @@
 import { useWorkspacePaneStore } from "./workspacePaneStore";
+import { startWorkspaceWindowSync } from "./workspaceWindowSync";
 import { readCurrentWorkspaceTarget } from "./lib/currentWorkspaceTarget";
 import {
   scopedThreadKey,
@@ -379,6 +380,7 @@ export function startAppServices(): AppRouter {
   installIdleThreadPages();
   startMainAppLocationTracking(router);
   startWorkspaceFocus(router);
+  startWorkspaceWindowSync(router);
   startThreadVisitedMigration(appAtomRegistry);
   startSshPasswordPromptQueue();
 

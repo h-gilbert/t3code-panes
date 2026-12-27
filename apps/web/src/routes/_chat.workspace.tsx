@@ -95,7 +95,7 @@ import { isTerminalFocused } from "../lib/terminalFocus";
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import { useThreadLoadFailure } from "../hooks/useOpenThreadFamily";
 import { PoppedOutThreadState } from "../components/ThreadPopoutHost";
-import { useThreadPopout } from "../threadPopoutStore";
+import { useThreadPopout, useThreadPopoutStore } from "../threadPopoutStore";
 import { threadErrorText } from "@t3tools/client-runtime/state/threads";
 import { resolveThreadRouteRenderState } from "../threadRoutes";
 import { resolveThreadSyncPhase } from "@t3tools/client-runtime/state/threads";
@@ -177,6 +177,7 @@ import {
   type WorkspaceThreadPickerItem,
   type WorkspaceThreadPickerProfile,
 } from "../workspacePaneThreadPicker";
+import { focusThreadInOtherWindow, useOtherWindowOpenThreadKeys } from "../workspaceWindowSync";
 import { cn } from "~/lib/utils";
 import { newDraftId, newThreadId } from "../lib/utils";
 
@@ -975,6 +976,7 @@ const WorkspacePane = memo(function WorkspacePane({
   );
   const openExistingThread = useStableCallback((thread: WorkspaceThreadPickerItem) => {
     draftRequestVersionRef.current += 1;
+    if (focusThreadInOtherWindow(thread.threadRef, workspaceKey)) return;
     if (
       thread.paneIndex === null &&
       !profileEnvironments.some(
@@ -1288,6 +1290,12 @@ function useWorkspaceThreadPickerItems(
       return panes.slice(0, paneCount);
     }),
   );
+  const otherWindowOpenThreadKeys = useOtherWindowOpenThreadKeys();
+  const popouts = useThreadPopoutStore((state) => state.popouts);
+  const externalOpenThreadKeys =
+    popouts.length === 0
+      ? otherWindowOpenThreadKeys
+      : new Set([...otherWindowOpenThreadKeys, ...popouts.map((popout) => popout.key)]);
   const settledThreadKeys = new Set(
     threads.flatMap((thread) => {
       const capabilities = serverConfigs.get(thread.environmentId)?.environment.capabilities;
@@ -1306,6 +1314,7 @@ function useWorkspaceThreadPickerItems(
     threads,
     projects,
     paneTargets,
+    otherWindowOpenThreadKeys: externalOpenThreadKeys,
     environmentLabels,
     settledThreadKeys,
     scheduledThreadKeys,

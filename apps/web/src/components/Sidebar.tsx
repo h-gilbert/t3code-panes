@@ -200,6 +200,7 @@ import {
   selectProjectWorkspaceLayout,
   useWorkspacePaneStore,
 } from "../workspacePaneStore";
+import { focusThreadInOtherWindow } from "../workspaceWindowSync";
 import type { SidebarThreadSummary } from "../types";
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
 import { cn } from "~/lib/utils";
@@ -1790,6 +1791,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     setOpen(false);
     if (isMobile) {
       setOpenMobile(false);
+    }
+    if (focusThreadInOtherWindow(threadRef, workspaceActive ? activeWorkspaceKey : undefined)) {
+      return;
     }
     if (workspaceActive) {
       const thread = threadByKeyRef.current.get(scopedThreadKey(threadRef));

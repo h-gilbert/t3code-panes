@@ -47,10 +47,12 @@ spans connected projects and environments. Scheduled threads (started by or
 bound to scheduled tasks) appear in a separate Scheduled area across connected
 projects and environments, excluded from All threads, project lists, and their
 counts. Keep search, project hiding and restoration, and new-thread creation
-available. Open threads already visible in a pane are excluded from the browser
-and its counts. They become available again when that pane is cleared. Settled
-history remains available, with pane markers for settled threads still visible in
-a pane. Maximizing a pane stays maximized across empty-pane interactions,
+available. Open threads already visible in a pane—in this window or in any other live window
+or popout on this computer—are excluded from the browser and its counts, and
+opening such a thread from any entry point focuses the existing window and pane
+instead of opening a duplicate. They become available again when that pane or
+window closes. Settled history remains available, with pane or other-window
+markers for settled threads still visible in a pane. Maximizing a pane stays maximized across empty-pane interactions,
 opening threads or drafts, and clearing a pane until the user explicitly restores
 the multi-pane view.
 

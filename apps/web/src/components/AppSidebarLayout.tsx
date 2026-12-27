@@ -55,6 +55,7 @@ import {
   useWorkspacePaneStore,
   isWorkspacePath,
 } from "../workspacePaneStore";
+import { focusThreadInOtherWindow } from "../workspaceWindowSync";
 import { resolveRetainedWorkspaceKey } from "../workspaceRouteRetention";
 import { ProjectPaneWorkspace } from "../routes/_chat.workspace";
 import { HiddenThreadContext } from "./chat/backgroundThread";
@@ -502,9 +503,13 @@ export function AppSidebarLayout({
     }
     if (!threadTarget) return;
     const store = useWorkspacePaneStore.getState();
-    if (threadTarget.kind === "server")
-      store.assignThread(retainedWorkspaceKey, threadTarget.threadRef);
-    else store.assignDraft(retainedWorkspaceKey, threadTarget.draftId);
+    if (threadTarget.kind === "server") {
+      if (!focusThreadInOtherWindow(threadTarget.threadRef, retainedWorkspaceKey)) {
+        store.assignThread(retainedWorkspaceKey, threadTarget.threadRef);
+      }
+    } else {
+      store.assignDraft(retainedWorkspaceKey, threadTarget.draftId);
+    }
     void navigate({
       to: "/workspace",
       search: { ...location.search, workspace: retainedWorkspaceKey },

@@ -162,6 +162,7 @@ export interface WorkspaceThreadPickerItem {
   readonly scheduled: boolean;
   readonly runningSubagentCount: number;
   readonly paneIndex: number | null;
+  readonly openInOtherWindow?: boolean;
   readonly environmentLabel: string;
   readonly updatedAt: string;
   readonly activity: ReturnType<typeof resolveSidebarThreadStatus>;
@@ -240,6 +241,7 @@ export function buildWorkspaceThreadPickerItems(input: {
   readonly threads: readonly EnvironmentThreadShell[];
   readonly projects: readonly WorkspaceThreadPickerProject[];
   readonly paneTargets: readonly (WorkspacePaneTarget | null)[];
+  readonly otherWindowOpenThreadKeys?: ReadonlySet<string>;
   readonly settledThreadKeys?: ReadonlySet<string>;
   readonly scheduledThreadKeys?: ReadonlySet<string>;
   readonly environmentLabels?: ReadonlyMap<string, string>;
@@ -279,13 +281,16 @@ export function buildWorkspaceThreadPickerItems(input: {
     if (!project) return [];
     const threadKey = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
     const paneIndex = paneByThread.get(threadKey) ?? null;
+    const openInOtherWindow =
+      paneIndex === null && (input.otherWindowOpenThreadKeys?.has(threadKey) ?? false);
     const status = input.settledThreadKeys?.has(threadKey) ? "settled" : "open";
-    if (status === "open" && paneIndex !== null) return [];
+    if (status === "open" && (paneIndex !== null || openInOtherWindow)) return [];
     return [
       {
         threadRef: scopeThreadRef(thread.environmentId, thread.id),
         title: thread.title,
         paneIndex,
+        ...(openInOtherWindow ? { openInOtherWindow: true } : {}),
         environmentLabel:
           input.environmentLabels?.get(thread.environmentId) ?? thread.environmentId,
         updatedAt: thread.updatedAt ?? thread.createdAt,

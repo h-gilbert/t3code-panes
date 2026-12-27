@@ -67,6 +67,7 @@ export interface WorkspacePaneState {
   assignDraft: (projectKey: string, draftId: DraftId, paneIndex?: WorkspacePaneIndex) => void;
   focusPane: (projectKey: string, paneIndex: WorkspacePaneIndex) => void;
   clearPane: (projectKey: string, paneIndex: WorkspacePaneIndex) => void;
+  clearHiddenThreads: (workspaceKey: string, threadKeys: ReadonlySet<string>) => void;
   setPaneProject: (
     workspaceKey: string,
     paneIndex: WorkspacePaneIndex,
@@ -472,6 +473,33 @@ export const useWorkspacePaneStore = create<WorkspacePaneState>()(
             };
           }),
         ),
+      clearHiddenThreads: (workspaceKey, threadKeys) => {
+        if (threadKeys.size === 0) return;
+        const current = selectProjectWorkspaceLayout(get(), workspaceKey);
+        let hasMatch = false;
+        for (let i = current.paneCount; i < current.panes.length; i++) {
+          const target = current.panes[i];
+          if (target && "threadId" in target && threadKeys.has(scopedThreadKey(target))) {
+            hasMatch = true;
+            break;
+          }
+        }
+        if (!hasMatch) return;
+        set((state) =>
+          updateProjectLayout(state, workspaceKey, (layout) => {
+            const panes = [...layout.panes];
+            const backStacks = [...(layout.backStacks ?? EMPTY_PANES.map(() => []))];
+            for (let i = layout.paneCount; i < panes.length; i++) {
+              const target = panes[i];
+              if (target && "threadId" in target && threadKeys.has(scopedThreadKey(target))) {
+                panes[i] = null;
+                backStacks[i] = [];
+              }
+            }
+            return { ...layout, panes, backStacks };
+          }),
+        );
+      },
       setPaneProject: (workspaceKey, paneIndex, projectKey) =>
         set((state) =>
           updateProjectLayout(state, workspaceKey, (layout) => {

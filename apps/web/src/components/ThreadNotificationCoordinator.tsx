@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 
 import { DEFAULT_WORKSPACE_KEY, useWorkspacePaneStore } from "../workspacePaneStore";
+import { focusThreadInOtherWindow } from "../workspaceWindowSync";
 import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
 import { isWindowsPlatform } from "../lib/utils";
 import { selectActiveRightPanelSurface, useRightPanelStore } from "../rightPanelStore";
@@ -274,7 +275,7 @@ export function startThreadNotifications(
     kind: ThreadNotificationKind,
     m: MessageResolver,
   ) => {
-    const openPane = (threadId: ThreadId) => {
+    const openPane = (threadId: ThreadId): boolean => {
       const workspaceKey = router.state.location.search.workspace ?? DEFAULT_WORKSPACE_KEY;
       // A side chat opens as its parent's panel tab, as it does from every other entry point.
       const target = resolveThreadOpenRoute(
@@ -282,8 +283,12 @@ export function startThreadNotifications(
         state.thread,
         false,
       );
+      if (focusThreadInOtherWindow(target, router.state.location.search.workspace)) {
+        return false;
+      }
       const workspace = useWorkspacePaneStore.getState().revealThread(target, workspaceKey);
       void router.navigate({ to: "/workspace", search: { workspace } });
+      return true;
     };
     const { thread, status } = state;
     if (
@@ -384,9 +389,10 @@ export function startThreadNotifications(
         notification.close();
         forgetNotification(tag, notification);
         if (revealThreadPopout(threadRef)) return;
-        window.focus();
-        void window.desktopBridge?.revealWindow().catch(() => undefined);
-        openPane(thread.id);
+        if (openPane(thread.id)) {
+          window.focus();
+          void window.desktopBridge?.revealWindow().catch(() => undefined);
+        }
       });
     } catch {
       // Some browsers expose Notification but reject desktop presentation.
