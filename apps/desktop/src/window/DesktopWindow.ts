@@ -16,7 +16,7 @@ import * as Electron from "electron";
 import * as NodeCrypto from "node:crypto";
 import { msg } from "gt-i18n";
 
-import type { DesktopSnapShotEvent } from "@t3tools/contracts/ipc";
+import type { DesktopOpenWorkspaceWindowInput, DesktopSnapShotEvent } from "@t3tools/contracts/ipc";
 import type { DatabaseMigrationProgress } from "@t3tools/contracts/server";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 
@@ -163,6 +163,9 @@ export class DesktopWindow extends Context.Service<
   {
     readonly createMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
     readonly createWorkspaceWindow: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
+    readonly openWorkspaceWindow: (
+      input: DesktopOpenWorkspaceWindowInput,
+    ) => Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
     readonly ensureMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
     readonly revealOrCreateMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
     readonly activate: Effect.Effect<void, DesktopWindowError>;
@@ -297,6 +300,44 @@ type WindowState = {
   readonly bounds: DesktopAppSettings.DesktopWindowBounds;
   readonly isMaximized: boolean;
 };
+
+const DETACHED_WORKSPACE_MIN_SIZE = { width: 820, height: 640 } as const;
+
+export function resolveDetachedWorkspaceWindowBounds(input: {
+  readonly cursor: { readonly x: number; readonly y: number };
+  readonly workArea: DisplayBounds;
+  readonly preferredSize?: { readonly width: number; readonly height: number } | undefined;
+}): DesktopAppSettings.DesktopWindowBounds {
+  const preferredWidth =
+    input.preferredSize !== undefined && Number.isFinite(input.preferredSize.width)
+      ? Math.round(input.preferredSize.width)
+      : DesktopAppSettings.DEFAULT_MAIN_WINDOW_SIZE.width;
+  const preferredHeight =
+    input.preferredSize !== undefined && Number.isFinite(input.preferredSize.height)
+      ? Math.round(input.preferredSize.height)
+      : DesktopAppSettings.DEFAULT_MAIN_WINDOW_SIZE.height;
+  const width = Math.max(
+    Math.min(DesktopAppSettings.MIN_MAIN_WINDOW_SIZE.width, input.workArea.width),
+    Math.min(input.workArea.width, Math.max(DETACHED_WORKSPACE_MIN_SIZE.width, preferredWidth)),
+  );
+  const height = Math.max(
+    Math.min(DesktopAppSettings.MIN_MAIN_WINDOW_SIZE.height, input.workArea.height),
+    Math.min(input.workArea.height, Math.max(DETACHED_WORKSPACE_MIN_SIZE.height, preferredHeight)),
+  );
+  const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+  const x = clamp(
+    Math.round(input.cursor.x - width / 2),
+    input.workArea.x,
+    input.workArea.x + Math.max(0, input.workArea.width - width),
+  );
+  // Align the top bar / pane header roughly with the drop cursor, like tearing off a browser tab.
+  const y = clamp(
+    Math.round(input.cursor.y - 44),
+    input.workArea.y,
+    input.workArea.y + Math.max(0, input.workArea.height - height),
+  );
+  return { x, y, width, height };
+}
 
 export function resolveInitialMainWindowBounds(
   persistedBounds: DesktopAppSettings.DesktopWindowBounds | null,
@@ -631,6 +672,7 @@ export const make = Effect.gen(function* () {
     readonly workspaceId: string;
     readonly isMainWindow: boolean;
     readonly restoredState?: DesktopWindowSession.DesktopWorkspaceWindowState;
+    readonly explicitPlacement?: boolean;
     readonly windowNumber?: number;
   }): Effect.fn.Return<Option.Option<Electron.BrowserWindow>, DesktopWindowError> {
     const workspaceWindowNumber = input.windowNumber ?? nextWorkspaceWindowNumber;
@@ -717,9 +759,7 @@ export const make = Effect.gen(function* () {
     let boundsPersistenceEnabled = persistedBounds === null || restoredPersistedBounds;
     const readPersistableState = makeWindowStateReader(
       window,
-      restoredPersistedBounds
-        ? { bounds: persistedBounds, isMaximized: persistedSettings.mainWindowMaximized }
-        : null,
+      restoredPersistedBounds ? { bounds: persistedBounds, isMaximized: persistedMaximized } : null,
     );
     const fallbackWindowBounds = boundsPersistenceEnabled
       ? null
@@ -1486,8 +1526,22 @@ export const make = Effect.gen(function* () {
       firstRevealComplete = true;
       pendingMainReveals.delete(window);
       window.webContents.setBackgroundThrottling(true);
+      if (input.explicitPlacement === true && restoredPersistedBounds && persistedBounds !== null) {
+        // Re-apply target display bounds before and after reveal so macOS does not snap a newly
+        // detached window back to another display or a mixed-DPI primary screen.
+        window.setBounds(persistedBounds);
+      }
       if (persistedMaximized) window.maximize();
       yield* electronWindow.reveal(window);
+      if (
+        input.explicitPlacement === true &&
+        restoredPersistedBounds &&
+        persistedBounds !== null &&
+        !window.isDestroyed() &&
+        !window.isFullScreen()
+      ) {
+        window.setBounds(persistedBounds);
+      }
       yield* dismissConnectingSplash;
     });
     pendingMainReveals.set(window, revealWhenReady);
@@ -1602,6 +1656,50 @@ export const make = Effect.gen(function* () {
     if (Option.isSome(window)) yield* logWindowInfo("workspace window created");
     return window;
   }).pipe(Effect.withSpan("desktop.window.createWorkspaceWindow"));
+
+  const openWorkspaceWindow = Effect.fn("desktop.window.openWorkspaceWindow")(function* (
+    input: DesktopOpenWorkspaceWindowInput,
+  ): Effect.fn.Return<Electron.BrowserWindow, DesktopWindowError> {
+    const workspaceId = input.workspaceId.trim() || NodeCrypto.randomUUID();
+    const resolvedBounds = yield* Effect.sync((): DesktopAppSettings.DesktopWindowBounds | null => {
+      if (input.positionAtCursor === true) {
+        try {
+          const cursor = Electron.screen.getCursorScreenPoint();
+          const display = Electron.screen.getDisplayNearestPoint(cursor);
+          return resolveDetachedWorkspaceWindowBounds({
+            cursor,
+            workArea: display.workArea,
+            preferredSize: input.preferredSize,
+          });
+        } catch {
+          return null;
+        }
+      }
+      return input.bounds ? DesktopAppSettings.normalizeMainWindowBounds(input.bounds) : null;
+    });
+    const window = yield* createWindow({
+      workspaceId,
+      isMainWindow: false,
+      explicitPlacement: resolvedBounds !== null,
+      ...(resolvedBounds === null
+        ? {}
+        : {
+            restoredState: {
+              workspaceId,
+              bounds: resolvedBounds,
+              isMaximized: false,
+            },
+          }),
+    });
+    if (Option.isNone(window)) {
+      return yield* Effect.interrupt;
+    }
+    yield* logWindowInfo("detached workspace window created", {
+      workspaceId,
+      positionedAtCursor: input.positionAtCursor === true,
+    });
+    return window.value;
+  });
 
   const ensureMain = Effect.gen(function* () {
     if (yield* Ref.get(desktopState.quitting)) return Option.none<Electron.BrowserWindow>();
@@ -1800,6 +1898,7 @@ export const make = Effect.gen(function* () {
   return DesktopWindow.of({
     createMain: createMain.pipe(Effect.flatMap(requireWindow)),
     createWorkspaceWindow: createWorkspaceWindow.pipe(Effect.flatMap(requireWindow)),
+    openWorkspaceWindow,
     ensureMain: ensureMain.pipe(Effect.flatMap(requireWindow)),
     revealOrCreateMain,
     prepareCaptureReveal: Effect.gen(function* () {

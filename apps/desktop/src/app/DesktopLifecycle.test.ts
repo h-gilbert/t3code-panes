@@ -91,6 +91,7 @@ function layerDesktopWindow(
   return Layer.succeed(DesktopWindow.DesktopWindow, {
     createMain: Effect.die("unexpected window creation"),
     createWorkspaceWindow: Effect.die("unexpected workspace window creation"),
+    openWorkspaceWindow: () => Effect.die("unexpected workspace window open"),
     ensureMain: Effect.die("unexpected window creation"),
     revealOrCreateMain: Effect.die("unexpected window creation"),
     activate: input.activate ?? Effect.void,

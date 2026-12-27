@@ -2685,3 +2685,73 @@ describe("composerDraftStore checkout pull request", () => {
     expect(toLink()).toBeNull();
   });
 });
+
+describe("handOffDraftToAnotherWindow", () => {
+  it("flushes the draft to storage and keeps it intact after later source-window writes", async () => {
+    vi.useFakeTimers();
+    const sharedStorage = createMemoryStorage();
+    vi.stubGlobal("localStorage", sharedStorage);
+    try {
+      vi.resetModules();
+      const freshStoreModule = await import("./composerDraftStore");
+      const projectRef = scopeProjectRef(TEST_ENVIRONMENT_ID, ProjectId.make("project-handoff"));
+      const movedDraftId = freshStoreModule.DraftId.make("draft-handoff-moved");
+      const movedThreadId = ThreadId.make("thread-handoff-moved");
+      const stayingDraftId = freshStoreModule.DraftId.make("draft-handoff-staying");
+      const stayingThreadId = ThreadId.make("thread-handoff-staying");
+
+      const store = freshStoreModule.useComposerDraftStore.getState();
+      store.setProjectDraftThreadId(projectRef, movedDraftId, { threadId: movedThreadId });
+      store.retainDraftThread(movedDraftId);
+      store.setPrompt(movedDraftId, "carry this prompt to the new window");
+
+      freshStoreModule.handOffDraftToAnotherWindow(movedDraftId);
+
+      // Source window drops local ownership without deleting the persisted draft.
+      expect(
+        freshStoreModule.useComposerDraftStore.getState().getDraftSession(movedDraftId),
+      ).toBeNull();
+      const afterHandoff = JSON.parse(
+        sharedStorage.getItem(COMPOSER_DRAFT_STORAGE_KEY) as string,
+      ) as {
+        state: {
+          draftThreadsByThreadKey: Record<string, unknown>;
+          draftsByThreadKey: Record<string, { prompt?: string }>;
+        };
+      };
+      expect(afterHandoff.state.draftThreadsByThreadKey[movedDraftId]).toBeDefined();
+      expect(afterHandoff.state.draftsByThreadKey[movedDraftId]?.prompt).toBe(
+        "carry this prompt to the new window",
+      );
+
+      // Subsequent edits & flushes in the source window must not delete the transferred draft.
+      freshStoreModule.useComposerDraftStore
+        .getState()
+        .setProjectDraftThreadId(projectRef, stayingDraftId, { threadId: stayingThreadId });
+      freshStoreModule.useComposerDraftStore
+        .getState()
+        .setPrompt(stayingDraftId, "still in original window");
+      await vi.advanceTimersByTimeAsync(400);
+
+      const afterLaterWrite = JSON.parse(
+        sharedStorage.getItem(COMPOSER_DRAFT_STORAGE_KEY) as string,
+      ) as {
+        state: {
+          draftThreadsByThreadKey: Record<string, unknown>;
+          draftsByThreadKey: Record<string, { prompt?: string }>;
+        };
+      };
+      expect(afterLaterWrite.state.draftThreadsByThreadKey[movedDraftId]).toBeDefined();
+      expect(afterLaterWrite.state.draftsByThreadKey[movedDraftId]?.prompt).toBe(
+        "carry this prompt to the new window",
+      );
+      expect(afterLaterWrite.state.draftsByThreadKey[stayingDraftId]?.prompt).toBe(
+        "still in original window",
+      );
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+      vi.useRealTimers();
+    }
+  });
+});

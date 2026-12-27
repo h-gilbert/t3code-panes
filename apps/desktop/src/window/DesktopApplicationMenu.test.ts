@@ -100,6 +100,7 @@ const layerDesktopWindow = (selectedAction: Deferred.Deferred<string>) =>
     createWorkspaceWindow: Deferred.succeed(selectedAction, "new-workspace-window").pipe(
       Effect.as({} as Electron.BrowserWindow),
     ),
+    openWorkspaceWindow: () => Effect.die("unexpected openWorkspaceWindow"),
     ensureMain: Effect.die("unexpected ensureMain"),
     revealOrCreateMain: Effect.die("unexpected revealOrCreateMain"),
     activate: Effect.void,

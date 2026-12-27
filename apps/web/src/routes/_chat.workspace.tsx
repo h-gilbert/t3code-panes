@@ -55,6 +55,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
 
@@ -131,7 +132,11 @@ import {
   pickableProjectGroups,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
-import { useComposerDraftStore, type DraftId } from "../composerDraftStore";
+import {
+  handOffDraftToAnotherWindow,
+  useComposerDraftStore,
+  type DraftId,
+} from "../composerDraftStore";
 import {
   buildSidebarProjectSnapshots,
   resolveSidebarProjectScopeKey,
@@ -146,6 +151,14 @@ import {
   type WorkspacePaneIndex,
   type WorkspacePaneTarget,
 } from "../workspacePaneStore";
+import {
+  buildDetachedBrowserWindowFeatures,
+  findHoveredWorkspacePaneIndex,
+  isPaneDragTargetIgnored,
+  isPointOutsideWorkspaceWindow,
+  PANE_DRAG_START_THRESHOLD_PX,
+  type WorkspacePaneHitRect,
+} from "../workspacePaneDrag";
 import {
   resolveWorkspaceGridColumnCount,
   resolveWorkspaceGridLeadRowSpan,
@@ -166,15 +179,30 @@ import {
 import { cn } from "~/lib/utils";
 import { newDraftId, newThreadId } from "../lib/utils";
 
-const WORKSPACE_PANE_DRAG_TYPE = "application/x-t3code-workspace-pane";
 const WORKSPACE_LAYOUT_OPTIONS = [
   ["grid", Grid2X2Icon, msg("Grid layout")],
   ["columns", Columns3Icon, msg("Column layout")],
   ["rows", Rows3Icon, msg("Row layout")],
 ] as const;
 
-function hasWorkspacePaneDrag(dataTransfer: DataTransfer): boolean {
-  return dataTransfer.types.includes(WORKSPACE_PANE_DRAG_TYPE);
+interface BeginWorkspacePaneDragInput {
+  readonly event: ReactPointerEvent<HTMLDivElement>;
+  readonly index: WorkspacePaneIndex;
+  readonly rearrangeable: boolean;
+  readonly detachable: boolean;
+  readonly projectName: string | null;
+  readonly title: string;
+  readonly paneTarget: WorkspacePaneTarget | null;
+}
+
+interface ActiveWorkspacePaneDrag {
+  readonly sourceIndex: WorkspacePaneIndex;
+  readonly hoverTargetIndex: WorkspacePaneIndex | null;
+  readonly detachingOutside: boolean;
+  readonly projectName: string | null;
+  readonly title: string;
+  readonly initialClientX: number;
+  readonly initialClientY: number;
 }
 
 // Panes are keyed by what they show, not by slot, so swapping two panes keeps
@@ -536,9 +564,14 @@ const WorkspacePane = memo(function WorkspacePane({
   focused,
   maximized,
   rearrangeable,
+  detachable,
+  draggingPane,
+  detachingPane,
+  paneDropActive,
   leadPaneRowSpan,
   composerHandleRef,
   settleThread,
+  onHeaderPointerDown,
 }: {
   readonly workspaceKey: string;
   readonly index: WorkspacePaneIndex;
@@ -549,9 +582,14 @@ const WorkspacePane = memo(function WorkspacePane({
   readonly focused: boolean;
   readonly maximized: boolean;
   readonly rearrangeable: boolean;
+  readonly detachable: boolean;
+  readonly draggingPane: boolean;
+  readonly detachingPane: boolean;
+  readonly paneDropActive: boolean;
   readonly leadPaneRowSpan: number;
   readonly composerHandleRef: RefObject<ChatComposerHandle | null>;
   readonly settleThread: ReturnType<typeof useThreadActions>["settleThread"];
+  readonly onHeaderPointerDown: (input: BeginWorkspacePaneDragInput) => void;
 }) {
   const gt = useGT();
   const paneNumber = index + 1;
@@ -574,7 +612,6 @@ const WorkspacePane = memo(function WorkspacePane({
   const assignThread = useWorkspacePaneStore((state) => state.assignThread);
   const assignDraft = useWorkspacePaneStore((state) => state.assignDraft);
   const toggleMaximize = useWorkspacePaneStore((state) => state.toggleMaximize);
-  const swapPanes = useWorkspacePaneStore((state) => state.swapPanes);
   const hiddenPickerProjectKeys = useWorkspacePaneStore((state) => state.hiddenPickerProjectKeys);
   const setPickerProjectHidden = useWorkspacePaneStore((state) => state.setPickerProjectHidden);
   const handleNewThread = useNewThreadHandler();
@@ -588,8 +625,6 @@ const WorkspacePane = memo(function WorkspacePane({
   ).filter((environment) => !profileEnvironmentIds.has(environment.environmentId));
   const [pendingProjectRef, setPendingProjectRef] = useState<ScopedProjectRef | null>(null);
   const [settling, setSettling] = useState(false);
-  const [draggingPane, setDraggingPane] = useState(false);
-  const [paneDropActive, setPaneDropActive] = useState(false);
   const [headerControls, setHeaderControls] = useState<HTMLDivElement | null>(null);
   const draftRequestVersionRef = useRef(0);
   const serverThreadRef = paneTarget && "threadId" in paneTarget ? paneTarget : null;
@@ -601,6 +636,12 @@ const WorkspacePane = memo(function WorkspacePane({
   const draftProjectId = useComposerDraftStore((state) =>
     draftId ? (state.getDraftSession(draftId)?.projectId ?? null) : null,
   );
+  const canDragHeader = rearrangeable || detachable;
+  const dragTitle = serverThreadShell
+    ? serverThreadShell.title
+    : paneTarget && "draftId" in paneTarget
+      ? gt`New thread`
+      : gt`Pane ${{ paneNumber }}`;
   const targetProjectRef = serverThreadShell
     ? scopeProjectRef(serverThreadShell.environmentId, serverThreadShell.projectId)
     : draftProjectEnvironmentId !== null && draftProjectId !== null
@@ -734,33 +775,7 @@ const WorkspacePane = memo(function WorkspacePane({
       aria-label={gt`Workspace pane ${{ paneNumber }}`}
       data-workspace-pane={index}
       data-focused={focused ? "true" : "false"}
-      onDragOverCapture={(event) => {
-        if (draggingPane || !hasWorkspacePaneDrag(event.dataTransfer)) return;
-        event.preventDefault();
-        event.dataTransfer.dropEffect = "move";
-        setPaneDropActive(true);
-      }}
-      onDragLeaveCapture={(event) => {
-        if (!hasWorkspacePaneDrag(event.dataTransfer)) return;
-        if (
-          event.relatedTarget instanceof Node &&
-          event.currentTarget.contains(event.relatedTarget)
-        )
-          return;
-        setPaneDropActive(false);
-      }}
       onDropCapture={(event) => {
-        if (hasWorkspacePaneDrag(event.dataTransfer)) {
-          event.preventDefault();
-          event.stopPropagation();
-          setPaneDropActive(false);
-          const source = event.dataTransfer.getData(WORKSPACE_PANE_DRAG_TYPE);
-          const separator = source.lastIndexOf(":");
-          const sourceIndex = Number(source.slice(separator + 1));
-          if (source.slice(0, separator) !== workspaceKey || !Number.isInteger(sourceIndex)) return;
-          swapPanes(workspaceKey, sourceIndex as WorkspacePaneIndex, index);
-          return;
-        }
         if (
           !event.dataTransfer.types.includes("Files") ||
           event.dataTransfer.files.length === 0 ||
@@ -789,32 +804,52 @@ const WorkspacePane = memo(function WorkspacePane({
           aria-hidden
         />
       ) : null}
+      {detachingPane ? (
+        <div
+          className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center border-2 border-dashed border-primary/70 bg-background/80 backdrop-blur-xs"
+          aria-hidden
+        >
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-medium text-primary shadow-sm">
+            <SquareArrowOutUpRightIcon className="size-3.5 shrink-0" />
+            <T>Release to open in new window</T>
+          </div>
+        </div>
+      ) : null}
       <div
         data-workspace-pane-header
         className={cn(
-          "flex h-7 shrink-0 items-center border-b px-2 text-2xs font-medium",
+          "flex h-7 shrink-0 items-center border-b px-2 text-2xs font-medium select-none",
           focused
             ? "border-primary/40 bg-primary/[0.07] text-foreground"
             : "border-border bg-muted/30 text-muted-foreground",
-          rearrangeable && "cursor-grab active:cursor-grabbing",
+          canDragHeader && "cursor-grab active:cursor-grabbing",
           draggingPane && "opacity-60",
         )}
-        draggable={rearrangeable}
-        onDragStart={(event) => {
-          event.dataTransfer.effectAllowed = "move";
-          event.dataTransfer.setData(WORKSPACE_PANE_DRAG_TYPE, `${workspaceKey}:${index}`);
-          setDraggingPane(true);
+        onPointerDown={(event) => {
+          if (!canDragHeader) return;
+          onHeaderPointerDown({
+            event,
+            index,
+            rearrangeable,
+            detachable,
+            projectName: headerProject?.displayName ?? null,
+            title: dragTitle,
+            paneTarget,
+          });
         }}
-        onDragEnd={() => setDraggingPane(false)}
         onDoubleClick={() => toggleMaximize(workspaceKey, index)}
       >
-        {rearrangeable ? (
+        {canDragHeader ? (
           <Tooltip>
             <TooltipTrigger render={<span className="-ml-1 flex shrink-0 items-center" />}>
               <GripVerticalIcon className="size-3 text-muted-foreground/60" aria-hidden />
             </TooltipTrigger>
             <TooltipPopup side="bottom">
-              <T>Drag onto another pane to swap</T>
+              {rearrangeable ? (
+                <T>Drag to swap panes, or drag outside the window to open in a new window</T>
+              ) : (
+                <T>Drag outside the window to open in a new window</T>
+              )}
             </TooltipPopup>
           </Tooltip>
         ) : null}
@@ -827,6 +862,7 @@ const WorkspacePane = memo(function WorkspacePane({
         ) : projects.length === 0 ? (
           <button
             type="button"
+            data-workspace-pane-no-drag
             className="flex h-5 min-w-0 max-w-[45%] items-center gap-1.5 truncate rounded px-1.5 text-left text-2xs text-foreground outline-none hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             onClick={openProjectPicker}
           >
@@ -1032,7 +1068,7 @@ const WorkspacePane = memo(function WorkspacePane({
         ) : (
           <span className="min-w-0 flex-1" />
         )}
-        <div className="ml-auto flex items-center gap-0.5">
+        <div className="ml-auto flex items-center gap-0.5" data-workspace-pane-no-drag>
           <div ref={setHeaderControls} className="flex shrink-0 items-center" />
           {serverThreadRef ? (
             <WorkspacePaneRunningSubagents threadRef={serverThreadRef} openRelated={openRelated} />
@@ -1245,8 +1281,14 @@ export function ProjectPaneWorkspace({
   const setPaneCount = useWorkspacePaneStore((state) => state.setPaneCount);
   const setLayoutMode = useWorkspacePaneStore((state) => state.setLayoutMode);
   const resetWorkspace = useWorkspacePaneStore((state) => state.resetWorkspace);
+  const swapPanes = useWorkspacePaneStore((state) => state.swapPanes);
+  const detachPaneToWorkspace = useWorkspacePaneStore((state) => state.detachPaneToWorkspace);
   const { settleThread } = useThreadActions();
   const settlePaneThread = useStableCallback(settleThread);
+  const paneGridRef = useRef<HTMLElement | null>(null);
+  const dragPillRef = useRef<HTMLDivElement | null>(null);
+  const cleanupActiveDragRef = useRef<(() => void) | null>(null);
+  const [activePaneDrag, setActivePaneDrag] = useState<ActiveWorkspacePaneDrag | null>(null);
   const { panes, projectKeys, paneCount, layoutMode, focusedPaneIndex, maximizedPaneIndex } =
     layout;
   const leadPaneRowSpan =
@@ -1276,6 +1318,237 @@ export function ProjectPaneWorkspace({
     // fragment or the new window falls back to the shared "main" workspace.
     const path = `/workspace?workspace=${encodeURIComponent(nextWorkspace)}`;
     window.open(isElectron ? `/#${path}` : path, "_blank");
+  });
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cleans up window drag listeners if the workspace unmounts mid-drag
+  useEffect(() => () => cleanupActiveDragRef.current?.(), []);
+
+  const handlePaneHeaderPointerDown = useStableCallback((input: BeginWorkspacePaneDragInput) => {
+    const { event, index, rearrangeable, detachable, projectName, title, paneTarget } = input;
+    if (event.button !== 0 || (!rearrangeable && !detachable)) return;
+    if (isPaneDragTargetIgnored(event.target)) return;
+
+    cleanupActiveDragRef.current?.();
+
+    const pointerId = event.pointerId;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const headerEl = event.currentTarget;
+    let active = false;
+    let detachingOutside = false;
+    let hoverTargetIndex: WorkspacePaneIndex | null = null;
+    let paneRects: WorkspacePaneHitRect[] = [];
+    let sourceSize: { readonly width: number; readonly height: number } | undefined;
+    let previousUserSelect = "";
+    let previousCursor = "";
+
+    const updateDragPillPosition = (clientX: number, clientY: number) => {
+      const pill = dragPillRef.current;
+      if (pill) {
+        pill.style.transform = `translate3d(${Math.round(clientX + 12)}px, ${Math.round(clientY + 12)}px, 0)`;
+      }
+    };
+
+    const cleanup = (suppressNextClick: boolean) => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("blur", onCancel);
+      if (cleanupActiveDragRef.current === cancelCleanup) {
+        cleanupActiveDragRef.current = null;
+      }
+      if (active) {
+        try {
+          if (headerEl.hasPointerCapture(pointerId)) {
+            headerEl.releasePointerCapture(pointerId);
+          }
+        } catch {
+          // Pointer capture may already be released if the element detached.
+        }
+        document.body.style.userSelect = previousUserSelect;
+        document.body.style.cursor = previousCursor;
+        setActivePaneDrag(null);
+      }
+      if (suppressNextClick) {
+        const suppressClick = (clickEvent: MouseEvent) => {
+          clickEvent.preventDefault();
+          clickEvent.stopPropagation();
+        };
+        window.addEventListener("click", suppressClick, { capture: true, once: true });
+        window.setTimeout(() => {
+          window.removeEventListener("click", suppressClick, { capture: true });
+        }, 0);
+      }
+    };
+
+    const cancelCleanup = () => cleanup(false);
+
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointerId) return;
+      if (active && moveEvent.buttons === 0) {
+        cleanup(true);
+        return;
+      }
+      if (!active) {
+        if (
+          Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) <
+          PANE_DRAG_START_THRESHOLD_PX
+        ) {
+          return;
+        }
+        active = true;
+        paneRects = Array.from(
+          paneGridRef.current?.querySelectorAll<HTMLElement>("[data-workspace-pane]") ?? [],
+        ).flatMap((element) => {
+          const parsedIndex = Number(element.getAttribute("data-workspace-pane"));
+          if (!Number.isInteger(parsedIndex)) return [];
+          const rect = element.getBoundingClientRect();
+          if (parsedIndex === index && rect.width > 0 && rect.height > 0) {
+            sourceSize = { width: Math.round(rect.width), height: Math.round(rect.height) };
+          }
+          return [
+            {
+              index: parsedIndex as WorkspacePaneIndex,
+              left: rect.left,
+              right: rect.right,
+              top: rect.top,
+              bottom: rect.bottom,
+            },
+          ];
+        });
+        try {
+          headerEl.setPointerCapture(pointerId);
+        } catch {
+          // Synthetic test events or detached elements may not support capture.
+        }
+        window.getSelection()?.removeAllRanges();
+        previousUserSelect = document.body.style.userSelect;
+        previousCursor = document.body.style.cursor;
+        document.body.style.userSelect = "none";
+        document.body.style.cursor = "grabbing";
+        setActivePaneDrag({
+          sourceIndex: index,
+          hoverTargetIndex: null,
+          detachingOutside: false,
+          projectName,
+          title,
+          initialClientX: moveEvent.clientX,
+          initialClientY: moveEvent.clientY,
+        });
+      }
+
+      updateDragPillPosition(moveEvent.clientX, moveEvent.clientY);
+      const nextOutside =
+        detachable &&
+        isPointOutsideWorkspaceWindow({
+          clientX: moveEvent.clientX,
+          clientY: moveEvent.clientY,
+          viewportWidth: window.innerWidth,
+          viewportHeight: window.innerHeight,
+        });
+      const nextHover =
+        !nextOutside && rearrangeable
+          ? findHoveredWorkspacePaneIndex({
+              clientX: moveEvent.clientX,
+              clientY: moveEvent.clientY,
+              paneRects,
+              sourceIndex: index,
+            })
+          : null;
+      if (nextOutside !== detachingOutside || nextHover !== hoverTargetIndex) {
+        detachingOutside = nextOutside;
+        hoverTargetIndex = nextHover;
+        setActivePaneDrag((previous) =>
+          previous
+            ? {
+                ...previous,
+                hoverTargetIndex: nextHover,
+                detachingOutside: nextOutside,
+                initialClientX: moveEvent.clientX,
+                initialClientY: moveEvent.clientY,
+              }
+            : null,
+        );
+      }
+    };
+
+    const onPointerUp = (upEvent: PointerEvent) => {
+      if (upEvent.pointerId !== pointerId) return;
+      if (!active) {
+        cleanup(false);
+        return;
+      }
+      const finalOutside =
+        detachable &&
+        isPointOutsideWorkspaceWindow({
+          clientX: upEvent.clientX,
+          clientY: upEvent.clientY,
+          viewportWidth: window.innerWidth,
+          viewportHeight: window.innerHeight,
+        });
+      const finalTarget =
+        !finalOutside && rearrangeable
+          ? findHoveredWorkspacePaneIndex({
+              clientX: upEvent.clientX,
+              clientY: upEvent.clientY,
+              paneRects,
+              sourceIndex: index,
+            })
+          : null;
+      cleanup(true);
+
+      if (finalOutside) {
+        // oxlint-disable-next-line effecttsgo/crypto-random-uuid -- Synchronous workspace window open allocates a local view identity.
+        const nextWorkspace = window.crypto.randomUUID();
+        if (paneTarget && "draftId" in paneTarget) {
+          handOffDraftToAnotherWindow(paneTarget.draftId);
+        }
+        detachPaneToWorkspace(workspaceKey, index, nextWorkspace);
+        void window.desktopBridge?.flushLocalStorage?.().catch(() => undefined);
+        if (window.desktopBridge?.openWorkspaceWindow) {
+          void window.desktopBridge
+            .openWorkspaceWindow({
+              workspaceId: nextWorkspace,
+              positionAtCursor: true,
+              ...(sourceSize ? { preferredSize: sourceSize } : {}),
+            })
+            .catch(() => undefined);
+        } else {
+          const path = `/workspace?workspace=${encodeURIComponent(nextWorkspace)}`;
+          const url = isElectron ? `/#${path}` : path;
+          const features = isElectron
+            ? undefined
+            : buildDetachedBrowserWindowFeatures({
+                screenX: upEvent.screenX,
+                screenY: upEvent.screenY,
+                ...(sourceSize ? { preferredSize: sourceSize } : {}),
+              });
+          window.open(url, "_blank", features);
+        }
+        return;
+      }
+
+      if (finalTarget !== null && finalTarget !== index) {
+        swapPanes(workspaceKey, index, finalTarget);
+      }
+    };
+
+    const onKeyDown = (keyEvent: KeyboardEvent) => {
+      if (keyEvent.key !== "Escape") return;
+      keyEvent.preventDefault();
+      keyEvent.stopPropagation();
+      cleanup(active);
+    };
+
+    const onCancel = () => cleanup(active);
+
+    cleanupActiveDragRef.current = cancelCleanup;
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("blur", onCancel);
   });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes workspace keyboard commands only while its panes are active
@@ -1439,6 +1712,7 @@ export function ProjectPaneWorkspace({
         </header>
       ) : null}
       <main
+        ref={paneGridRef}
         className={cn(
           "grid min-h-0 min-w-0 flex-1 bg-border",
           maximizedPaneIndex !== null ? "grid-cols-1 grid-rows-1" : "gap-px",
@@ -1458,6 +1732,8 @@ export function ProjectPaneWorkspace({
       >
         {renderedPanes.map(({ paneTarget, index, key }) => {
           if (maximizedPaneIndex !== null && maximizedPaneIndex !== index) return null;
+          const paneRearrangeable = maximizedPaneIndex === null && paneCount > 1;
+          const paneDetachable = paneCount > 1 || paneTarget !== null;
           return (
             <WorkspacePane
               key={key}
@@ -1473,14 +1749,40 @@ export function ProjectPaneWorkspace({
               profileEnvironments={profileEnvironments}
               focused={active && focusedPaneIndex === index}
               maximized={maximizedPaneIndex === index}
-              rearrangeable={maximizedPaneIndex === null && paneCount > 1}
+              rearrangeable={paneRearrangeable}
+              detachable={paneDetachable}
+              draggingPane={activePaneDrag?.sourceIndex === index}
+              detachingPane={
+                activePaneDrag?.sourceIndex === index && activePaneDrag.detachingOutside
+              }
+              paneDropActive={activePaneDrag?.hoverTargetIndex === index}
               leadPaneRowSpan={index === 0 ? leadPaneRowSpan : 1}
               composerHandleRef={paneComposerHandleRefs[index]!}
               settleThread={settlePaneThread}
+              onHeaderPointerDown={handlePaneHeaderPointerDown}
             />
           );
         })}
       </main>
+      {activePaneDrag && !activePaneDrag.detachingOutside ? (
+        <div
+          ref={dragPillRef}
+          aria-hidden
+          className="pointer-events-none fixed top-0 left-0 z-[100] flex max-w-72 items-center gap-1.5 rounded-md border border-primary/40 bg-background/95 px-2.5 py-1.5 text-2xs font-medium text-foreground shadow-lg backdrop-blur-sm"
+          style={{
+            transform: `translate3d(${Math.round(activePaneDrag.initialClientX + 12)}px, ${Math.round(activePaneDrag.initialClientY + 12)}px, 0)`,
+          }}
+        >
+          <GripVerticalIcon className="size-3 shrink-0 text-muted-foreground" />
+          {activePaneDrag.projectName ? (
+            <>
+              <span className="max-w-28 shrink-0 truncate">{activePaneDrag.projectName}</span>
+              <span className="shrink-0 text-border">/</span>
+            </>
+          ) : null}
+          <span className="min-w-0 truncate text-muted-foreground">{activePaneDrag.title}</span>
+        </div>
+      ) : null}
     </SidebarInset>
   );
 }

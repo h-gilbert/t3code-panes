@@ -7,6 +7,7 @@ import {
   DesktopAppBrandingSchema,
   DesktopEnvironmentBootstrapSchema,
   DesktopMediaReadSchema,
+  DesktopOpenWorkspaceWindowInputSchema,
   DesktopThemeSchema,
   PickedThemeFileSchema,
   PickFolderOptionsSchema,
@@ -667,6 +668,25 @@ export const revealThreadPopout = DesktopIpc.makeIpcMethod({
   result: Schema.Void,
   handler: Effect.fn("desktop.ipc.window.revealThreadPopout")(function* (name) {
     yield* (yield* DesktopWindow.DesktopWindow).revealThreadPopout(name);
+  }),
+});
+
+export const openWorkspaceWindow = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.OPEN_WORKSPACE_WINDOW_CHANNEL,
+  payload: DesktopOpenWorkspaceWindowInputSchema,
+  result: Schema.Void,
+  handler: Effect.fn("desktop.ipc.window.openWorkspaceWindow")(function* (input, event) {
+    if (event === undefined) return;
+    const electronWindow = yield* ElectronWindow.ElectronWindow;
+    const main = yield* electronWindow.main;
+    const senderWindow =
+      Option.isSome(main) && main.value.webContents.id === event.sender.id
+        ? main.value
+        : workspaceWindowForSender(event.sender.id);
+    if (!senderWindow || senderWindow.isDestroyed()) return;
+    yield* (yield* DesktopWindow.DesktopWindow)
+      .openWorkspaceWindow(input)
+      .pipe(Effect.asVoid, Effect.ignore);
   }),
 });
 
