@@ -46,14 +46,9 @@ import {
   type ThreadPullRequestBadge,
 } from "@t3tools/client-runtime/thread-pull-requests";
 import { useRender } from "@base-ui/react/use-render";
-import {
-  type ComponentType,
-  type ReactNode,
-  type AnimationEvent,
-  type MouseEvent,
-  type ReactElement,
-} from "react";
+import { type ComponentType, type ReactNode, type MouseEvent, type ReactElement } from "react";
 import { cn } from "../lib/utils";
+import { observeVisibleAnimation } from "../lib/visibleAnimation";
 import { textDirection } from "../textDirection";
 import {
   preloadPullRequestDetailPanel,
@@ -1107,16 +1102,6 @@ export function terminalStatusFromRunningIds(
   };
 }
 
-function synchronizeTerminalPulse(event: AnimationEvent<SVGSVGElement>) {
-  if (event.animationName !== "status-pulse") return;
-
-  for (const animation of event.currentTarget.getAnimations()) {
-    if ("animationName" in animation && animation.animationName === "status-pulse") {
-      animation.startTime = 0;
-    }
-  }
-}
-
 export function ThreadTerminalStatusButton({
   threadRef,
   terminalIds,
@@ -1167,8 +1152,8 @@ export function ThreadTerminalStatusButton({
       label={label}
     >
       <TerminalIcon
-        className="size-3.5 motion-safe:animate-status-pulse"
-        onAnimationStart={synchronizeTerminalPulse}
+        ref={observeVisibleAnimation}
+        className="size-3.5 motion-safe:visible-animate-status-pulse"
       />
     </SharedTooltipTrigger>
   );
@@ -1223,8 +1208,9 @@ function ThreadStatusLabel({ status }: { status: ThreadStatusPill }) {
       label={label}
     >
       <span
+        ref={status.pulse ? observeVisibleAnimation : undefined}
         className={`h-1.5 w-1.5 rounded-full ${status.dotClass} ${
-          status.pulse ? "motion-safe:animate-status-pulse" : ""
+          status.pulse ? "motion-safe:visible-animate-status-pulse" : ""
         }`}
       />
       <span className="hidden md:inline">{label}</span>
@@ -1379,8 +1365,8 @@ export function ThreadRowTrailingStatus({ thread }: { thread: SidebarThreadSumma
           label={terminalStatus.label}
         >
           <TerminalIcon
-            className={`size-3 ${terminalStatus.pulse ? "motion-safe:animate-status-pulse" : ""}`}
-            onAnimationStart={synchronizeTerminalPulse}
+            ref={terminalStatus.pulse ? observeVisibleAnimation : undefined}
+            className={`size-3 ${terminalStatus.pulse ? "motion-safe:visible-animate-status-pulse" : ""}`}
           />
         </SharedTooltipTrigger>
       ) : null}

@@ -57,6 +57,8 @@ import { cdp, page, userEvent } from "vite-plus/test/browser";
 // takes 6-11s; importing it here keeps that out of the test's timeout.
 import "~/components/ChatView";
 import { deriveTimelineWorking } from "~/components/ChatView.logic";
+import { ComposerSurface } from "~/components/chat/ComposerSurface";
+import { EmptyWorkspacePane } from "~/components/EmptyWorkspacePane";
 import { environmentCatalog } from "~/connection/catalog";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
@@ -99,7 +101,7 @@ import {
 } from "../../test/fakeEnvironment";
 import { openApp } from "../../test/openApp";
 import { trackPendingWorkspaceDefault } from "~/lib/draftWorkspaceDefaults";
-import { act, stubGlobal } from "../../test/render";
+import { act, render, stubGlobal } from "../../test/render";
 import { threadWithQuestion } from "../../test/fakeEnvironment";
 import { environmentContextRecord } from "@t3tools/shared/composerContextReferences";
 import { usePromptStashStore } from "~/promptStashStore";
@@ -2286,4 +2288,64 @@ it("opening the sidebar sheet with its shortcut closes the composer model picker
     expect(document.querySelector('[data-mobile="true"][data-open]')).not.toBeNull(),
   );
   await expect.element(search).not.toBeInTheDocument();
+});
+
+// Counts what an empty pane draws.
+vi.mock(import("~/components/EmptyWorkspacePane"), async (original) => {
+  const actual = await original();
+  return { ...actual, EmptyWorkspacePane: vi.fn(actual.EmptyWorkspacePane) };
+});
+
+const paneOf = (index: number) =>
+  document.querySelector<HTMLElement>(`[data-workspace-pane="${index}"]`)!;
+
+it("moving focus between two panes leaves the third pane's thread list alone", async () => {
+  const [first, second, third] = ["pane-a", "pane-b", "pane-c"].map((id) =>
+    threadWithHistory(id, 1),
+  );
+  using _environment = installFakeEnvironment([first!, second!, third!]);
+  const panes = useWorkspacePaneStore.getState();
+  panes.setPaneCount(DEFAULT_WORKSPACE_KEY, 3);
+  panes.assignThread(DEFAULT_WORKSPACE_KEY, scopeThreadRef(ENVIRONMENT_ID, first!.id), 0);
+  panes.assignThread(DEFAULT_WORKSPACE_KEY, scopeThreadRef(ENVIRONMENT_ID, second!.id), 1);
+  panes.focusPane(DEFAULT_WORKSPACE_KEY, 0);
+  await using _app = await openApp("/workspace");
+  await expect.element(page.getByText("Answer 0 for pane-a.")).toBeVisible();
+  await expect.element(page.getByText("Answer 0 for pane-b.")).toBeVisible();
+  // The list offers only what no pane shows yet.
+  await expect.element(page.elementLocator(paneOf(2)).getByText(third!.title)).toBeVisible();
+
+  vi.mocked(EmptyWorkspacePane).mockClear();
+  await act(() => panes.focusPane(DEFAULT_WORKSPACE_KEY, 1));
+  expect(paneOf(1).dataset.focused).toBe("true");
+  expect(EmptyWorkspacePane).not.toHaveBeenCalled();
+
+  // A change to what the panes show still reaches it.
+  await act(() => panes.clearPane(DEFAULT_WORKSPACE_KEY, 1));
+  await expect.element(page.elementLocator(paneOf(2)).getByText(second!.title)).toBeVisible();
+});
+
+const composerFilters = (root: ParentNode) =>
+  new Set(
+    [
+      ...root.querySelectorAll('[data-slot="composer-shell"], [data-slot="composer-shell"] *'),
+    ].flatMap((element) =>
+      ["", "::before"].map((pseudo) => getComputedStyle(element, pseudo).backdropFilter),
+    ),
+  );
+
+it("pays for no backdrop blur behind a pane's docked composer", async () => {
+  const thread = threadWithHistory("composer-docked", 1);
+  using _environment = installFakeEnvironment([thread]);
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
+  await expect.element(page.getByText("Answer 0 for composer-docked.")).toBeVisible();
+  await expect.element(page.getByTestId("composer-editor")).toBeInTheDocument();
+  expect(composerFilters(paneOf(0))).toEqual(new Set(["none"]));
+});
+
+it("keeps the glass on a composer that floats over content", async () => {
+  await using screen = await render(<ComposerSurface.Shell />);
+  expect([...composerFilters(screen.container)].join()).toContain("blur");
+  await screen.rerender(<ComposerSurface.Shell docked />);
+  expect(composerFilters(screen.container)).toEqual(new Set(["none"]));
 });

@@ -19,6 +19,7 @@ import {
 import { environmentUnreachableAtom } from "../state/presentation";
 import { shouldTypeToFocusComposer } from "../components/chat/composerFocusRedirect";
 import { useAtomValue } from "@effect/atom-react";
+import { useShallow } from "zustand/react/shallow";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import {
   scopedThreadKey,
@@ -554,6 +555,272 @@ const WorkspacePaneRunningSubagents = memo(function WorkspacePaneRunningSubagent
   ) : null;
 });
 
+/** Its own component so the minute tick re-renders one button instead of the whole pane. */
+const WorkspacePaneSettleButton = memo(function WorkspacePaneSettleButton({
+  workspaceKey,
+  index,
+  threadRef,
+  settleThread,
+}: {
+  readonly workspaceKey: string;
+  readonly index: WorkspacePaneIndex;
+  readonly threadRef: ScopedThreadRef;
+  readonly settleThread: ReturnType<typeof useThreadActions>["settleThread"];
+}) {
+  const gt = useGT();
+  const settleLabel = gt`Settle thread and clear pane`;
+  const clearPane = useWorkspacePaneStore((state) => state.clearPane);
+  const threadShell = useQuietThreadShell(threadRef);
+  const [settling, setSettling] = useState(false);
+  const now = useNowMinute();
+  const settleAvailable = threadShell !== null && canSettle(threadShell, { now });
+  const finishThread = async () => {
+    if (settling) return;
+    setSettling(true);
+    const result = await settleThread(threadRef);
+    setSettling(false);
+    if (result._tag === "Failure") {
+      const error = squashAtomCommandFailure(result);
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: m(msg("Could not finish thread")),
+          description:
+            error instanceof Error ? error.message : m(msg("The thread was not settled.")),
+        }),
+      );
+      return;
+    }
+    clearPane(workspaceKey, index);
+  };
+
+  return (
+    <Button
+      size="icon-micro"
+      variant="ghost"
+      aria-label={settleLabel}
+      title={settleAvailable ? settleLabel : gt`Thread still needs attention`}
+      disabled={settling || !settleAvailable}
+      onClick={() => void finishThread()}
+    >
+      <CircleCheckIcon className="size-3" />
+    </Button>
+  );
+});
+
+/** Used only where the choices show, since every pane has a project menu and most are closed. */
+function useWorkspacePaneProjectChoices(
+  projects: readonly SidebarProjectSnapshot[],
+  profileEnvironments: readonly WorkspaceThreadPickerProfile[],
+) {
+  const hiddenPickerProjectKeys = useWorkspacePaneStore((state) => state.hiddenPickerProjectKeys);
+  const environments = useLogicalProjectEnvironments(
+    projects.find((project) => project.isScratch) ?? null,
+    true,
+  );
+  const hiddenKeys = new Set(hiddenPickerProjectKeys);
+  const profileEnvironmentIds = new Set(
+    profileEnvironments.map((profile) => profile.environmentId),
+  );
+  // Archived and collaborator-profile-only projects stay out of the main project menu.
+  const pickable = pickableProjectGroups(projects).filter(
+    (project) => !isProfileOnlyWorkspaceProject(project, profileEnvironmentIds),
+  );
+  return {
+    menuProjects: pickable.filter(
+      (project) => project.isScratch || !hiddenKeys.has(project.projectKey),
+    ),
+    hiddenMenuProjects: pickable.filter(
+      (project) => !project.isScratch && hiddenKeys.has(project.projectKey),
+    ),
+    scratchEnvironments: environments.filter(
+      (environment) => !profileEnvironmentIds.has(environment.environmentId),
+    ),
+  };
+}
+
+function WorkspacePaneProjectMenu({
+  projects,
+  profileEnvironments,
+  headerProjectKey,
+  onSelectProject,
+  onNewThread,
+  onClearProject,
+  onAddProject,
+}: {
+  readonly projects: readonly SidebarProjectSnapshot[];
+  readonly profileEnvironments: readonly WorkspaceThreadPickerProfile[];
+  readonly headerProjectKey: string | null;
+  readonly onSelectProject: (projectRef: ScopedProjectRef) => void;
+  readonly onNewThread: (
+    project: SidebarProjectSnapshot | null,
+    environmentId?: EnvironmentId,
+  ) => Promise<void>;
+  readonly onClearProject: (() => void) | null;
+  readonly onAddProject: () => void;
+}) {
+  const gt = useGT();
+  const setPickerProjectHidden = useWorkspacePaneStore((state) => state.setPickerProjectHidden);
+  const { menuProjects, hiddenMenuProjects, scratchEnvironments } = useWorkspacePaneProjectChoices(
+    projects,
+    profileEnvironments,
+  );
+  return (
+    <>
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>
+          <T>Project for this pane</T>
+        </DropdownMenuLabel>
+        {!menuProjects.some((project) => project.isScratch) ? (
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <T>No project</T>
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>
+                  <T>New thread on</T>
+                </DropdownMenuLabel>
+                {scratchEnvironments.map((environment) => (
+                  <DropdownMenuItem
+                    key={environment.environmentId}
+                    disabled={environment.disabledReason !== undefined}
+                    onClick={() => void onNewThread(null, environment.environmentId)}
+                  >
+                    <EnvironmentMachineIcon
+                      kind={environment.machine}
+                      className="size-4 shrink-0"
+                    />
+                    {environment.label}
+                    {environment.disabledReason ? (
+                      <span className="text-muted-foreground">{environment.disabledReason}</span>
+                    ) : null}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        ) : null}
+        {menuProjects.map((project) =>
+          project.isScratch ? (
+            <DropdownMenuSub key={project.projectKey}>
+              <DropdownMenuSubTrigger>
+                <ProjectFavicon project={project} className="size-4 shrink-0" />
+                {project.displayName}
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuGroup>
+                  <DropdownMenuItem
+                    onClick={() =>
+                      onSelectProject(scopeProjectRef(project.environmentId, project.id))
+                    }
+                  >
+                    <T>Browse threads</T>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel>
+                    <T>New thread on</T>
+                  </DropdownMenuLabel>
+                  {scratchEnvironments.map((environment) => (
+                    <DropdownMenuItem
+                      key={environment.environmentId}
+                      disabled={environment.disabledReason !== undefined}
+                      onClick={() => void onNewThread(project, environment.environmentId)}
+                    >
+                      <EnvironmentMachineIcon
+                        kind={environment.machine}
+                        className="size-4 shrink-0"
+                      />
+                      {environment.label}
+                      {environment.disabledReason ? (
+                        <span className="text-muted-foreground">{environment.disabledReason}</span>
+                      ) : null}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          ) : (
+            <DropdownMenuItem
+              key={project.projectKey}
+              className="group"
+              render={
+                <div
+                  className={
+                    project.projectKey === headerProjectKey ? "bg-foreground/[0.08]" : undefined
+                  }
+                />
+              }
+              onClick={() => onSelectProject(scopeProjectRef(project.environmentId, project.id))}
+              onKeyDown={(event) => {
+                if (event.key !== "Delete" && event.key !== "Backspace") return;
+                event.preventDefault();
+                setPickerProjectHidden(project.projectKey, true);
+              }}
+            >
+              <ProjectFavicon project={project} className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{project.displayName}</span>
+                <span className="block truncate text-2xs text-muted-foreground">
+                  {project.workspaceRoot}
+                </span>
+              </span>
+              <button
+                type="button"
+                tabIndex={-1}
+                className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 hover:bg-muted hover:text-foreground group-data-highlighted:opacity-100 pointer-coarse:opacity-100"
+                aria-label={gt`Hide ${{ projectName: project.displayName }} from this list`}
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setPickerProjectHidden(project.projectKey, true);
+                }}
+              >
+                <XIcon className="size-3" aria-hidden />
+              </button>
+            </DropdownMenuItem>
+          ),
+        )}
+      </DropdownMenuGroup>
+      <DropdownMenuSeparator />
+      {hiddenMenuProjects.length > 0 ? (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <T>
+              Hidden projects (<Var>{hiddenMenuProjects.length}</Var>)
+            </T>
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="w-72">
+            {hiddenMenuProjects.map((project) => (
+              <DropdownMenuItem
+                key={project.projectKey}
+                onClick={() => onSelectProject(scopeProjectRef(project.environmentId, project.id))}
+              >
+                <ProjectFavicon project={project} className="size-4 shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{project.displayName}</span>
+                  <span className="block truncate text-2xs text-muted-foreground">
+                    {project.workspaceRoot}
+                  </span>
+                </span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      ) : null}
+      {onClearProject ? (
+        <DropdownMenuItem onClick={onClearProject}>
+          <T>Clear project</T>
+        </DropdownMenuItem>
+      ) : null}
+      <DropdownMenuItem onClick={onAddProject}>
+        <FolderOpenIcon />
+        <T>Add project or directory…</T>
+      </DropdownMenuItem>
+    </>
+  );
+}
+
 const WorkspacePane = memo(function WorkspacePane({
   workspaceKey,
   index,
@@ -594,7 +861,6 @@ const WorkspacePane = memo(function WorkspacePane({
   const gt = useGT();
   const paneNumber = index + 1;
   const backLabel = gt`Back in pane`;
-  const settleLabel = gt`Settle thread and clear pane`;
   const maximizeLabel = maximized ? gt`Restore pane` : gt`Maximize pane`;
   const removeLabel = gt`Remove from pane. Thread keeps running`;
   const openRelatedThread = useWorkspacePaneStore((state) => state.openRelatedThread);
@@ -612,19 +878,10 @@ const WorkspacePane = memo(function WorkspacePane({
   const assignThread = useWorkspacePaneStore((state) => state.assignThread);
   const assignDraft = useWorkspacePaneStore((state) => state.assignDraft);
   const toggleMaximize = useWorkspacePaneStore((state) => state.toggleMaximize);
-  const hiddenPickerProjectKeys = useWorkspacePaneStore((state) => state.hiddenPickerProjectKeys);
   const setPickerProjectHidden = useWorkspacePaneStore((state) => state.setPickerProjectHidden);
   const handleNewThread = useNewThreadHandler();
   const { openScratchProject } = useScratchProject();
-  const profileEnvironmentIds = new Set(
-    profileEnvironments.map((profile) => profile.environmentId),
-  );
-  const scratchEnvironments = useLogicalProjectEnvironments(
-    projects.find((project) => project.isScratch) ?? null,
-    true,
-  ).filter((environment) => !profileEnvironmentIds.has(environment.environmentId));
   const [pendingProjectRef, setPendingProjectRef] = useState<ScopedProjectRef | null>(null);
-  const [settling, setSettling] = useState(false);
   const [headerControls, setHeaderControls] = useState<HTMLDivElement | null>(null);
   const draftRequestVersionRef = useRef(0);
   const serverThreadRef = paneTarget && "threadId" in paneTarget ? paneTarget : null;
@@ -678,6 +935,7 @@ const WorkspacePane = memo(function WorkspacePane({
   const openProjectPicker = useStableCallback(() =>
     openCommandPalette({ open: "add-local-project", onProjectSelected: selectProject }),
   );
+  const clearProject = useStableCallback(() => setPaneProject(workspaceKey, index, null));
   const selectedProject = (() =>
     projects.find((project) => project.projectKey === projectKey) ?? null)();
   const headerProject = resolveWorkspacePaneHeaderProject({
@@ -685,17 +943,6 @@ const WorkspacePane = memo(function WorkspacePane({
     selectedProjectKey: projectKey,
     targetProjectRef,
   });
-  const [menuProjects, hiddenMenuProjects] = (() => {
-    const hiddenKeys = new Set(hiddenPickerProjectKeys);
-    // Archived and collaborator-profile-only projects stay out of the main project menu.
-    const pickable = pickableProjectGroups(projects).filter(
-      (project) => !isProfileOnlyWorkspaceProject(project, profileEnvironmentIds),
-    );
-    return [
-      pickable.filter((project) => project.isScratch || !hiddenKeys.has(project.projectKey)),
-      pickable.filter((project) => !project.isScratch && hiddenKeys.has(project.projectKey)),
-    ];
-  })();
   const resolvePendingProject = useEffectEvent(() => {
     if (pendingProjectRef) selectProject(pendingProjectRef);
   });
@@ -728,7 +975,12 @@ const WorkspacePane = memo(function WorkspacePane({
   );
   const openExistingThread = useStableCallback((thread: WorkspaceThreadPickerItem) => {
     draftRequestVersionRef.current += 1;
-    if (thread.paneIndex === null && !profileEnvironmentIds.has(thread.threadRef.environmentId)) {
+    if (
+      thread.paneIndex === null &&
+      !profileEnvironments.some(
+        (profile) => profile.environmentId === thread.threadRef.environmentId,
+      )
+    ) {
       setPaneProject(workspaceKey, index, thread.projectKey);
     }
     assignThread(workspaceKey, thread.threadRef, index);
@@ -737,28 +989,6 @@ const WorkspacePane = memo(function WorkspacePane({
     // Invalidate a project selection that is still preparing its draft so it
     // cannot repopulate the pane after the user clears it.
     draftRequestVersionRef.current += 1;
-    clearPane(workspaceKey, index);
-  });
-  const settlementNow = useNowMinute();
-  const settleAvailable =
-    serverThreadShell !== null && canSettle(serverThreadShell, { now: settlementNow });
-  const finishThread = useStableCallback(async () => {
-    if (!serverThreadRef || settling) return;
-    setSettling(true);
-    const result = await settleThread(serverThreadRef);
-    setSettling(false);
-    if (result._tag === "Failure") {
-      const error = squashAtomCommandFailure(result);
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: m(msg("Could not finish thread")),
-          description:
-            error instanceof Error ? error.message : m(msg("The thread was not settled.")),
-        }),
-      );
-      return;
-    }
     clearPane(workspaceKey, index);
   });
 
@@ -891,168 +1121,15 @@ const WorkspacePane = memo(function WorkspacePane({
               <ChevronDownIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-72">
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>
-                  <T>Project for this pane</T>
-                </DropdownMenuLabel>
-                {!menuProjects.some((project) => project.isScratch) ? (
-                  <DropdownMenuSub>
-                    <DropdownMenuSubTrigger>
-                      <T>No project</T>
-                    </DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent>
-                      <DropdownMenuGroup>
-                        <DropdownMenuLabel>
-                          <T>New thread on</T>
-                        </DropdownMenuLabel>
-                        {scratchEnvironments.map((environment) => (
-                          <DropdownMenuItem
-                            key={environment.environmentId}
-                            disabled={environment.disabledReason !== undefined}
-                            onClick={() => void startNewThread(null, environment.environmentId)}
-                          >
-                            <EnvironmentMachineIcon
-                              kind={environment.machine}
-                              className="size-4 shrink-0"
-                            />
-                            {environment.label}
-                            {environment.disabledReason ? (
-                              <span className="text-muted-foreground">
-                                {environment.disabledReason}
-                              </span>
-                            ) : null}
-                          </DropdownMenuItem>
-                        ))}
-                      </DropdownMenuGroup>
-                    </DropdownMenuSubContent>
-                  </DropdownMenuSub>
-                ) : null}
-                {menuProjects.map((project) =>
-                  project.isScratch ? (
-                    <DropdownMenuSub key={project.projectKey}>
-                      <DropdownMenuSubTrigger>
-                        <ProjectFavicon project={project} className="size-4 shrink-0" />
-                        {project.displayName}
-                      </DropdownMenuSubTrigger>
-                      <DropdownMenuSubContent>
-                        <DropdownMenuGroup>
-                          <DropdownMenuItem
-                            onClick={() =>
-                              selectProject(scopeProjectRef(project.environmentId, project.id))
-                            }
-                          >
-                            <T>Browse threads</T>
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuLabel>
-                            <T>New thread on</T>
-                          </DropdownMenuLabel>
-                          {scratchEnvironments.map((environment) => (
-                            <DropdownMenuItem
-                              key={environment.environmentId}
-                              disabled={environment.disabledReason !== undefined}
-                              onClick={() =>
-                                void startNewThread(project, environment.environmentId)
-                              }
-                            >
-                              <EnvironmentMachineIcon
-                                kind={environment.machine}
-                                className="size-4 shrink-0"
-                              />
-                              {environment.label}
-                              {environment.disabledReason ? (
-                                <span className="text-muted-foreground">
-                                  {environment.disabledReason}
-                                </span>
-                              ) : null}
-                            </DropdownMenuItem>
-                          ))}
-                        </DropdownMenuGroup>
-                      </DropdownMenuSubContent>
-                    </DropdownMenuSub>
-                  ) : (
-                    <DropdownMenuItem
-                      key={project.projectKey}
-                      className="group"
-                      render={
-                        <div
-                          className={
-                            project.projectKey === headerProject?.projectKey
-                              ? "bg-foreground/[0.08]"
-                              : undefined
-                          }
-                        />
-                      }
-                      onClick={() =>
-                        selectProject(scopeProjectRef(project.environmentId, project.id))
-                      }
-                      onKeyDown={(event) => {
-                        if (event.key !== "Delete" && event.key !== "Backspace") return;
-                        event.preventDefault();
-                        setPickerProjectHidden(project.projectKey, true);
-                      }}
-                    >
-                      <ProjectFavicon project={project} className="size-4 shrink-0" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate">{project.displayName}</span>
-                        <span className="block truncate text-2xs text-muted-foreground">
-                          {project.workspaceRoot}
-                        </span>
-                      </span>
-                      <button
-                        type="button"
-                        tabIndex={-1}
-                        className="flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 hover:bg-muted hover:text-foreground group-data-highlighted:opacity-100 pointer-coarse:opacity-100"
-                        aria-label={gt`Hide ${{ projectName: project.displayName }} from this list`}
-                        onClick={(event) => {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          setPickerProjectHidden(project.projectKey, true);
-                        }}
-                      >
-                        <XIcon className="size-3" aria-hidden />
-                      </button>
-                    </DropdownMenuItem>
-                  ),
-                )}
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              {hiddenMenuProjects.length > 0 ? (
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger>
-                    <T>
-                      Hidden projects (<Var>{hiddenMenuProjects.length}</Var>)
-                    </T>
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent className="w-72">
-                    {hiddenMenuProjects.map((project) => (
-                      <DropdownMenuItem
-                        key={project.projectKey}
-                        onClick={() =>
-                          selectProject(scopeProjectRef(project.environmentId, project.id))
-                        }
-                      >
-                        <ProjectFavicon project={project} className="size-4 shrink-0" />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate">{project.displayName}</span>
-                          <span className="block truncate text-2xs text-muted-foreground">
-                            {project.workspaceRoot}
-                          </span>
-                        </span>
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-              ) : null}
-              {projectKey !== null ? (
-                <DropdownMenuItem onClick={() => setPaneProject(workspaceKey, index, null)}>
-                  <T>Clear project</T>
-                </DropdownMenuItem>
-              ) : null}
-              <DropdownMenuItem onClick={openProjectPicker}>
-                <FolderOpenIcon />
-                <T>Add project or directory…</T>
-              </DropdownMenuItem>
+              <WorkspacePaneProjectMenu
+                projects={projects}
+                profileEnvironments={profileEnvironments}
+                headerProjectKey={headerProject?.projectKey ?? null}
+                onSelectProject={selectProject}
+                onNewThread={startNewThread}
+                onClearProject={projectKey !== null ? clearProject : null}
+                onAddProject={openProjectPicker}
+              />
             </DropdownMenuContent>
           </DropdownMenu>
         )}
@@ -1085,16 +1162,12 @@ const WorkspacePane = memo(function WorkspacePane({
             </Button>
           ) : null}
           {serverThreadRef ? (
-            <Button
-              size="icon-micro"
-              variant="ghost"
-              aria-label={settleLabel}
-              title={settleAvailable ? settleLabel : gt`Thread still needs attention`}
-              disabled={settling || !settleAvailable}
-              onClick={() => void finishThread()}
-            >
-              <CircleCheckIcon className="size-3" />
-            </Button>
+            <WorkspacePaneSettleButton
+              workspaceKey={workspaceKey}
+              index={index}
+              threadRef={serverThreadRef}
+              settleThread={settleThread}
+            />
           ) : null}
           <Button
             size="icon-micro"
@@ -1142,10 +1215,8 @@ const WorkspacePane = memo(function WorkspacePane({
             <WorkspacePaneThreadBrowser
               workspaceKey={workspaceKey}
               projectGroups={projects}
-              projects={menuProjects}
-              hiddenProjects={hiddenMenuProjects}
               profiles={profileEnvironments}
-              onShowAll={() => setPaneProject(workspaceKey, index, null)}
+              onShowAll={clearProject}
               onHideProject={(project) => {
                 setPickerProjectHidden(project.projectKey, true);
                 if (project.projectKey === projectKey) setPaneProject(workspaceKey, index, null);
@@ -1155,7 +1226,6 @@ const WorkspacePane = memo(function WorkspacePane({
                 selectProject(scopeProjectRef(project.environmentId, project.id))
               }
               onAddProject={openProjectPicker}
-              scratchEnvironments={scratchEnvironments}
               onNewThread={startNewThread}
               onNewProfileThread={openFreshDraft}
               onSelectThread={openExistingThread}
@@ -1172,77 +1242,107 @@ const workspaceScheduledTasksAtom = environmentAtomList(
   (environmentId) => serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
 );
 
-function WorkspacePaneThreadBrowser({
-  workspaceKey,
-  projectGroups,
-  ...props
-}: Omit<ComponentProps<typeof EmptyWorkspacePane>, "threads"> & {
-  readonly workspaceKey: string;
-  readonly projectGroups: readonly SidebarProjectSnapshot[];
-}) {
-  const threads = useVisibleThreadShells();
-  const environments = useEnvironmentIdentities();
+const workspaceScheduledThreadKeysAtom = Atom.family((environmentIds: string) =>
+  Atom.make((get) => {
+    const threadKeys = new Set<string>();
+    const queries = get(workspaceScheduledTasksAtom(environmentIds));
+    (environmentIds.split("\n") as EnvironmentId[]).forEach((environmentId, index) => {
+      const query = queries[index];
+      const data = query ? AsyncResult.getOrElse(query, () => null) : null;
+      for (const task of data?.tasks ?? []) {
+        if (task.threadId !== null) {
+          threadKeys.add(scopedThreadKey(scopeThreadRef(environmentId, task.threadId)));
+        }
+      }
+    });
+    return threadKeys;
+  }).pipe(Atom.withLabel(`web-workspace-scheduled-thread-keys:${environmentIds}`)),
+);
+
+function useScheduledThreadKeys(): ReadonlySet<string> {
   const connectedEnvironmentIds = useConnectedEnvironmentIds();
   const serverConfigs = useServerConfigs();
-  const scheduledEnvironmentIds = connectedEnvironmentIds.filter((environmentId) =>
-    serverConfigs.has(environmentId),
+  return useAtomValue(
+    workspaceScheduledThreadKeysAtom(
+      environmentIdsKey(
+        connectedEnvironmentIds.filter((environmentId) => serverConfigs.has(environmentId)),
+      ),
+    ),
   );
-  const scheduledTaskQueries = useAtomValue(
-    workspaceScheduledTasksAtom(environmentIdsKey(scheduledEnvironmentIds)),
+}
+
+function useWorkspaceThreadPickerItems(
+  workspaceKey: string,
+  projects: readonly SidebarProjectSnapshot[],
+  profiles: readonly WorkspaceThreadPickerProfile[],
+) {
+  const threads = useVisibleThreadShells();
+  const environments = useEnvironmentIdentities();
+  const serverConfigs = useServerConfigs();
+  const scheduledThreadKeys = useScheduledThreadKeys();
+  const now = `${useNowMinute()}:00.000Z`;
+  // Only what the visible panes show: focusing or dragging a pane leaves this list alone.
+  const paneTargets = useWorkspacePaneStore(
+    useShallow((state) => {
+      const { panes, paneCount } = selectProjectWorkspaceLayout(state, workspaceKey);
+      return panes.slice(0, paneCount);
+    }),
   );
-  const nowMinute = useNowMinute();
-  const { panes, paneCount } = useWorkspacePaneStore((state) =>
-    selectProjectWorkspaceLayout(state, workspaceKey),
-  );
-  const now = `${nowMinute}:00.000Z`;
   const settledThreadKeys = new Set(
     threads.flatMap((thread) => {
       const capabilities = serverConfigs.get(thread.environmentId)?.environment.capabilities;
       if (capabilities?.threadSettlement !== true) return [];
       if (capabilities.threadSnooze === true && effectiveSnoozed(thread, { now })) return [];
-      const threadRef = scopeThreadRef(thread.environmentId, thread.id);
-      const threadKey = scopedThreadKey(threadRef);
-      return thread.settledOverride === "settled" ? [threadKey] : [];
+      return thread.settledOverride === "settled"
+        ? [scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))]
+        : [];
     }),
   );
-  const scheduledThreadKeys = new Set<string>();
-  scheduledEnvironmentIds.forEach((environmentId, index) => {
-    const query = scheduledTaskQueries[index];
-    const data = query ? AsyncResult.getOrElse(query, () => null) : null;
-    for (const task of data?.tasks ?? []) {
-      if (task.threadId !== null) {
-        scheduledThreadKeys.add(scopedThreadKey(scopeThreadRef(environmentId, task.threadId)));
-      }
-    }
-  });
-  const environmentLabels = new Map(
-    environments.map((environment) => [environment.environmentId, environment.label]),
-  );
-  for (const profile of props.profiles ?? []) {
-    environmentLabels.set(profile.environmentId, profile.label);
-  }
-  const availableThreads = buildWorkspaceThreadPickerItems({
+  const environmentLabels = new Map([
+    ...environments.map(({ environmentId, label }) => [environmentId, label] as const),
+    ...profiles.map(({ environmentId, label }) => [environmentId, label] as const),
+  ]);
+  return buildWorkspaceThreadPickerItems({
     threads,
-    projects: projectGroups,
-    paneTargets: panes.slice(0, paneCount),
+    projects,
+    paneTargets,
     environmentLabels,
     settledThreadKeys,
     scheduledThreadKeys,
   });
-  return <EmptyWorkspacePane {...props} threads={availableThreads} />;
 }
 
-export function ProjectPaneWorkspace({
+function WorkspacePaneThreadBrowser({
   workspaceKey,
-  active = true,
-}: {
+  projectGroups,
+  profiles,
+  ...props
+}: Omit<
+  ComponentProps<typeof EmptyWorkspacePane>,
+  "threads" | "projects" | "hiddenProjects" | "scratchEnvironments" | "profiles"
+> & {
   readonly workspaceKey: string;
-  readonly active?: boolean;
+  readonly projectGroups: readonly SidebarProjectSnapshot[];
+  readonly profiles: readonly WorkspaceThreadPickerProfile[];
 }) {
-  const gt = useGT();
-  const resolveMessage = useMessages();
-  const resetLabel = gt`Reset workspace`;
-  const newWindowLabel = gt`Open workspace in new window`;
+  const threads = useWorkspaceThreadPickerItems(workspaceKey, projectGroups, profiles);
+  const { menuProjects, hiddenMenuProjects, scratchEnvironments } = useWorkspacePaneProjectChoices(
+    projectGroups,
+    profiles,
+  );
+  return (
+    <EmptyWorkspacePane
+      {...props}
+      threads={threads}
+      projects={menuProjects}
+      hiddenProjects={hiddenMenuProjects}
+      profiles={profiles}
+      scratchEnvironments={scratchEnvironments}
+    />
+  );
+}
+
+function useWorkspaceProfiles(): readonly WorkspaceThreadPickerProfile[] {
   const projects = useProjects();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const serverConfigs = useServerConfigs();
@@ -1256,7 +1356,7 @@ export function ProjectPaneWorkspace({
       ? profilesEnvironment.list({ environmentId: primaryEnvironmentId, input: {} })
       : null,
   );
-  const profileEnvironments = resolveWorkspaceProfileEnvironments({
+  return resolveWorkspaceProfileEnvironments({
     primaryEnvironmentId,
     managedProfiles: managedProfilesQuery.data?.profiles ?? [],
     serverConfigs,
@@ -1265,16 +1365,41 @@ export function ProjectPaneWorkspace({
     ),
     projects,
   });
-  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const { isMacosDesktop, isWindowFullscreen } = useDesktopFullscreen();
-  const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
-  const projectGroups = buildSidebarProjectSnapshots({
+}
+
+/**
+ * A hook of its own so the compiler can cache the list: inlined in the workspace it is rebuilt,
+ * and every pane re-renders, on each focus change and drag.
+ */
+function useWorkspaceProjectGroups(): readonly SidebarProjectSnapshot[] {
+  const projects = useProjects();
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const settings = useClientSettings(selectProjectGroupingSettings);
+  return buildSidebarProjectSnapshots({
     projects,
-    settings: projectGroupingSettings,
+    settings,
     groupScratchProjects: true,
     primaryEnvironmentId,
     resolveEnvironmentLabel: () => null,
   });
+}
+
+export function ProjectPaneWorkspace({
+  workspaceKey,
+  active = true,
+}: {
+  readonly workspaceKey: string;
+  readonly active?: boolean;
+}) {
+  const gt = useGT();
+  const resolveMessage = useMessages();
+  const resetLabel = gt`Reset workspace`;
+  const newWindowLabel = gt`Open workspace in new window`;
+  const profileEnvironments = useWorkspaceProfiles();
+  const projectGroups = useWorkspaceProjectGroups();
+  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const { isMacosDesktop, isWindowFullscreen } = useDesktopFullscreen();
+  const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
   const layout = useWorkspacePaneStore((state) =>
     selectProjectWorkspaceLayout(state, workspaceKey),
   );

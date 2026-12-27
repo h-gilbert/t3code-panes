@@ -1,13 +1,17 @@
 import { RegistryContext } from "@effect/atom-react";
-import type { EnvironmentShellState } from "@t3tools/client-runtime/state/shell";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  EnvironmentProject,
+  EnvironmentShellState,
+} from "@t3tools/client-runtime/state/shell";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { act, render } from "../../test/render";
-import { useEnvironmentBootstrapComplete, useThreadTitle } from "./entities";
+import { useEnvironmentBootstrapComplete, useProjectsSelector, useThreadTitle } from "./entities";
+import { environmentProjects } from "./projects";
 import { environmentShell } from "./shell";
 import { environmentThreadDetails, environmentThreadShells } from "./threads";
 
@@ -123,5 +127,43 @@ describe("pane bootstrap subscriptions", () => {
     expect(renders).toBe(bootstrappedRenders);
     await act(() => registry.set(shell, EMPTY_SHELL_STATE));
     expect(values).toEqual(Array(9).fill(false));
+  });
+});
+
+describe("pane project subscriptions", () => {
+  it("re-renders for the projects a pane selects, not for the others", async () => {
+    const registry = AtomRegistry.make();
+    using _registry = { [Symbol.dispose]: () => registry.dispose() };
+    const project = (id: string, title: string) =>
+      ({ id: ProjectId.make(id), title }) as EnvironmentProject;
+    const projects = Atom.make<ReadonlyArray<EnvironmentProject>>([
+      project("own", "Own"),
+      project("other", "Other"),
+    ]);
+    using _projects = vi
+      .spyOn(environmentProjects, "projectsAtom", "get")
+      .mockReturnValue(projects as never);
+    let renders = 0;
+    let selected: ReadonlyArray<{ title: string }> = [];
+    function Probe() {
+      // A new object per read, as the machine picker's options are.
+      selected = useProjectsSelector((all) =>
+        all.filter(({ id }) => id === "own").map(({ title }) => ({ title })),
+      );
+      renders += 1;
+      return null;
+    }
+    // Pure atom subscription check; no router context needed.
+    await using _screen = await render(
+      <RegistryContext.Provider value={registry}>
+        <Probe />
+      </RegistryContext.Provider>,
+      { router: false },
+    );
+    const initialRenders = renders;
+    await act(() => registry.set(projects, [project("own", "Own"), project("other", "Renamed")]));
+    expect(renders).toBe(initialRenders);
+    await act(() => registry.set(projects, [project("own", "Renamed own")]));
+    expect(selected).toEqual([{ title: "Renamed own" }]);
   });
 });

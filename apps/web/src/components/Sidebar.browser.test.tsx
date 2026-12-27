@@ -891,6 +891,88 @@ describe("sidebar render isolation", () => {
     await expect.element(row(2)).toHaveAttribute("aria-current", "page");
   });
 
+  it("draws no rows while closed, but still answers thread shortcuts", async () => {
+    // Below this width the sidebar is a sheet with its own open state.
+    await using _viewport = await useDesktopViewport();
+    using stack = new DisposableStack();
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarWorkingShelfEnabled: false });
+    const activeProject = project("active");
+    const threads = ["aa", "ba"].map((activeOrderKey, index) => ({
+      ...threadShell(activeProject.id, index),
+      activeOrderKey,
+    }));
+    const rowKey = (index: number) =>
+      scopedThreadKey(scopeThreadRef(threads[index]!.environmentId, threads[index]!.id));
+    vi.mocked(useProjects).mockReturnValue([activeProject]);
+    vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+    vi.mocked(useThreadRouteTarget).mockReset();
+    vi.mocked(useHandleNewThread).mockReset();
+    stack.defer(() => {
+      vi.mocked(useProjects).mockReset();
+      vi.mocked(useQuietThreadShells).mockReset();
+    });
+    function OpenControl() {
+      const { open, setOpen } = useSidebar();
+      return (
+        <button type="button" onClick={() => setOpen(!open)}>
+          Toggle sidebar
+        </button>
+      );
+    }
+    const root = createRootRoute({
+      component: () => (
+        <SidebarProvider defaultOpen={false}>
+          <OpenControl />
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </SidebarProvider>
+      ),
+    });
+    const router = createRouter({
+      routeTree: root.addChildren([
+        createRoute({ getParentRoute: () => root, path: "/" }),
+        createRoute({ getParentRoute: () => root, path: "/$environmentId/$threadId" }),
+      ]),
+      history: createMemoryHistory({ initialEntries: ["/local/thread-0"] }),
+      disableGlobalCatchBoundary: true,
+    });
+    const rowRenders = vi.mocked(useThreadRunningTerminalIds);
+    rowRenders.mockClear();
+    await using screen = await render(
+      <I18nProvider>
+        <RouterProvider router={router} />
+      </I18nProvider>,
+      {
+        // The shortcuts navigate to real routes.
+        router: false,
+      },
+    );
+    const toggle = screen.getByRole("button", { name: "Toggle sidebar" });
+    const modifier = isMacPlatform(navigator.platform) ? "Meta" : "Control";
+    await userEvent.keyboard(`{${modifier}>}2{/${modifier}}`);
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/local/thread-1"));
+    await userEvent.keyboard(`{${modifier}>}{Shift>}[BracketLeft]{/Shift}{/${modifier}}`);
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/local/thread-0"));
+    expect(rowRenders).not.toHaveBeenCalled();
+
+    await userEvent.click(toggle);
+    const currentRow = () =>
+      screen.container.querySelector<HTMLElement>('[data-sidebar-row][aria-current="page"]')
+        ?.dataset.sidebarRow;
+    await vi.waitFor(() => expect(currentRow()).toBe(rowKey(0)));
+
+    // Closed again, the rows stay as they were until the next opening.
+    await userEvent.click(toggle);
+    rowRenders.mockClear();
+    await userEvent.keyboard(`{${modifier}>}2{/${modifier}}`);
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/local/thread-1"));
+    expect(rowRenders).not.toHaveBeenCalled();
+    expect(currentRow()).toBe(rowKey(0));
+    await userEvent.click(toggle);
+    await vi.waitFor(() => expect(currentRow()).toBe(rowKey(1)));
+  });
+
   it("only re-renders the search results whose highlight changes", async () => {
     // Keep visibility subscriptions fixed while counting highlight-driven renders.
     using _observer = stubGlobal("IntersectionObserver", undefined);

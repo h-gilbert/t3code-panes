@@ -15,6 +15,7 @@ import {
 import { discardComposerDraft } from "../lib/discardComposerDraft";
 import { requestCustomSnooze } from "./customSnoozeDialogStore";
 import { useAtomValue } from "@effect/atom-react";
+import { useShallow } from "zustand/react/shallow";
 import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
@@ -382,6 +383,27 @@ export const sidebarProviderEntriesAtom = Atom.make((get) => {
 
 // Most sidebar renders, such as each environment's reconnect, leave a row's props unchanged.
 const MemoSortableThreadRow = memo(SortableThreadRow);
+
+/**
+ * Keeps the last list it drew while the sidebar is closed, or none before its first opening. The
+ * Sidebar itself must stay mounted for its thread shortcuts, so only the rows can be skipped.
+ */
+const SidebarThreadListGroup = memo(
+  function SidebarThreadListGroup({
+    frozen,
+    children,
+  }: {
+    readonly frozen: boolean;
+    readonly children: ReactNode;
+  }) {
+    return (
+      <SidebarGroup className="flex-1" role="presentation">
+        {frozen ? null : children}
+      </SidebarGroup>
+    );
+  },
+  (_previous, next) => next.frozen,
+);
 
 // Rows call the strategy only while dragging, so between drags one fixed strategy keeps them still.
 const IDLE_SORTING_STRATEGY = () => null;
@@ -1040,7 +1062,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const delegatedUnderParent = useDelegatedUnderParent();
   const router = useRouter();
   // The pane shell's navigation overlay closes through setOpen, so this needs the full context.
-  const { isMobile, setOpen, setOpenMobile } = useSidebar();
+  const { isMobile, state: sidebarState, setOpen, setOpenMobile } = useSidebar();
   const composerRef = useComposerHandleContext();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const confirmThreadDelete = useClientSettings((s) => s.confirmThreadDelete);
@@ -1146,15 +1168,26 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     workspaceActive && typeof locationSearch.workspace === "string"
       ? locationSearch.workspace
       : DEFAULT_WORKSPACE_KEY;
-  const activeWorkspaceLayout = useWorkspacePaneStore((state) =>
-    selectProjectWorkspaceLayout(state, activeWorkspaceKey),
+  const [activeWorkspaceProjectKey, workspaceFocusedPaneTarget] = useWorkspacePaneStore(
+    useShallow((state) => {
+      const { projectKeys, panes, focusedPaneIndex } = selectProjectWorkspaceLayout(
+        state,
+        activeWorkspaceKey,
+      );
+      return [projectKeys[focusedPaneIndex] ?? null, panes[focusedPaneIndex] ?? null] as const;
+    }),
   );
+  const visiblePaneProjectKeys = useWorkspacePaneStore(
+    useShallow((state) => {
+      const { projectKeys, paneCount } = selectProjectWorkspaceLayout(state, activeWorkspaceKey);
+      return projectKeys.slice(0, paneCount);
+    }),
+  );
+  const focusedWorkspacePaneIndex = () =>
+    selectProjectWorkspaceLayout(useWorkspacePaneStore.getState(), activeWorkspaceKey)
+      .focusedPaneIndex;
   const assignWorkspaceThread = useWorkspacePaneStore((state) => state.assignThread);
   const setWorkspacePaneProject = useWorkspacePaneStore((state) => state.setPaneProject);
-  const activeWorkspaceProjectKey =
-    activeWorkspaceLayout.projectKeys[activeWorkspaceLayout.focusedPaneIndex] ?? null;
-  const workspaceFocusedPaneTarget =
-    activeWorkspaceLayout.panes[activeWorkspaceLayout.focusedPaneIndex];
   const workspaceFocusedThreadRef =
     workspaceFocusedPaneTarget && !("draftId" in workspaceFocusedPaneTarget)
       ? workspaceFocusedPaneTarget
@@ -1400,8 +1433,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const scopedProjectKeys = workspaceActive
     ? resolveWorkspaceSidebarProjectKeys(
         projectGroups,
-        activeWorkspaceLayout.projectKeys,
-        activeWorkspaceLayout.paneCount,
+        visiblePaneProjectKeys,
+        visiblePaneProjectKeys.length,
       )
     : resolvedProjectScope.scopedProjectKeys;
   const searchEnvironmentLabels =
@@ -1771,7 +1804,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       if (threadProjectGroup) {
         setWorkspacePaneProject(
           activeWorkspaceKey,
-          activeWorkspaceLayout.focusedPaneIndex,
+          focusedWorkspacePaneIndex(),
           threadProjectGroup.projectKey,
         );
       }
@@ -1856,11 +1889,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const nextProjectKey = value === "all" ? null : value;
     setProjectScopeKeys(nextProjectKey ? [nextProjectKey] : []);
     if (!workspaceActive) return;
-    setWorkspacePaneProject(
-      activeWorkspaceKey,
-      activeWorkspaceLayout.focusedPaneIndex,
-      nextProjectKey,
-    );
+    setWorkspacePaneProject(activeWorkspaceKey, focusedWorkspacePaneIndex(), nextProjectKey);
     setOpen(false);
     setOpenMobile(false);
   });
@@ -2728,15 +2757,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     settledShelfExpanded,
     showEmptyState,
   ].join(":");
+  // A drag or a settle sweep in progress still has to finish on live rows.
+  const listFrozen =
+    !isMobile && sidebarState === "collapsed" && dragState === null && actionSweep === null;
   const previousShelfLayoutKeyRef = useRef(shelfLayoutKey);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records moved rows and updates list motion after each layout-affecting commit
   useLayoutEffect(() => {
+    if (listFrozen) {
+      listMotionRef.current?.suspend();
+      return;
+    }
     shiftGuardRef.current?.update();
     // Expanding a shelf or hiding the empty state shifts offsets even for stationary rows.
     const shelvesUnchanged = previousShelfLayoutKeyRef.current === shelfLayoutKey;
     previousShelfLayoutKeyRef.current = shelfLayoutKey;
     listMotionRef.current?.update(listMotionPass.animate && shelvesUnchanged);
-  }, [listMotionPass, shelfLayoutKey]);
+  }, [listFrozen, listMotionPass, shelfLayoutKey]);
   const handleThreadDragOver = (event: DragOverEvent) => {
     const target = event.over
       ? resolveSidebarDropTarget(sidebarListItems, String(event.active.id), String(event.over.id))
@@ -3979,7 +4015,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           </SidebarGroup>
         }
       >
-        <SidebarGroup className="flex-1" role="presentation">
+        <SidebarThreadListGroup frozen={listFrozen}>
           {showRecentSearches ? (
             <>
               <SidebarRecentSearches
@@ -4306,7 +4342,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         onFileDropDraft={handleFileDrop}
                       />,
                     ];
-                    for (const item of sidebarListItems) {
+                    for (const item of listFrozen ? [] : sidebarListItems) {
                       if (item.kind === "group") {
                         const outline = groupOutlines.get(item.key);
                         if (!outline) continue;
@@ -4606,7 +4642,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               </SidebarSortableContext>
             </DndContext>
           ) : null}
-        </SidebarGroup>
+        </SidebarThreadListGroup>
       </SidebarContent>
       <SidebarChromeFooter isElectron={isElectron} />
     </SidebarFolderDrop>

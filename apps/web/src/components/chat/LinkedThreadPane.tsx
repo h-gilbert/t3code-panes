@@ -45,7 +45,7 @@ function LinkedThreadComposer(props: {
   return (
     <div className="chat-composer-lane flex shrink-0 flex-col gap-1 pt-1.5 pb-4 sm:pt-2 sm:pb-5">
       {props.notice ? <ComposerBannerStack items={[props.notice]} detached /> : null}
-      <ComposerSurface.Shell>
+      <ComposerSurface.Shell docked>
         <ComposerSurface.Host>
           <div className="relative z-10">
             <ReadOnlyComposerBar actions={props.action}>

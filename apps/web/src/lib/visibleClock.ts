@@ -1,20 +1,8 @@
 import type { ClockStore } from "@t3tools/client-runtime/clock";
 
-const cache = new WeakMap<ClockStore<unknown>, WeakMap<Window, ClockStore<unknown>>>();
+import { isWindowVisible, subscribeWindowVisibility } from "./windowVisibility";
 
-// Desktop keeps this page unthrottled while a thread pop-out is open, and an unthrottled
-// page reads as visible even when its window is minimized or hidden.
-let desktopWindowHidden = false;
-const desktopWindowHiddenListeners = new Set<() => void>();
-if (typeof window !== "undefined") {
-  const onHiddenChange = window.desktopBridge?.onWindowHiddenStateChange;
-  if (typeof onHiddenChange === "function") {
-    onHiddenChange((hidden) => {
-      desktopWindowHidden = hidden;
-      for (const listener of desktopWindowHiddenListeners) listener();
-    });
-  }
-}
+const cache = new WeakMap<ClockStore<unknown>, WeakMap<Window, ClockStore<unknown>>>();
 
 /**
  * `clock`, subscribed only while `view`'s document is visible. Browsers only
@@ -33,24 +21,20 @@ export function visibleClock<A>(clock: ClockStore<A>, view: Window): ClockStore<
   const store: ClockStore<A> = {
     getSnapshot: clock.getSnapshot,
     subscribe: (listener) => {
-      const visible = () =>
-        view.document.visibilityState === "visible" &&
-        !(desktopWindowHidden && typeof window !== "undefined" && view === window);
-      let stop = visible() ? clock.subscribe(listener) : undefined;
+      let stop = isWindowVisible(view) ? clock.subscribe(listener) : undefined;
       const sync = () => {
-        if (visible() && stop === undefined) {
+        const visible = isWindowVisible(view);
+        if (visible && stop === undefined) {
           stop = clock.subscribe(listener);
           listener();
-        } else if (!visible() && stop !== undefined) {
+        } else if (!visible && stop !== undefined) {
           stop();
           stop = undefined;
         }
       };
-      view.document.addEventListener("visibilitychange", sync);
-      desktopWindowHiddenListeners.add(sync);
+      const unsubscribe = subscribeWindowVisibility(view, sync);
       return () => {
-        view.document.removeEventListener("visibilitychange", sync);
-        desktopWindowHiddenListeners.delete(sync);
+        unsubscribe();
         stop?.();
       };
     },

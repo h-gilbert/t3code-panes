@@ -40,13 +40,7 @@ import {
 import { useComposerDraftStore, DraftId } from "../../composerDraftStore";
 import { type EnvironmentPresentation, useEnvironmentProviders } from "../../state/environments";
 import { currentClientMetadata } from "../../connection/platform";
-import {
-  readProject,
-  readProjects,
-  subscribeProjects,
-  useProjects,
-  waitForProject,
-} from "../../state/entities";
+import { readProject, readProjects, subscribeProjects, waitForProject } from "../../state/entities";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -155,7 +149,6 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
   const setLogicalProjectDraftThreadId = useComposerDraftStore(
     (store) => store.setLogicalProjectDraftThreadId,
   );
-  const allProjects = useProjects();
   const createProject = useAtomCommand(projectEnvironment.create, { reportFailure: false });
   const cloneRepository = useAtomCommand(sourceControlEnvironment.cloneRepository, {
     reportFailure: false,
@@ -580,14 +573,14 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
     };
     // `triagePrompt` is the prompt the target machine prepared for a triage draft.
     const retarget = async (
-      project: (typeof allProjects)[number],
+      project: ReturnType<typeof readProjects>[number],
       triagePrompt?: string,
     ): Promise<void> => {
       const draft = readSwitchingDraft();
       if (!draft) return;
       const projectRef = scopeProjectRef(target.environmentId, project.id);
       // Use the catalog-backed list: an unpaired machine can still have a cached project snapshot.
-      const findDestination = (projects: typeof allProjects) =>
+      const findDestination = (projects: ReturnType<typeof readProjects>) =>
         projects.find(
           (candidate) =>
             candidate.environmentId === projectRef.environmentId &&
@@ -680,7 +673,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       if (environmentChangeRef.current === request) environmentChangeRef.current = null;
       setBusyEnvironmentChange((busy) => (busy === request ? null : busy));
     };
-    const knownProject = allProjects.find(
+    const knownProject = readProjects().find(
       (project) =>
         project.environmentId === target.environmentId && project.id === target.projectId,
     );

@@ -54,7 +54,7 @@ import {
 } from "~/hooks/useSettings";
 import { reconcilePreviewServerSessions, resetPreviewStateForTests } from "~/previewStateStore";
 import { AppAtomRegistryProvider } from "~/rpc/atomRegistry";
-import { ElectronBrowserHost } from "./ElectronBrowserHost";
+import { ElectronBrowserHost, startElectronBrowserHost } from "./ElectronBrowserHost";
 
 const threadRef = scopeThreadRef(
   EnvironmentId.make("host-webview-order"),
@@ -156,5 +156,56 @@ describe("ElectronBrowserHost", () => {
     const after = webviews();
     expect(after).toHaveLength(2);
     expect(after.every((node, index) => node.isSameNode(before[index]!))).toBe(true);
+  });
+});
+
+describe("annotation theme sync", () => {
+  it("reads the theme once per frame for style changes and never for the title", async () => {
+    using stack = new DisposableStack();
+    const frames: FrameRequestCallback[] = [];
+    using _frames = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((callback) => frames.push(callback));
+    const preview = {
+      setAnnotationTheme: vi.fn().mockResolvedValue(undefined),
+      onPointerEvent: () => () => {},
+      onOpenLink: () => () => {},
+      onTunnelAccessRequest: () => () => {},
+    };
+    const previousBridge = window.desktopBridge;
+    window.desktopBridge = { preview } as never;
+    stack.defer(() => {
+      if (previousBridge === undefined) Reflect.deleteProperty(window, "desktopBridge");
+      else window.desktopBridge = previousBridge;
+    });
+    const title = document.title;
+    const style = document.createElement("style");
+    stack.defer(() => {
+      document.title = title;
+      style.remove();
+    });
+    stack.defer(startElectronBrowserHost());
+    const runFrames = () => {
+      for (const callback of frames.splice(0)) callback(0);
+    };
+    // Mutation records are delivered in a microtask queued before this one.
+    const mutate = async (change: () => void) => {
+      change();
+      await Promise.resolve();
+    };
+    runFrames();
+    expect(preview.setAnnotationTheme).toHaveBeenCalledTimes(1);
+
+    await mutate(() => (document.title = "Working"));
+    await mutate(() => (document.title = "Done"));
+    expect(frames).toHaveLength(0);
+
+    await mutate(() => document.head.append(style));
+    await mutate(() => (style.textContent = ":root { --primary: rgb(1, 2, 3); }"));
+    await mutate(() => document.documentElement.classList.toggle("theme-sync-probe"));
+    await mutate(() => document.documentElement.classList.toggle("theme-sync-probe"));
+    expect(frames).toHaveLength(1);
+    runFrames();
+    expect(preview.setAnnotationTheme).toHaveBeenCalledTimes(2);
   });
 });

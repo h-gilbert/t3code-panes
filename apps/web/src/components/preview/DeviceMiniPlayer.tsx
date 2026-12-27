@@ -15,12 +15,15 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 
 import type { BrowserViewportResizeDirection } from "~/browser/browserViewportLayout";
 import { Button } from "~/components/ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { useOwnerWindow } from "~/lib/ownerWindow";
 import { cn } from "~/lib/utils";
+import { isWindowVisible, subscribeWindowVisibility } from "~/lib/windowVisibility";
 import {
   type PreviewMiniPlayerSize,
   type PreviewMiniPlayerSource,
@@ -93,6 +96,11 @@ export function DeviceMiniPlayer({
   const device = deviceState.devices.find(
     (entry) => entry.hostId === source.hostId && entry.id === source.deviceId,
   );
+  const view = useOwnerWindow();
+  const windowVisible = useSyncExternalStore(
+    (onChange) => subscribeWindowVisibility(view, onChange),
+    () => isWindowVisible(view),
+  );
   const hostLabel =
     deviceState.hosts.find((host) => host.id === source.hostId)?.label ?? gt`Device host`;
   const cornerRadius = (player: PreviewMiniPlayerSize) =>
@@ -122,7 +130,7 @@ export function DeviceMiniPlayer({
             hostId={source.hostId}
             deviceName={device?.name ?? source.name}
             deviceDescription={`${hostLabel} · ${device?.version ?? source.platform}`}
-            visible
+            visible={windowVisible}
             serveSimOnly={
               deviceState.hosts.find((host) => host.id === source.hostId)?.kind === "simlock"
             }

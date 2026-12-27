@@ -261,10 +261,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     );
   --color-zinc-25: oklch(99.2% 0 0);
   --animate-skeleton: skeleton 2.4s infinite;
-  /* Duty-cycled indicator animations: long holds with stepped ramps, so the
-     compositor updates discrete frames instead of every vsync. */
-  --animate-status-pulse: status-pulse 2s infinite;
-  --animate-status-ping: status-ping 2s infinite;
+  /* The ripple under an agent's click plays once; indicators that loop use visible-animate-*. */
+  --animate-click-ping: status-ping 2s forwards;
   /* Stash pulses hold a highlight for 1.2s; the row then eases back over 200ms, the count snaps.
      The row alternates two identical keyframes so each stash restarts it without a remount. */
   --animate-stash-pulse-row: stash-pulse-row 1400ms;
@@ -373,21 +371,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     from,
     85.7% {
       color: var(--color-primary);
-    }
-  }
-  @keyframes status-pulse {
-    0%,
-    40% {
-      opacity: 1;
-      animation-timing-function: steps(6);
-    }
-    50%,
-    90% {
-      opacity: 0.5;
-      animation-timing-function: steps(6);
-    }
-    100% {
-      opacity: 1;
     }
   }
   @keyframes step-in {
@@ -723,10 +706,37 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
+/* Looping indicators. observeVisibleAnimation steps them by moving the delay of a paused
+   animation; a running one makes Chromium draw on every vsync, whatever its steps(). */
 @utility visible-animate-spin {
   animation: var(--animate-spin);
-  animation-play-state: var(--visible-animation-state, paused);
+  animation-play-state: paused;
+  animation-delay: var(--visible-animation-delay, 0s);
   will-change: var(--visible-animation-will-change, auto);
+}
+
+@keyframes status-pulse {
+  0%,
+  40% {
+    opacity: 1;
+  }
+  50%,
+  90% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@utility visible-animate-status-pulse {
+  animation: status-pulse 2s infinite paused;
+  animation-delay: var(--visible-animation-delay, 0s);
+}
+
+@utility visible-animate-status-ping {
+  animation: status-ping 2s infinite paused;
+  animation-delay: var(--visible-animation-delay, 0s);
 }
 
 @keyframes live-activity-focus {
@@ -777,8 +787,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     transparent 100%
   );
   mask-repeat: no-repeat;
-  animation: live-activity-focus 2.2s steps(30) infinite;
-  animation-play-state: var(--visible-animation-state, paused);
+  animation: live-activity-focus 2.2s linear infinite paused;
+  animation-delay: var(--visible-animation-delay, 0s);
   will-change: var(--visible-animation-will-change, auto);
 
   @media (prefers-reduced-motion: reduce), (forced-colors: active) {
@@ -790,8 +800,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 
 @utility live-activity-focus-counter {
   width: 100%;
-  animation: live-activity-focus-counter 2.2s steps(30) infinite;
-  animation-play-state: var(--visible-animation-state, paused);
+  animation: live-activity-focus-counter 2.2s linear infinite paused;
+  animation-delay: var(--visible-animation-delay, 0s);
   will-change: var(--visible-animation-will-change, auto);
 
   @media (prefers-reduced-motion: reduce), (forced-colors: active) {

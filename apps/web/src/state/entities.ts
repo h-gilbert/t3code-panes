@@ -126,6 +126,16 @@ export function useProjects(): ReadonlyArray<EnvironmentProject> {
   return useAtomValue(environmentProjects.projectsAtom);
 }
 
+/** What `select` derives from the projects, re-rendering only when that changes in value. */
+export function useProjectsSelector<A>(
+  select: (projects: ReadonlyArray<EnvironmentProject>) => A,
+): A {
+  const selectedAtom = Atom.make((get) => select(get(environmentProjects.projectsAtom))).pipe(
+    Atom.withEquality<A>(Equal.equals),
+  );
+  return useAtomValue(selectedAtom);
+}
+
 /**
  * Providers and host pressure are left out; read them with `useEnvironmentProviders()` and
  * `environmentHostPressureAtom`.

@@ -79,9 +79,27 @@ function hostedBrowserSessions(
   );
 }
 
+function isStylesheetNode(node: Node | null): boolean {
+  return (
+    node instanceof HTMLStyleElement ||
+    (node instanceof HTMLLinkElement && node.relList.contains("stylesheet"))
+  );
+}
+
+// The head also holds the title, which changes with every thread status and carries no theme.
+function changesStylesheets({ target, addedNodes, removedNodes }: MutationRecord): boolean {
+  return (
+    isStylesheetNode(target) ||
+    isStylesheetNode(target.parentNode) ||
+    [...addedNodes, ...removedNodes].some(isStylesheetNode)
+  );
+}
+
 function startAnnotationThemeSync(preview: DesktopPreviewBridge): () => void {
   let lastSerializedTheme = "";
+  let frameId: number | null = null;
   const syncTheme = () => {
+    frameId = null;
     const theme = readPreviewAnnotationTheme();
     const serializedTheme = JSON.stringify(theme);
     if (serializedTheme === lastSerializedTheme) return;
@@ -90,21 +108,26 @@ function startAnnotationThemeSync(preview: DesktopPreviewBridge): () => void {
       lastSerializedTheme = "";
     });
   };
+  const scheduleSync = () => {
+    frameId ??= window.requestAnimationFrame(syncTheme);
+  };
   // App services start before the first paint, when the theme styles may not be applied yet.
-  const frameId = window.requestAnimationFrame(syncTheme);
-  const observer = new MutationObserver(syncTheme);
+  scheduleSync();
+  const observer = new MutationObserver(scheduleSync);
   observer.observe(document.documentElement, {
     attributes: true,
     attributeFilter: ["class", "style"],
   });
-  const headObserver = new MutationObserver(syncTheme);
+  const headObserver = new MutationObserver((records) => {
+    if (records.some(changesStylesheets)) scheduleSync();
+  });
   headObserver.observe(document.head, {
     childList: true,
     subtree: true,
     characterData: true,
   });
   return () => {
-    window.cancelAnimationFrame(frameId);
+    if (frameId !== null) window.cancelAnimationFrame(frameId);
     observer.disconnect();
     headObserver.disconnect();
   };

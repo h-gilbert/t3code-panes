@@ -1,7 +1,7 @@
 import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
 import { showDevicePreview } from "./preview/showDevicePreview";
 import { showBrowserInset } from "./preview/showBrowserInset";
-import { useProjects } from "../state/entities";
+import { useProjectsSelector } from "../state/entities";
 import { prepareRevertedMessageAttachments } from "./ChatView.logic";
 import { Button } from "./ui/button";
 import { useWorkspacePaneHeader } from "../workspacePaneNavigation";
@@ -1618,17 +1618,26 @@ export const ChatViewContent = memo(function ChatViewContent(props: ChatViewProp
     activeProjectIsScratch && draftId !== null,
   );
   const hasMultipleEnvironments = logicalProjectEnvironments.length > 1;
-  const projects = useProjects();
+  const compactRunOnProjects = useProjectsSelector((projects) => {
+    if (!activeProject) return [];
+    const canonicalKey = activeProject.repositoryIdentity?.canonicalKey ?? null;
+    return environments.flatMap(({ environmentId }) => {
+      const project = projects.find(
+        (candidate) =>
+          candidate.environmentId === environmentId &&
+          (candidate.id === activeProject.id ||
+            (canonicalKey !== null && candidate.repositoryIdentity?.canonicalKey === canonicalKey)),
+      );
+      return project ? [{ environmentId, id: project.id }] : [];
+    });
+  });
   const compactRunOnEnvironments = (() => {
     if (!activeProject) return [];
     const canonicalKey = activeProject.repositoryIdentity?.canonicalKey ?? null;
     return environments
       .flatMap((environment) => {
-        const matchingProject = projects.find(
-          (project) =>
-            project.environmentId === environment.environmentId &&
-            (project.id === activeProject.id ||
-              (canonicalKey !== null && project.repositoryIdentity?.canonicalKey === canonicalKey)),
+        const matchingProject = compactRunOnProjects.find(
+          (project) => project.environmentId === environment.environmentId,
         );
         const isActiveEnvironment = environment.environmentId === activeThread?.environmentId;
         if (
@@ -4744,7 +4753,10 @@ export const ChatViewContent = memo(function ChatViewContent(props: ChatViewProp
                       onOpenThread={onOpenRelatedThreadStable}
                     />
                     <div className="relative">
-                      <ComposerSurface.Shell contextRow={showComposerContextStrip}>
+                      <ComposerSurface.Shell
+                        contextRow={showComposerContextStrip}
+                        docked={!isDraftHeroState}
+                      >
                         <ComposerSurface.Host
                           inert={queuedRunEdit.isSaving}
                           aria-busy={queuedRunEdit.isSaving}

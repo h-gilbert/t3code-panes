@@ -202,6 +202,10 @@ on the send button (`ComposerPrimaryActions`).
 
 ## Other custom behavior
 
+- Many panes share one window, so per-pane costs multiply. Keep looping indicators on the shared
+  timer in `visibleAnimation.ts` instead of running CSS animations, docked composers without a
+  backdrop blur, and focus or drag changes from re-rendering unaffected panes. The closed sidebar
+  skips its rows but stays mounted, because it owns the thread shortcuts.
 - Preserve pane workspaces, independent window restoration, pane drag-to-swap and drag-out tear-off
   into new workspace windows (without spawning auxiliary windows during drag so macOS fullscreen
   spaces stay intact, and with draft handoff), thread settlement, and multi-environment selection

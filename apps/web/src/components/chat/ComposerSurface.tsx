@@ -4,9 +4,14 @@ import { cn } from "~/lib/utils";
 
 function Shell({
   contextRow = false,
+  docked = false,
   className,
   ...props
-}: ComponentProps<"div"> & { contextRow?: boolean }) {
+}: ComponentProps<"div"> & {
+  contextRow?: boolean;
+  /** Sits below the content instead of over it: nothing to blur, so no backdrop pass to pay for. */
+  docked?: boolean;
+}) {
   return (
     <div
       data-slot="composer-shell"
@@ -23,6 +28,7 @@ function Shell({
         "has-data-[composer-banner-surface=attached]:before:hidden",
         // With a context row below, the card paints its own glass (see Host) so the row stays bare.
         "data-context-row:before:hidden",
+        docked && "[--glass-backdrop-filter:none]",
         className,
       )}
       {...props}

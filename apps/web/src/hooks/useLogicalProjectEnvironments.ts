@@ -9,7 +9,7 @@ import {
   deriveLogicalProjectKeyFromSettings,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
-import { useProjects } from "../state/entities";
+import { useProjectsSelector } from "../state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
 import { useClientSettings } from "./useSettings";
 
@@ -18,9 +18,28 @@ export function useLogicalProjectEnvironments(
   scratchDraft: boolean,
 ): readonly EnvironmentOption[] {
   const { environments } = useEnvironments();
-  const allProjects = useProjects();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
+  const projectRefs = useProjectsSelector((projects) => {
+    if (scratchDraft) {
+      return environments.flatMap(({ environmentId, connection, serverConfig }) => {
+        const scratchRoot = availableScratchWorkspaceRoot(connection.phase, serverConfig);
+        const project = projects.find(
+          (p) => p.environmentId === environmentId && isScratchProject(p, scratchRoot),
+        );
+        return project ? [{ environmentId, id: project.id }] : [];
+      });
+    }
+    if (!activeProject) return [];
+    const logicalKey = deriveLogicalProjectKeyFromSettings(activeProject, projectGroupingSettings);
+    const seen = new Set<EnvironmentId>();
+    return projects.flatMap((p) => {
+      if (seen.has(p.environmentId)) return [];
+      if (deriveLogicalProjectKeyFromSettings(p, projectGroupingSettings) !== logicalKey) return [];
+      seen.add(p.environmentId);
+      return [{ environmentId: p.environmentId, id: p.id }];
+    });
+  });
 
   if (!activeProject && !scratchDraft) return [];
   const environmentById = new Map(
@@ -52,10 +71,7 @@ export function useLogicalProjectEnvironments(
       const scratchProject =
         environment.environmentId === activeProject?.environmentId
           ? activeProject
-          : allProjects.find(
-              (p) =>
-                p.environmentId === environment.environmentId && isScratchProject(p, scratchRoot),
-            );
+          : projectRefs.find((ref) => ref.environmentId === environment.environmentId);
       pushEnvironment(
         environment.environmentId,
         scratchProject?.id ?? null,
@@ -66,15 +82,8 @@ export function useLogicalProjectEnvironments(
             : undefined,
       );
     }
-  } else if (activeProject) {
-    const logicalKey = deriveLogicalProjectKeyFromSettings(activeProject, projectGroupingSettings);
-    const seen = new Set<string>();
-    for (const p of allProjects) {
-      if (seen.has(p.environmentId)) continue;
-      if (deriveLogicalProjectKeyFromSettings(p, projectGroupingSettings) !== logicalKey) continue;
-      seen.add(p.environmentId);
-      pushEnvironment(p.environmentId, p.id);
-    }
+  } else {
+    for (const ref of projectRefs) pushEnvironment(ref.environmentId, ref.id);
   }
   envs.sort((a, b) => {
     const aPinned = a.pinned === true;

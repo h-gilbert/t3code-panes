@@ -26,8 +26,8 @@ import { deviceStreamScreenAtom } from "../device/deviceStreamScreen";
 import { ThreadPreviewMiniPlayer } from "./ThreadPreviewMiniPlayer";
 
 vi.mock(import("../device/DeviceStreamView"), () => ({
-  DeviceStreamView: (({ viewId }: { viewId: string }) => (
-    <div data-testid="stream" data-view-id={viewId} />
+  DeviceStreamView: (({ viewId, visible }: { viewId: string; visible: boolean }) => (
+    <div data-testid="stream" data-view-id={viewId} data-visible={visible} />
   )) as never,
 }));
 
@@ -127,6 +127,36 @@ it("holds the floating frame through a source change and stops on interruption",
   await act(() => window.dispatchEvent(new Event("blur")));
   await point(handle("west"), "pointermove", landscape.left - 100, landscape.top + 10, 1);
   expect(rect()).toEqual(landscape);
+});
+
+it("stops the device stream while the window is hidden", async () => {
+  using _state = vi
+    .spyOn(deviceEnvironment, "state")
+    .mockReturnValue(Atom.make<AsyncResult.AsyncResult<DeviceServiceState>>(AsyncResult.initial()));
+  const store = usePreviewMiniPlayerStore.getState();
+  using _store = { [Symbol.dispose]: () => store.removeThread(threadRef) };
+  let visibility: DocumentVisibilityState = "visible";
+  using _visibility = vi
+    .spyOn(document, "visibilityState", "get")
+    .mockImplementation(() => visibility);
+  const show = (next: DocumentVisibilityState) =>
+    act(() => {
+      visibility = next;
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  store.open(threadRef, phone);
+  await using screen = await render(
+    <RegistryContext.Provider value={appAtomRegistry}>
+      <Harness />
+    </RegistryContext.Provider>,
+  );
+  const stream = page.elementLocator(document.body).getByTestId("stream");
+  await expect.element(stream).toHaveAttribute("data-visible", "true");
+  await show("hidden");
+  await expect.element(stream).toHaveAttribute("data-visible", "false");
+  await show("visible");
+  await expect.element(stream).toHaveAttribute("data-visible", "true");
+  await screen.unmount();
 });
 
 it("resizes the inset device from the pane's top-right corner", async () => {
