@@ -34,6 +34,11 @@ vi.mock("electron", async (importOriginal) => ({
       },
     ]),
     getDisplayMatching: vi.fn(() => ({ workAreaSize: { width: 1024, height: 1040 } })),
+    getCursorScreenPoint: vi.fn(() => ({ x: 960, y: 540 })),
+    getDisplayNearestPoint: vi.fn(() => ({
+      bounds: { x: 0, y: 0, width: 1920, height: 1080 },
+      workArea: { x: 0, y: 25, width: 1920, height: 1055 },
+    })),
   },
 }));
 
@@ -141,6 +146,7 @@ function makeFakeBrowserWindow() {
 
   const window = {
     close: vi.fn(),
+    destroy: vi.fn(),
     focus: vi.fn(),
     getBackgroundColor: vi.fn(() => "#000000"),
     getBounds: vi.fn(() => ({ x: 0, y: 0, width: 1100, height: 780 })),
@@ -165,15 +171,20 @@ function makeFakeBrowserWindow() {
     }),
     off: vi.fn(),
     restore: vi.fn(),
+    setAlwaysOnTop: vi.fn(),
     setBackgroundColor: vi.fn(),
     setAutoHideCursor: vi.fn(),
     setBounds: vi.fn(),
     setFullScreen: vi.fn(),
+    setIgnoreMouseEvents: vi.fn(),
     setOpacity: vi.fn(),
+    setPosition: vi.fn(),
     setTitle: vi.fn(),
     setTitleBarOverlay: vi.fn(),
+    setVisibleOnAllWorkspaces: vi.fn(),
     setWindowButtonPosition: vi.fn(),
     show: vi.fn(),
+    showInactive: vi.fn(),
     unmaximize: vi.fn(),
     webContents,
   };
@@ -183,6 +194,7 @@ function makeFakeBrowserWindow() {
     getBounds: window.getBounds,
     getNormalBounds: window.getNormalBounds,
     close: window.close,
+    destroy: window.destroy,
     hide: window.hide,
     isDestroyed: window.isDestroyed,
     isFullScreen: window.isFullScreen,
@@ -192,7 +204,12 @@ function makeFakeBrowserWindow() {
     maximize: window.maximize,
     on: window.on,
     once: window.once,
+    setAlwaysOnTop: window.setAlwaysOnTop,
     setBounds: window.setBounds,
+    setIgnoreMouseEvents: window.setIgnoreMouseEvents,
+    setPosition: window.setPosition,
+    setVisibleOnAllWorkspaces: window.setVisibleOnAllWorkspaces,
+    showInactive: window.showInactive,
     unmaximize: window.unmaximize,
     openDevTools: webContents.openDevTools,
     reload: webContents.reload,
@@ -2845,6 +2862,161 @@ describe("DesktopWindow", () => {
         }).pipe(
           Effect.provide(layer),
           Effect.ensuring(Effect.sync(() => getAllDisplays.mockReset())),
+        );
+      }),
+  );
+
+  it("places a detached workspace window at the drop cursor and clamps it inside a secondary monitor", () => {
+    const secondaryWorkArea = { x: -1920, y: 25, width: 1920, height: 1055 };
+    assert.deepEqual(
+      DesktopWindow.resolveDetachedWorkspaceWindowBounds({
+        cursor: { x: -1000, y: 300 },
+        workArea: secondaryWorkArea,
+        preferredSize: { width: 900, height: 700 },
+      }),
+      { x: -1450, y: 256, width: 900, height: 700 },
+    );
+
+    // Near the bottom-right corner of the monitor, keep the entire window on screen.
+    assert.deepEqual(
+      DesktopWindow.resolveDetachedWorkspaceWindowBounds({
+        cursor: { x: -20, y: 1050 },
+        workArea: secondaryWorkArea,
+        preferredSize: { width: 900, height: 700 },
+      }),
+      { x: -900, y: 380, width: 900, height: 700 },
+    );
+  });
+
+  it.effect(
+    "opens a detached workspace window on the display under the cursor and tears down drag preview",
+    () =>
+      Effect.gen(function* () {
+        const createdOptions: Array<{
+          options: Electron.BrowserWindowConstructorOptions;
+          auxiliary: boolean;
+        }> = [];
+        const createdWindows: ReturnType<typeof makeFakeBrowserWindow>[] = [];
+        const secondaryBounds = { x: 1920, y: 0, width: 2560, height: 1440 };
+        const secondaryWorkArea = { x: 1920, y: 25, width: 2560, height: 1415 };
+
+        const getAllDisplays = vi.mocked(Electron.screen.getAllDisplays);
+        const getCursorScreenPoint = vi.mocked(Electron.screen.getCursorScreenPoint);
+        const getDisplayNearestPoint = vi.mocked(Electron.screen.getDisplayNearestPoint);
+        getAllDisplays.mockReturnValue([
+          { bounds: { x: 0, y: 0, width: 1920, height: 1080 } },
+          { bounds: secondaryBounds },
+        ] as unknown as Electron.Display[]);
+        getCursorScreenPoint.mockReturnValue({ x: 3000, y: 400 });
+        getDisplayNearestPoint.mockReturnValue({
+          bounds: secondaryBounds,
+          workArea: secondaryWorkArea,
+        } as unknown as Electron.Display);
+
+        const layerElectronWindow = Layer.mock(ElectronWindow.ElectronWindow)({
+          create: (options, behavior) =>
+            Effect.sync(() => {
+              const fake = makeFakeBrowserWindow();
+              createdOptions.push({ options, auxiliary: behavior?.auxiliary === true });
+              createdWindows.push(fake);
+              return fake.window;
+            }),
+          main: Effect.succeedNone,
+          currentMainOrFirst: Effect.succeedNone,
+          focusedMainOrFirst: Effect.succeedNone,
+          setMain: () => Effect.void,
+          clearMain: () => Effect.void,
+          reveal: () => Effect.void,
+          sendAll: () => Effect.void,
+          destroyAll: Effect.void,
+        });
+
+        const layer = DesktopWindow.layer.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              layerDesktopEnvironment,
+              DesktopState.layer,
+              layerDesktopAssets,
+              Layer.mock(DesktopAppSettings.DesktopAppSettings)({
+                get: Effect.succeed(DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS),
+                getPreferences: Effect.succeed(DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS),
+                load: Effect.succeed(DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS),
+                setMainWindowBounds: () =>
+                  Effect.succeed({
+                    settings: DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS,
+                    changed: false,
+                  }),
+              }),
+              layerDesktopClientSettings,
+              layerElectronApp,
+              layerElectronMenu,
+              Layer.mock(ElectronShell.ElectronShell)({}),
+              Layer.mock(ElectronTheme.ElectronTheme)({
+                shouldUseDarkColors: Effect.succeed(true),
+              }),
+              layerElectronWindow,
+              Layer.mock(ElectronPowerMonitor.ElectronPowerMonitor)({
+                onSimpleEvent: () => Effect.void,
+              }),
+              Layer.mock(PreviewManager.PreviewManager)({
+                getBrowserSession: () => Effect.void as never,
+                addHostWindow: () => Effect.void,
+                isBrowserPartition: () => false,
+                prepareWebview: () => Effect.void,
+                reapplyZoom: () => Effect.void,
+              }),
+              Layer.mock(PreviewPasskeys.PreviewPasskeys)({
+                bridgeEnabled: false,
+                installSessionHandlers: () => {},
+                attachGuest: () => () => {},
+              }),
+              Layer.mock(DesktopPrimaryPaste.DesktopPrimaryPaste)({ enabled: true }),
+              Layer.mock(DesktopRendererHistory.DesktopRendererHistory)({
+                register: () => Effect.void,
+              }),
+              DesktopWindowSession.layerTest(),
+            ),
+          ),
+        );
+
+        return yield* Effect.gen(function* () {
+          const desktopWindow = yield* DesktopWindow.DesktopWindow;
+          yield* desktopWindow.updatePaneDragPreview({
+            visible: true,
+            projectName: "t3code-panes",
+            title: "Drag me",
+          });
+          assert.equal(createdOptions.length, 1);
+          assert.equal(createdOptions[0]?.auxiliary, true);
+          assert.equal(createdOptions[0]?.options.focusable, false);
+          assert.equal(createdWindows[0]?.setIgnoreMouseEvents.mock.calls.length, 1);
+
+          yield* desktopWindow.openWorkspaceWindow({
+            workspaceId: "detached-pane-1",
+            positionAtCursor: true,
+            preferredSize: { width: 960, height: 720 },
+          });
+
+          // Opening the detached window destroys the floating drag preview.
+          assert.equal(createdWindows[0]?.destroy.mock.calls.length, 1);
+          assert.equal(createdOptions.length, 2);
+          assert.equal(createdOptions[1]?.auxiliary, false);
+          assert.equal(createdOptions[1]?.options.x, 2520);
+          assert.equal(createdOptions[1]?.options.y, 356);
+          assert.equal(createdOptions[1]?.options.width, 960);
+          assert.equal(createdOptions[1]?.options.height, 720);
+          assert.deepEqual(createdWindows[1]?.loadURL.mock.calls, [
+            ["t3code-dev://app/?browserCapture=delegated#/workspace?workspace=detached-pane-1"],
+          ]);
+        }).pipe(
+          Effect.provide(layer),
+          Effect.ensuring(
+            Effect.sync(() => {
+              getAllDisplays.mockReset();
+              getCursorScreenPoint.mockReset();
+              getDisplayNearestPoint.mockReset();
+            }),
+          ),
         );
       }),
   );

@@ -16,7 +16,11 @@ import * as Electron from "electron";
 import * as NodeCrypto from "node:crypto";
 import { msg } from "gt-i18n";
 
-import type { DesktopSnapShotEvent } from "@t3tools/contracts/ipc";
+import type {
+  DesktopOpenWorkspaceWindowInput,
+  DesktopPaneDragPreviewInput,
+  DesktopSnapShotEvent,
+} from "@t3tools/contracts/ipc";
 import type { DatabaseMigrationProgress } from "@t3tools/contracts/server";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 
@@ -74,8 +78,9 @@ import {
 
 const DEFAULT_MAIN_WORKSPACE_ID = "main";
 import { holdBackgroundThrottlingOff } from "./backgroundThrottling.ts";
-import { renderHtml } from "../DesktopHtml.ts";
+import { escapeHtml, renderHtml } from "../DesktopHtml.ts";
 import connectingTemplate from "./connecting.html?raw";
+import paneDragPreviewTemplate from "./paneDragPreview.html?raw";
 
 const WINDOWS_TITLEBAR_HEIGHT = 40;
 
@@ -163,6 +168,10 @@ export class DesktopWindow extends Context.Service<
   {
     readonly createMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
     readonly createWorkspaceWindow: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
+    readonly openWorkspaceWindow: (
+      input: DesktopOpenWorkspaceWindowInput,
+    ) => Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
+    readonly updatePaneDragPreview: (input: DesktopPaneDragPreviewInput) => Effect.Effect<void>;
     readonly ensureMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
     readonly revealOrCreateMain: Effect.Effect<Electron.BrowserWindow, DesktopWindowError>;
     readonly activate: Effect.Effect<void, DesktopWindowError>;
@@ -297,6 +306,88 @@ type WindowState = {
   readonly bounds: DesktopAppSettings.DesktopWindowBounds;
   readonly isMaximized: boolean;
 };
+
+const PANE_DRAG_PREVIEW_SIZE = { width: 320, height: 176 } as const;
+const DETACHED_WORKSPACE_MIN_SIZE = { width: 820, height: 640 } as const;
+const PANE_DRAG_PREVIEW_POLL_INTERVAL_MS = 16;
+
+export function resolveDetachedWorkspaceWindowBounds(input: {
+  readonly cursor: { readonly x: number; readonly y: number };
+  readonly workArea: DisplayBounds;
+  readonly preferredSize?: { readonly width: number; readonly height: number } | undefined;
+}): DesktopAppSettings.DesktopWindowBounds {
+  const preferredWidth =
+    input.preferredSize !== undefined && Number.isFinite(input.preferredSize.width)
+      ? Math.round(input.preferredSize.width)
+      : DesktopAppSettings.DEFAULT_MAIN_WINDOW_SIZE.width;
+  const preferredHeight =
+    input.preferredSize !== undefined && Number.isFinite(input.preferredSize.height)
+      ? Math.round(input.preferredSize.height)
+      : DesktopAppSettings.DEFAULT_MAIN_WINDOW_SIZE.height;
+  const width = Math.max(
+    Math.min(DesktopAppSettings.MIN_MAIN_WINDOW_SIZE.width, input.workArea.width),
+    Math.min(input.workArea.width, Math.max(DETACHED_WORKSPACE_MIN_SIZE.width, preferredWidth)),
+  );
+  const height = Math.max(
+    Math.min(DesktopAppSettings.MIN_MAIN_WINDOW_SIZE.height, input.workArea.height),
+    Math.min(input.workArea.height, Math.max(DETACHED_WORKSPACE_MIN_SIZE.height, preferredHeight)),
+  );
+  const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+  const x = clamp(
+    Math.round(input.cursor.x - width / 2),
+    input.workArea.x,
+    input.workArea.x + Math.max(0, input.workArea.width - width),
+  );
+  // Align the top bar / pane header roughly with the drop cursor, like tearing off a browser tab.
+  const y = clamp(
+    Math.round(input.cursor.y - 44),
+    input.workArea.y,
+    input.workArea.y + Math.max(0, input.workArea.height - height),
+  );
+  return { x, y, width, height };
+}
+
+function resolvePaneDragPreviewPosition(cursor: { readonly x: number; readonly y: number }): {
+  readonly x: number;
+  readonly y: number;
+} {
+  return {
+    x: Math.round(cursor.x - PANE_DRAG_PREVIEW_SIZE.width / 2),
+    // 14px outer shadow padding + 15px half header height puts the cursor on the preview header.
+    y: Math.round(cursor.y - 29),
+  };
+}
+
+function buildPaneDragPreviewDataUrl(input: {
+  readonly shouldUseDarkColors: boolean;
+  readonly projectName: string | null;
+  readonly title: string;
+}): string {
+  const dark = input.shouldUseDarkColors;
+  const projectName = input.projectName?.trim() ?? "";
+  const title = input.title.trim();
+  const headerLabel =
+    projectName.length > 0 && title.length > 0
+      ? `<span class="project">${escapeHtml(projectName)}</span><span class="sep">/</span><span class="title">${escapeHtml(title)}</span>`
+      : projectName.length > 0
+        ? `<span class="project">${escapeHtml(projectName)}</span>`
+        : `<span class="title">${escapeHtml(title || m(msg("New window")))}</span>`;
+  const html = renderHtml(paneDragPreviewTemplate, {
+    border: dark ? "rgba(255,255,255,0.16)" : "rgba(15,23,42,0.14)",
+    surface: dark ? "rgba(24,24,27,0.92)" : "rgba(255,255,255,0.94)",
+    headerBg: dark ? "rgba(39,39,42,0.9)" : "rgba(248,250,252,0.95)",
+    shadow: dark ? "rgba(0,0,0,0.68)" : "rgba(15,23,42,0.28)",
+    foreground: dark ? "#f4f4f5" : "#0f172a",
+    muted: dark ? "#a1a1aa" : "#64748b",
+    dot: dark ? "rgba(255,255,255,0.22)" : "rgba(15,23,42,0.16)",
+    accentBorder: dark ? "rgba(96,165,250,0.4)" : "rgba(37,99,235,0.28)",
+    accentBg: dark ? "rgba(59,130,246,0.18)" : "rgba(37,99,235,0.1)",
+    accentFg: dark ? "#bfdbfe" : "#1d4ed8",
+    headerLabel,
+    hint: escapeHtml(m(msg("Open in new window"))),
+  });
+  return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+}
 
 export function resolveInitialMainWindowBounds(
   persistedBounds: DesktopAppSettings.DesktopWindowBounds | null,
@@ -589,6 +680,67 @@ export const make = Effect.gen(function* () {
   const threadPopouts = new Map<string, Electron.BrowserWindow>();
   // The theme as of the last sync, for the title bar of a pop-out opened after it.
   let shouldUseDarkColors = false;
+  let paneDragPreviewWindow: Electron.BrowserWindow | null = null;
+  let paneDragPreviewFiber: Fiber.Fiber<void, never> | undefined;
+  let paneDragPreviewUrl: string | null = null;
+  let paneDragPreviewVisible = false;
+
+  const stopPaneDragPreviewTracking = () => {
+    if (paneDragPreviewFiber === undefined) return;
+    const fiber = paneDragPreviewFiber;
+    paneDragPreviewFiber = undefined;
+    runFork(Fiber.interrupt(fiber));
+  };
+
+  const hidePaneDragPreview = () => {
+    paneDragPreviewVisible = false;
+    stopPaneDragPreviewTracking();
+    if (paneDragPreviewWindow !== null && !paneDragPreviewWindow.isDestroyed()) {
+      paneDragPreviewWindow.hide();
+    }
+  };
+
+  const destroyPaneDragPreview = () => {
+    paneDragPreviewVisible = false;
+    stopPaneDragPreviewTracking();
+    const preview = paneDragPreviewWindow;
+    paneDragPreviewWindow = null;
+    paneDragPreviewUrl = null;
+    if (preview !== null && !preview.isDestroyed()) {
+      preview.destroy();
+    }
+  };
+
+  const startPaneDragPreviewTracking = () => {
+    if (paneDragPreviewFiber !== undefined) return;
+    let lastX: number | undefined;
+    let lastY: number | undefined;
+    paneDragPreviewFiber = runFork(
+      Effect.sync(() => {
+        if (
+          !paneDragPreviewVisible ||
+          paneDragPreviewWindow === null ||
+          paneDragPreviewWindow.isDestroyed()
+        ) {
+          stopPaneDragPreviewTracking();
+          return;
+        }
+        try {
+          const pos = resolvePaneDragPreviewPosition(Electron.screen.getCursorScreenPoint());
+          if (pos.x !== lastX || pos.y !== lastY) {
+            lastX = pos.x;
+            lastY = pos.y;
+            paneDragPreviewWindow.setPosition(pos.x, pos.y);
+          }
+        } catch {
+          // Headless test environments without a live Electron.screen can skip tracking.
+        }
+      }).pipe(
+        Effect.repeat(Schedule.spaced(`${PANE_DRAG_PREVIEW_POLL_INTERVAL_MS} millis`)),
+        Effect.asVoid,
+      ),
+    );
+  };
 
   const dismissConnectingSplash = Effect.gen(function* () {
     const splash = yield* Ref.getAndSet(splashWindowRef, Option.none());
@@ -717,9 +869,7 @@ export const make = Effect.gen(function* () {
     let boundsPersistenceEnabled = persistedBounds === null || restoredPersistedBounds;
     const readPersistableState = makeWindowStateReader(
       window,
-      restoredPersistedBounds
-        ? { bounds: persistedBounds, isMaximized: persistedSettings.mainWindowMaximized }
-        : null,
+      restoredPersistedBounds ? { bounds: persistedBounds, isMaximized: persistedMaximized } : null,
     );
     const fallbackWindowBounds = boundsPersistenceEnabled
       ? null
@@ -1530,6 +1680,9 @@ export const make = Effect.gen(function* () {
         detachRemoteRequestHeaders();
       }
       windowBoundsFlushes.delete(input.workspaceId);
+      if (windowBoundsFlushes.size === 0) {
+        destroyPaneDragPreview();
+      }
       void runPromise(
         Effect.gen(function* () {
           if (registrationFiber !== undefined) {
@@ -1602,6 +1755,149 @@ export const make = Effect.gen(function* () {
     if (Option.isSome(window)) yield* logWindowInfo("workspace window created");
     return window;
   }).pipe(Effect.withSpan("desktop.window.createWorkspaceWindow"));
+
+  const openWorkspaceWindow = Effect.fn("desktop.window.openWorkspaceWindow")(function* (
+    input: DesktopOpenWorkspaceWindowInput,
+  ): Effect.fn.Return<Electron.BrowserWindow, DesktopWindowError> {
+    destroyPaneDragPreview();
+    const workspaceId = input.workspaceId.trim() || NodeCrypto.randomUUID();
+    const resolvedBounds = yield* Effect.sync((): DesktopAppSettings.DesktopWindowBounds | null => {
+      if (input.positionAtCursor === true) {
+        try {
+          const cursor = Electron.screen.getCursorScreenPoint();
+          const display = Electron.screen.getDisplayNearestPoint(cursor);
+          return resolveDetachedWorkspaceWindowBounds({
+            cursor,
+            workArea: display.workArea,
+            preferredSize: input.preferredSize,
+          });
+        } catch {
+          return null;
+        }
+      }
+      return input.bounds ? DesktopAppSettings.normalizeMainWindowBounds(input.bounds) : null;
+    });
+    const window = yield* createWindow({
+      workspaceId,
+      isMainWindow: false,
+      ...(resolvedBounds === null
+        ? {}
+        : {
+            restoredState: {
+              workspaceId,
+              bounds: resolvedBounds,
+              isMaximized: false,
+            },
+          }),
+    });
+    if (Option.isNone(window)) {
+      return yield* Effect.interrupt;
+    }
+    yield* logWindowInfo("detached workspace window created", {
+      workspaceId,
+      positionedAtCursor: input.positionAtCursor === true,
+    });
+    return window.value;
+  });
+
+  const updatePaneDragPreview = Effect.fn("desktop.window.updatePaneDragPreview")(function* (
+    input: DesktopPaneDragPreviewInput,
+  ) {
+    if ((yield* Ref.get(desktopState.quitting)) || !input.visible) {
+      if (input.end === true || (yield* Ref.get(desktopState.quitting))) {
+        destroyPaneDragPreview();
+      } else {
+        hidePaneDragPreview();
+      }
+      return;
+    }
+    const cursor = yield* Effect.sync(() => {
+      try {
+        return Electron.screen.getCursorScreenPoint();
+      } catch {
+        return { x: 0, y: 0 };
+      }
+    });
+    const pos = resolvePaneDragPreviewPosition(cursor);
+    shouldUseDarkColors = yield* electronTheme.shouldUseDarkColors;
+    const url = buildPaneDragPreviewDataUrl({
+      shouldUseDarkColors,
+      projectName: input.projectName ?? null,
+      title: input.title ?? "",
+    });
+    paneDragPreviewVisible = true;
+    if (paneDragPreviewWindow === null || paneDragPreviewWindow.isDestroyed()) {
+      const created = yield* electronWindow
+        .create(
+          {
+            width: PANE_DRAG_PREVIEW_SIZE.width,
+            height: PANE_DRAG_PREVIEW_SIZE.height,
+            x: pos.x,
+            y: pos.y,
+            frame: false,
+            transparent: true,
+            hasShadow: false,
+            resizable: false,
+            movable: false,
+            minimizable: false,
+            maximizable: false,
+            fullscreenable: false,
+            focusable: false,
+            skipTaskbar: true,
+            alwaysOnTop: true,
+            show: false,
+            backgroundColor: "#00000000",
+            webPreferences: {
+              contextIsolation: true,
+              nodeIntegration: false,
+              sandbox: true,
+            },
+          },
+          { auxiliary: true },
+        )
+        .pipe(Effect.option);
+      if (Option.isNone(created)) return;
+      const preview = created.value;
+      if (!paneDragPreviewVisible || (yield* Ref.get(desktopState.quitting))) {
+        preview.destroy();
+        return;
+      }
+      preview.setIgnoreMouseEvents(true);
+      preview.setAlwaysOnTop(true, "floating");
+      if (environment.platform === "darwin") {
+        preview.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+      }
+      preview.once("closed", () => {
+        if (paneDragPreviewWindow === preview) {
+          stopPaneDragPreviewTracking();
+          paneDragPreviewWindow = null;
+          paneDragPreviewUrl = null;
+          paneDragPreviewVisible = false;
+        }
+      });
+      paneDragPreviewWindow = preview;
+      paneDragPreviewUrl = null;
+    }
+    const preview = paneDragPreviewWindow;
+    if (preview === null || preview.isDestroyed()) return;
+    preview.setPosition(pos.x, pos.y);
+    if (paneDragPreviewUrl !== url) {
+      paneDragPreviewUrl = url;
+      const showLoaded = () => {
+        if (paneDragPreviewVisible && paneDragPreviewWindow === preview && !preview.isDestroyed()) {
+          preview.showInactive();
+        }
+      };
+      preview.once("ready-to-show", showLoaded);
+      void preview
+        .loadURL(url)
+        .then(showLoaded)
+        .catch(() => undefined);
+    } else if (!preview.isVisible()) {
+      preview.showInactive();
+    }
+    startPaneDragPreviewTracking();
+  });
 
   const ensureMain = Effect.gen(function* () {
     if (yield* Ref.get(desktopState.quitting)) return Option.none<Electron.BrowserWindow>();
@@ -1800,6 +2096,8 @@ export const make = Effect.gen(function* () {
   return DesktopWindow.of({
     createMain: createMain.pipe(Effect.flatMap(requireWindow)),
     createWorkspaceWindow: createWorkspaceWindow.pipe(Effect.flatMap(requireWindow)),
+    openWorkspaceWindow,
+    updatePaneDragPreview,
     ensureMain: ensureMain.pipe(Effect.flatMap(requireWindow)),
     revealOrCreateMain,
     prepareCaptureReveal: Effect.gen(function* () {
@@ -1895,7 +2193,14 @@ export const make = Effect.gen(function* () {
     syncAppearance: Effect.gen(function* () {
       shouldUseDarkColors = yield* electronTheme.shouldUseDarkColors;
       yield* electronWindow.syncAllAppearance((window, { titleBarOverlay }) =>
-        syncWindowAppearance(window, titleBarOverlay, shouldUseDarkColors, environment.platform),
+        window === paneDragPreviewWindow
+          ? Effect.void
+          : syncWindowAppearance(
+              window,
+              titleBarOverlay,
+              shouldUseDarkColors,
+              environment.platform,
+            ),
       );
       // Chromium makes a pop-out's window, so ElectronWindow does not know it has an overlay.
       for (const popout of threadPopouts.values()) {

@@ -202,8 +202,9 @@ on the send button (`ComposerPrimaryActions`).
 
 ## Other custom behavior
 
-- Preserve pane workspaces, independent window restoration, thread settlement,
-  and multi-environment selection described in `docs/user/project-workspaces.md`.
+- Preserve pane workspaces, independent window restoration, pane drag-to-swap and drag-out tear-off
+  into new workspace windows (with cross-monitor desktop drag preview and draft handoff), thread
+  settlement, and multi-environment selection described in `docs/user/project-workspaces.md`.
   Web/desktop thread routes must land in panes. Subagents navigate within the originating pane
   with Back history; project lists exclude them and show running descendant counts on parents.
   A single running agent opens directly; multiple agents open a menu of their threads.
