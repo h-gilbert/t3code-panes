@@ -2602,6 +2602,25 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
           shiftKey: input.shift,
           altKey: input.alt,
         });
+      const hostWindow = host ? BrowserWindow.fromWebContents(host) : null;
+      if (
+        hostPlatform !== "darwin" &&
+        input.type === "keyDown" &&
+        input.key === "F11" &&
+        !input.control &&
+        !input.meta &&
+        !input.shift &&
+        !input.alt &&
+        hostWindow &&
+        !hostWindow.isDestroyed() &&
+        host === hostWindow.webContents &&
+        holdsKeyboardFocus(wc) &&
+        (input.isAutoRepeat || !forwarded || hostWindow.isFullScreen())
+      ) {
+        event.preventDefault();
+        if (!input.isAutoRepeat) hostWindow.setFullScreen(!hostWindow.isFullScreen());
+        return;
+      }
       if (forwarded && host) {
         // The page keeps these keys. Only the main-frame preload can report one it
         // left unhandled, so a focused iframe (e.g. Google Docs' input) keeps its own find or zoom.

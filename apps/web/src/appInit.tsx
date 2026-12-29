@@ -1,4 +1,9 @@
-import { useWorkspacePaneStore } from "./workspacePaneStore";
+import {
+  DEFAULT_WORKSPACE_KEY,
+  isWorkspacePath,
+  selectProjectWorkspaceLayout,
+  useWorkspacePaneStore,
+} from "./workspacePaneStore";
 import { startWorkspaceWindowSync } from "./workspaceWindowSync";
 import { readCurrentWorkspaceTarget } from "./lib/currentWorkspaceTarget";
 import {
@@ -23,6 +28,7 @@ import { startBrowserProfileReporting } from "./browser/BrowserProfileReporter";
 import { startPreviewTitleRecording } from "./browserHistoryStore";
 import { setServerRelayTelemetry } from "./cloud/publicConfig";
 import { startClientErrorReporting } from "./lib/clientErrorReporting";
+import { startFollowingWorkspaceDefaults } from "./lib/followWorkspaceDefaults";
 import { startTelemetry } from "./lib/telemetryFleet";
 import {
   dismissChatOverlays,
@@ -38,6 +44,8 @@ import { startMainAppLocationTracking } from "./components/sidebar/mainAppLocati
 import { APP_BASE_NAME, APP_DISPLAY_NAME, APP_STAGE_LABEL } from "./branding";
 import { resolveServerBackedAppDisplayName, resolveWindowTitle } from "./branding.logic";
 import { isElectron } from "./env";
+import { navigateHistory, skipEmbeddedPages } from "./navigationHistory";
+import { registerMenuAction } from "./shortcuts/dispatcher";
 import {
   subscribeComposerDraftModelReconciliation,
   subscribeDraftThreadPromotion,
@@ -313,7 +321,26 @@ export function startAppServices(): AppRouter {
   if (isElectron && !window.location.hash && window.location.pathname !== "/") {
     window.history.replaceState(null, "", `/#${window.location.pathname}${window.location.search}`);
   }
-  const router = getRouter(isElectron ? createHashHistory() : createBrowserHistory());
+  const router = getRouter(
+    skipEmbeddedPages(isElectron ? createHashHistory() : createBrowserHistory()),
+  );
+  // The desktop app sends these for macOS swipe gestures.
+  registerMenuAction("navigation.back", () => {
+    const location = router.state.location;
+    if (isWorkspacePath(location.pathname)) {
+      const search = location.search as Record<string, unknown>;
+      const workspace =
+        typeof search.workspace === "string" ? search.workspace : DEFAULT_WORKSPACE_KEY;
+      const store = useWorkspacePaneStore.getState();
+      const layout = selectProjectWorkspaceLayout(store, workspace);
+      if ((layout.backStacks?.[layout.focusedPaneIndex]?.length ?? 0) > 0) {
+        store.goBack(workspace, layout.focusedPaneIndex);
+        return;
+      }
+    }
+    navigateHistory("back");
+  });
+  registerMenuAction("navigation.forward", () => navigateHistory("forward"));
 
   if (isElectron) {
     syncDocumentElectronPlatformClasses(navigator.platform);
@@ -351,6 +378,7 @@ export function startAppServices(): AppRouter {
   startBrowserChromeThemeSync(router);
   startDefaultThemeAdoption();
   startModelPreferencesMigration();
+  startFollowingWorkspaceDefaults();
   startGitHubStarPromptSync();
   startAgentOpenedPreviews();
   if (isElectron) startElectronBrowserHost();

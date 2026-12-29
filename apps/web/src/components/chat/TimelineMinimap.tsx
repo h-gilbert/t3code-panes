@@ -25,7 +25,6 @@ import {
 } from "./MessagesTimeline.logic";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
-
 function timelineMinimapEventTargetsPreview(target: EventTarget): boolean {
   return target instanceof Element && target.closest("[data-minimap-preview]") !== null;
 }
@@ -58,6 +57,7 @@ export function TimelineMinimap({
   hitStrip: { left: hitStripLeft, width: hitStripWidth },
   items,
   stripMap,
+  onMarksRegroup: _onMarksRegroup,
   onSelect,
 }: {
   compact?: boolean;
@@ -71,6 +71,8 @@ export function TimelineMinimap({
   }>;
   items: ReadonlyArray<TimelineMinimapItem>;
   stripMap: Map<string, HTMLSpanElement>;
+  /** A rail resize moved items to other strips, so their in-view state is stale. */
+  onMarksRegroup?: () => void;
   onSelect: (item: TimelineMinimapItem) => void;
 }) {
   const gt = useGT();

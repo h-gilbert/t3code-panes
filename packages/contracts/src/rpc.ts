@@ -257,6 +257,7 @@ import {
   GuestShareCreateError,
   GuestShareCreateInput,
   GuestShareCreateResult,
+  GuestShareListResult,
 } from "./guestShare.ts";
 import {
   ProfileAdoptInput,
@@ -758,6 +759,7 @@ export const WS_METHODS = {
   secretsStorePasted: "secrets.storePasted",
   agentFeedbackAnswerRequest: "agentFeedback.answerRequest",
   guestShareCreate: "guestShare.create",
+  guestShareList: "guestShare.list",
   profilesList: "profiles.list",
   profilesCreate: "profiles.create",
   profilesAdopt: "profiles.adopt",
@@ -2791,6 +2793,12 @@ const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   error: Schema.Union([GuestShareCreateError, EnvironmentAuthorizationError]),
 });
 
+const WsGuestShareListRpc = Rpc.make(WS_METHODS.guestShareList, {
+  payload: Schema.Struct({}),
+  success: GuestShareListResult,
+  error: Schema.Union([OrchestrationV2GetShellSnapshotError, EnvironmentAuthorizationError]),
+});
+
 const WsProfilesListRpc = Rpc.make(WS_METHODS.profilesList, {
   payload: Schema.Struct({}),
   success: ProfilesListResult,
@@ -2925,6 +2933,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsIssueTrackersConnectRpc,
   WsIssueTrackersBindProjectRpc,
   WsGuestShareCreateRpc,
+  WsGuestShareListRpc,
   WsServerProbeRpc,
   WsServerGetConfigRpc,
   WsServerRefreshProvidersRpc,

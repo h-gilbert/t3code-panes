@@ -140,6 +140,26 @@ interface Plan {
   readonly ancestors: Set<Element>;
 }
 
+// A streamed reply's next tree shares the nodes that did not change, so island checks carry over.
+// Rendered React elements are intentionally not cached in a module WeakMap: in development an
+// element retains its owner's fiber, which would keep every unmounted thread view reachable.
+const islandCache = new WeakMap<
+  Element,
+  { readonly inputs: ReadonlyArray<unknown>; readonly island: boolean }
+>();
+
+function sameInputs(a: ReadonlyArray<unknown>, b: ReadonlyArray<unknown>): boolean {
+  return a.length === b.length && a.every((value, index) => Object.is(value, b[index]));
+}
+
+function isIsland(node: Element, options: MarkdownIslandOptions): boolean {
+  const cached = islandCache.get(node);
+  if (cached && sameInputs(cached.inputs, options.islandInputs)) return cached.island;
+  const island = options.isIsland(node);
+  islandCache.set(node, { inputs: options.islandInputs, island });
+  return island;
+}
+
 function renderContent(
   node: RootContent,
   key: number,
@@ -148,6 +168,15 @@ function renderContent(
 ): ReactNode {
   if (node.type === "text") return node.value;
   if (node.type !== "element") return null;
+  return renderElement(node, key, options, plan);
+}
+
+function renderElement(
+  node: Element,
+  key: number,
+  options: MarkdownIslandOptions,
+  plan: Plan,
+): ReactNode {
   if (plan.islands.has(node)) {
     return createElement(
       ReactFragment,
@@ -182,7 +211,7 @@ export function renderHastWithIslands(tree: Root, options: MarkdownIslandOptions
     let below = false;
     for (const child of node.children) {
       if (child.type !== "element") continue;
-      const island = options.isIsland(child);
+      const island = isIsland(child, options);
       if (island) {
         plan.islands.add(child);
         below = true;

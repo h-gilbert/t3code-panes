@@ -13,7 +13,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 
-import { resolveAttachmentPath } from "../attachmentStore.ts";
+import { canReadThreadAttachment, resolveAttachmentPath } from "../attachmentStore.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as HostPowerMonitor from "../background/HostPowerMonitor.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
@@ -83,6 +83,7 @@ export const layer = Layer.effect(
       }),
       resolveAttachmentPath: (attachment) =>
         resolveAttachmentPath({ attachmentsDir: config.attachmentsDir, attachment }),
+      canReadThreadAttachment: canReadThreadAttachment(fileSystem, config.attachmentsDir),
       // DocumentText owns the path-resolution span.
       resolveExtractedTextPath: Effect.fnUntraced(
         function* (path) {

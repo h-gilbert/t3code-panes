@@ -181,6 +181,7 @@ Link two T3 Code machines so agents on one can launch, message, delegate to, and
 
 - **Access boundary**: Agents never get more permissions on the target than the link's access level or their own thread mode. Below Full access, linked agents can only modify threads they started and skip project setup scripts.
 - **Delegation**: Agents can target a linked machine with `delegate_task`, or ask you to link an unlinked machine via an in-thread approval card.
+- **Plain HTTP on a LAN**: A link can use a machine's plain `http://` IP address in a private range (`10.x`, `172.16–31.x`, `192.168.x`) when it is the only kind of address offered. If you also offer an HTTPS, Tailscale, or T3 Connect address, as picking a machine from the list does when it has one, the link uses only that and never falls back to plain HTTP. Forget an existing encrypted link before switching to plain HTTP. Plain HTTP to any other address or hostname is refused, except loopback and Tailscale addresses. If the server sends its requests through a proxy, add the exact LAN address to `NO_PROXY` (ranges like `192.168.0.0/16` don't work). Otherwise the link's credentials pass through the proxy unencrypted.
 
 ### Read a linked machine's threads
 
@@ -198,7 +199,7 @@ A **No project** thread continues in its own new folder under **No project** on 
 
 A Git checkout continues in a new worktree of the project with the same repository. After either kind of move, the copy here becomes read-only with a way to open it there.
 
-If the thread's branch is already checked out on the other machine, that checkout is left alone and the new worktree starts without a branch, on the thread's commit. Scheduled tasks that send to the thread stay on this machine and turn off the next time they run, so create them again on the other machine. Ignored files such as `.env` stay behind, and a move larger than 50 MB asks you to push the branch first. A long conversation arrives with its most recent messages. Submodules are checked out on the other machine from their remotes according to its worktree submodule setting (a move with uncommitted submodule or parent gitlink changes is refused if that setting is **Skip**—commit the parent gitlink change or choose another submodule setting on the other machine), so commit and push any changes inside a submodule first; run `git submodule init -- <path>` there if you later run Git submodule commands in the moved worktree.
+If the thread's branch is already checked out on the other machine, that checkout is left alone and the new worktree starts without a branch, on the thread's commit. Scheduled tasks that send to the thread stay on this machine and turn off the next time they run, so create them again on the other machine. Ignored files such as `.env` stay behind, and a move larger than 50 MB asks you to push the branch first. A long conversation arrives with its most recent messages. Review comments, terminal excerpts and page annotations come along when T3 Code is up to date on both machines. Submodules are checked out on the other machine from their remotes according to its worktree submodule setting (a move with uncommitted submodule or parent gitlink changes is refused if that setting is **Skip**—commit the parent gitlink change or choose another submodule setting on the other machine), so commit and push any changes inside a submodule first; run `git submodule init -- <path>` there if you later run Git submodule commands in the moved worktree.
 
 If the other machine's branch is not checked out there and has commits this one lacks, the move is refused and nothing changes on either side. Outside **No project**, the thread's folder must be a Git repository with at least one commit.
 
@@ -224,85 +225,9 @@ The switches below, such as **Require approval** and the managed tunnel, change 
 
 Open a device to revoke it on every environment shown that lists it and that you can manage. **Sign out all other clients** signs out every client except this one, ends unused pairing links, and breaks the links other machines have to these environments. The app names any environment where a client may still have access, so you can try again there. Clients that only look alike stay separate sessions, because T3 Code can't tell whether they are the same device. If a device you revoke is also listed as a separate client, revoke that one too.
 
-Treat pairing URLs and codes as passwords. Keep them out of logs and screenshots.
-
-### Choose the permissions for a pairing
-
-Use `--scope <scope>` with `t3 pair`, `t3 auth pairing create`, or
-`t3 auth session issue` to replace the default permissions. Repeat it for each
-scope you want to allow. Each command's `--help` lists the available scopes. Without `--scope`, pairing tokens and issued
-bearer sessions get the standard client permissions, including managing access.
-
-To change an existing client's permissions, create a fresh pairing link with the
-scopes it needs. In a browser opened directly on the environment, open that link
-to replace the browser's current grant. For mobile or a saved remote environment
-in web or desktop, use **Add Environment** with the fresh link or code; pairing
-the same environment replaces its saved grant. Reconnecting alone does not change
-permissions.
-
-Grouping checkouts does not combine their permissions. Shared project settings
-require `orchestration:operate` on every member environment; actions on one
-checkout use that checkout's permissions.
-
-`source-control:write` covers direct Git and pull request changes made from the
-client: pushing, switching or creating branches, cloning, and removing
-worktrees. It does not restrict what a task does. Starting a task in a new
-worktree still creates that branch and worktree with `orchestration:operate`,
-and the agent it runs can use Git however the environment allows.
-
-Settings changes, provider management, environment maintenance, access
-management, and T3 Connect preferences can each be granted separately. Setting
-up or replacing a T3 Connect link requires the administrative
-`relay:configure` permission. `relay:write` covers preferences and unlinking.
-New pairings without `--scope` include the standard client permissions. Existing clients keep the
-permissions they paired with and can stay connected after an update, but newly
-separated features may require pairing again with the permissions they need.
-Older clients may show controls that the server denies. Create a fresh pairing
-link to change a client's permissions.
-
-`filesystem:read` allows browsing host files, opening workspace files, and viewing
-local changes. Add `filesystem:write` to allow editing files or saving plans to
-the workspace. These scopes control direct file access from the client.
-
-Some permissions also give a client indirect access. With `terminal:operate`,
-a client can run commands that read or change any files the server’s OS account
-can access, even when the pairing link omits file permissions. With
-`relay:configure`, a client can replace the trusted issuer of pairing
-credentials. To keep a client from managing access indirectly, also withhold
-`terminal:operate` and `orchestration:operate`.
-
-### Deregister an environment
-
-To remove an environment from T3 Connect, open your account menu's **T3 Connect**
-page, or **Settings → T3 Connect** on mobile, and choose **Deregister**. This
-revokes its cloud access and frees its host space even when the environment is
-offline or has been wiped. When T3 Connect rejects a host's link, the host
-shows that it was removed from T3 Connect. To link it again, turn on
-**T3 Connect** in **Settings → Sharing & access** on web or desktop.
-The client needs `relay:read`, `relay:write`, and `relay:configure`. The desktop app's own session
-and the startup pairing link include all three; a pairing link created in
-**Settings → Sharing & access** needs `relay:configure` selected. You can also
-run `t3 connect link` on the host and then restart T3 Code there. A
-command-line host that released its tunnel when it last stopped may link itself
-again on its next start; run `t3 connect unlink` on that host to keep it off.
-Removing an environment from a device's connection settings only forgets it on
-that device and doesn't change your T3 Connect account. A device keeps a saved
-environment after it's deregistered until you remove it from that device.
-
-When idle tunnel cleanup is enabled, T3 Connect removes a linked environment's
-tunnel after it stays offline for several minutes. The environment stays linked
-and keeps the same address. When the host starts again or wakes, T3 Connect
-creates a replacement tunnel on its own. You do not need to pair again. Cleanup
-usually runs five to ten minutes after the tunnel goes down.
-
-T3 Connect also removes the tunnel of an environment running an older version of
-T3 Code once it has been offline for seven days. That environment shows a message
-asking you to update. Start T3 Code on that computer and update it to the latest
-version; it reconnects at the same address without pairing again.
-
-On a command-line host, `t3 connect unlink` disables exposure while retaining
-your login; `t3 connect logout` also clears that login. Background-service
-[removal](./background-service.md#manage-the-service) is separate.
+- **Scoped tokens**: Pass `--scope <scope>` (repeatable) to `t3 pair`, `t3 auth pairing create`, or `t3 auth session issue` to restrict permissions (e.g. `orchestration:read`, `source-control:write`, `filesystem:read`, `filesystem:write`, `terminal:operate`, `relay:configure`). Re-pair with a fresh link to change an existing client's scopes.
+- **Deregister from T3 Connect**: Open your account menu → **T3 Connect → Deregister** (or `t3 connect unlink` / `t3 connect logout` on CLI hosts). Your other devices drop it the next time they check your account, and keep any connection you added another way. Restarting the machine does not add it back: link it again to do that. Idle tunnels are automatically cleaned up after 5–10 minutes offline and recreated on reconnect (hosts on older versions offline for 7+ days need an update first).
+- Treat pairing URLs and codes as passwords—never paste them into logs or screenshots.
 
 ## Pane workspaces on remote environments
 

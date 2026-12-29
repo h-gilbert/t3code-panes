@@ -17,6 +17,8 @@ export const ModelListRow = memo(function ModelListRow(props: {
   slug: string;
   name: string;
   subProvider?: string | undefined;
+  /** Off under a heading that already names the sub-provider. */
+  showSubProvider: boolean;
   instanceId: ProviderInstanceId;
   driverKind: ProviderDriverKind;
   providerDisplayName: string;
@@ -87,7 +89,10 @@ export const ModelListRow = memo(function ModelListRow(props: {
             iconClassName="size-3.5"
           />
           <span className="truncate">
-            {getProviderRowLabel(props.providerDisplayName, props.subProvider)}
+            {getProviderRowLabel(
+              props.providerDisplayName,
+              props.showSubProvider ? props.subProvider : undefined,
+            )}
           </span>
         </div>
         {props.notice ? (

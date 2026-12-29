@@ -57,7 +57,8 @@ Mobile keeps local copies of draft attachments so you can preview them and queue
 
 ## Custom models and defaults
 
-- **Model defaults**: The shared model and thinking budget in **Settings → General → New threads** take precedence over project and environment defaults. An explicit choice in a draft stays selected. Leaving reasoning level or service tier unset uses the provider's default.
+- **New thread model**: The shared starred model and thinking budget in **Settings** take precedence over project and environment defaults. Otherwise, new threads use the project's default model, or the environment's if the project has none or its provider is turned off (set either in **Settings → Threads** on web or desktop). With no default set, web and desktop reuse the current thread's model or your last pick, and mobile reuses the last model you picked for a new thread; an explicit choice in a draft stays selected. If there is nothing to reuse, T3 Code chooses a model automatically.
+- **Remembered options**: T3 Code remembers the options you last used with a model. Leaving reasoning level or service tier unset uses the provider's default.
 - **Custom models**: Add unlisted models under **Models** on a provider's page in **Settings → Providers** (not supported for Antigravity, which uses its account catalog).
 - **Rename a built-in model across all clients**: Add an entry in the server's `userdata/settings.json`:
 
@@ -183,14 +184,17 @@ Queued messages appear at the end of the thread (web/desktop) or above the compo
 - **Edit** opens the queued message and its attachments in the composer. Save to replace it in place or cancel to leave it unchanged. Your previous draft returns when the edit ends.
 - **Remove** removes the queued message. On web and desktop, its text and attachments return to the draft.
 
-A server restart pauses queued messages in order. On web and desktop, stopping a running turn
-returns queued messages and attachments to the composer, with overflow held in the queue.
-You can edit or remove held messages before resuming.
+A server restart or using **Edit from here** on a turn that hit a usage limit pauses queued
+messages in order. On web and desktop, stopping a running turn returns queued messages and
+attachments to the composer, with overflow held in the queue. You can edit or remove held
+messages before resuming.
 
 Choose **Resume** in an empty composer on web or desktop, or **Resume queue** on mobile. If
 the provider supports native continuation, **Resume** can continue a stopped or limited run
 without a new prompt. If the original request never reached the provider, **Resume** sends it
 again. Sending a new message also resumes the queue unless it steers a running turn.
+
+If a restart interrupts `/compact` and [**Continue threads after restarts**](./updating.md#continue-threads-after-restarts) is on, T3 Code retries the compaction. Once it succeeds, messages that were waiting for it send in order. Messages you had already paused stay paused.
 
 ## Commands and skills
 

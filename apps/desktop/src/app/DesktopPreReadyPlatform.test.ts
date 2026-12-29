@@ -35,6 +35,7 @@ const {
 vi.mock("electron", () => ({
   app: {
     on: vi.fn(),
+    once: vi.fn(),
     setDesktopName: setDesktopNameMock,
     getVersion: () => "0.0.37",
     isPackaged: true,
@@ -141,6 +142,7 @@ describe("DesktopPreReadyPlatform", () => {
       assert.deepEqual(writeFileSyncMock.mock.calls, []);
       assert.deepEqual(appendSwitchMock.mock.calls, [
         ["disable-features", "IntensiveWakeUpThrottling"],
+        ["disable-features", "WebRtcAllowInputVolumeAdjustment"],
       ]);
     }).pipe(Effect.provideService(HostProcess.Platform, platform));
   });
@@ -169,21 +171,24 @@ describe("DesktopPreReadyPlatform", () => {
       switches: { "ozone-platform": "wayland", "disable-features": "Vulkan" },
       hyprlandVersion: "0.48.1",
       hyprlandCommit: "29e2e59fdbab8ed2cc23a20e3c6043d5decb5cdc",
-      expected: "Vulkan,IntensiveWakeUpThrottling,FontDataServiceLinux,WaylandWpColorManagerV1",
+      expected:
+        "Vulkan,IntensiveWakeUpThrottling,WebRtcAllowInputVolumeAdjustment,FontDataServiceLinux,WebAssemblyTrapHandler,WaylandWpColorManagerV1",
     },
     {
       label: "preserves color management on Hyprland 0.51.0",
       switches: { "ozone-platform": "wayland", "disable-features": "Vulkan" },
       hyprlandVersion: "0.51.0",
       hyprlandCommit: "0123456789abcdef0123456789abcdef01234567",
-      expected: "Vulkan,IntensiveWakeUpThrottling,FontDataServiceLinux",
+      expected:
+        "Vulkan,IntensiveWakeUpThrottling,WebRtcAllowInputVolumeAdjustment,FontDataServiceLinux,WebAssemblyTrapHandler",
     },
     {
       label: "preserves color management when Electron resolved X11",
       switches: { "ozone-platform": "x11", "disable-features": "Vulkan" },
       hyprlandVersion: "0.48.1",
       hyprlandCommit: "29e2e59fdbab8ed2cc23a20e3c6043d5decb5cdc",
-      expected: "Vulkan,IntensiveWakeUpThrottling,FontDataServiceLinux",
+      expected:
+        "Vulkan,IntensiveWakeUpThrottling,WebRtcAllowInputVolumeAdjustment,FontDataServiceLinux,WebAssemblyTrapHandler",
     },
   ])("$label", ({ switches, hyprlandVersion, hyprlandCommit, expected }) => {
     vi.stubEnv("XDG_CURRENT_DESKTOP", "Hyprland");
@@ -257,11 +262,12 @@ describe("DesktopPreReadyPlatform", () => {
         yield* Layer.build(
           DesktopPreReadyPlatform.layer.pipe(
             Layer.provide(Layer.succeed(HostProcess.Platform, "linux")),
+            Layer.provide(Layer.succeed(HostProcess.HomeDirectory, "/home/alice")),
             Layer.provide(
               DesktopConfig.layerTest({
                 XDG_DATA_HOME: "/xdg",
                 APPIMAGE: "/Applications/current.AppImage",
-                T3CODE_HOME: " /home/alice/.t3-desktop ",
+                T3CODE_HOME: " ~/.t3-desktop ",
               }),
             ),
           ),
@@ -272,6 +278,7 @@ describe("DesktopPreReadyPlatform", () => {
         assert.include(identity.handler ?? "", "app='/Applications/current.AppImage'");
         assert.include(identity.handler ?? "", "T3CODE_HOME='/home/alice/.t3-desktop'");
         assert.include(identity.desktopEntry ?? "", "Name=T3 Code (Beta)");
+        assert.include(identity.desktopEntry ?? "", "StartupNotify=true");
         assert.include(identity.desktopEntry ?? "", "MimeType=x-scheme-handler/t3code;");
         assert.include(
           identity.desktopEntry ?? "",
@@ -419,19 +426,37 @@ describe("DesktopPreReadyPlatform", () => {
           preReady: DesktopPreReadyPlatform.DesktopPreReadyElectronOptions,
         }).pipe(Effect.provide(layerRuntime));
 
-        assert.deepEqual(result, {
-          clerk: { ready: true },
-          preReady: {
-            linux: null,
-            linuxPasswordStoreCommandLine: null,
-          },
-        });
+        assert.deepEqual(result.clerk, { ready: true });
+        assert.isNull(result.preReady.linux);
+        assert.isNull(result.preReady.linuxPasswordStoreCommandLine);
         assert.deepEqual(events, ["pre-ready", "clerk"]);
         assert.equal(registerSchemesMock.mock.calls.length, 1);
         assert.deepEqual(appendSwitchMock.mock.calls, [
           ["disable-features", "IntensiveWakeUpThrottling"],
+          ["disable-features", "WebRtcAllowInputVolumeAdjustment"],
         ]);
         assert.equal(setDesktopNameMock.mock.calls.length, 0);
       }),
   );
+
+  it.effect("ignores a relative XDG_DATA_HOME for the Linux desktop entry", () => {
+    vi.stubEnv("VITE_DEV_SERVER_URL", "");
+    getSwitchValueMock.mockReturnValue("");
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        yield* Layer.build(
+          DesktopPreReadyPlatform.layer.pipe(
+            Layer.provide(Layer.succeed(HostProcess.Platform, "linux")),
+            Layer.provide(Layer.succeed(HostProcess.HomeDirectory, "/home/alice")),
+            Layer.provide(DesktopConfig.layerTest({ XDG_DATA_HOME: "data" })),
+          ),
+        );
+        const entryPath = writeFileSyncMock.mock.calls.find(([path]) =>
+          path.endsWith(".desktop"),
+        )?.[0];
+        assert.equal(entryPath, "/home/alice/.local/share/applications/com.t3tools.T3Code.desktop");
+      }),
+    ).pipe(Effect.ensuring(Effect.sync(() => vi.unstubAllEnvs())));
+  });
 });

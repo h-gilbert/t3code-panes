@@ -157,6 +157,7 @@ export const PreviewAutomationStatus = Schema.Struct({
   dialog: Schema.optional(
     Schema.NullOr(
       Schema.Struct({
+        dialogId: Schema.optional(Schema.String),
         type: Schema.String,
         message: Schema.String,
         defaultValue: Schema.String,
@@ -211,6 +212,7 @@ export type PreviewAutomationStatus = typeof PreviewAutomationStatus.Type;
 
 export const PreviewAutomationDialogInput = Schema.Struct({
   ...PreviewAutomationTabTargetFields,
+  dialogId: Schema.optional(Schema.String),
   accept: Schema.Boolean.annotate({
     description: "Accept the dialog when true; dismiss it when false.",
   }),

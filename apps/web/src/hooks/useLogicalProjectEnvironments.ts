@@ -6,7 +6,7 @@ import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 
 import type { EnvironmentOption } from "../components/BranchToolbar.logic";
 import {
-  deriveLogicalProjectKeyFromSettings,
+  selectGroupProjectPerEnvironment,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
 import { useProjectsSelector } from "../state/entities";
@@ -16,6 +16,8 @@ import { useClientSettings } from "./useSettings";
 export function useLogicalProjectEnvironments(
   activeProject: EnvironmentProject | null,
   scratchDraft: boolean,
+  /** An unsent chat can move machine, so each machine offers the chat's own folder of the repository. */
+  unsentChat = false,
 ): readonly EnvironmentOption[] {
   const { environments } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
@@ -31,14 +33,9 @@ export function useLogicalProjectEnvironments(
       });
     }
     if (!activeProject) return [];
-    const logicalKey = deriveLogicalProjectKeyFromSettings(activeProject, projectGroupingSettings);
-    const seen = new Set<EnvironmentId>();
-    return projects.flatMap((p) => {
-      if (seen.has(p.environmentId)) return [];
-      if (deriveLogicalProjectKeyFromSettings(p, projectGroupingSettings) !== logicalKey) return [];
-      seen.add(p.environmentId);
-      return [{ environmentId: p.environmentId, id: p.id }];
-    });
+    return selectGroupProjectPerEnvironment(activeProject, projects, projectGroupingSettings, {
+      sameFolder: unsentChat,
+    }).map((project) => ({ environmentId: project.environmentId, id: project.id }));
   });
 
   if (!activeProject && !scratchDraft) return [];

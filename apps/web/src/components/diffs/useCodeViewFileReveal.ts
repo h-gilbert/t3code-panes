@@ -4,11 +4,12 @@ import type {
   FileDiffMetadata,
   SelectionSide,
 } from "@pierre/diffs";
-import { useEffect, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 
 interface FileRevealHandle {
   getInstance():
     | {
+        getScrollTop?(): number;
         getRenderedItems?(): readonly {
           id: string;
           instance: {
@@ -60,18 +61,26 @@ const REVEAL_CONTEXT_LINES = 10;
  * positioned once it does. Detaching drops pending requests unless the hook owns an explicit
  * scope, which retains requests across temporary detachment until that scope changes.
  */
-export function createCodeViewFileReveal(defer = false) {
+export function createCodeViewFileReveal(
+  commit?: () => void,
+  afterDraw: (run: () => void) => void = (run) => run(),
+) {
+  let scopeKey: string | null | undefined;
   let viewer: FileRevealHandle | null = null;
   let detachedInstance: object | undefined;
   let pending: {
     id: string;
     range?: SelectedLineRange;
+    onPositioned?: () => void;
     positionedFile?: boolean;
     loadingFile?: boolean;
-    settling?: boolean;
+    scrolledFrom?: number | undefined;
   } | null = null;
-  const flush = () => {
-    if (pending === null || viewer === null) return;
+  let commitsAsked = 0;
+  let commitsDone = 0;
+  let flushQueued = false;
+  const position = () => {
+    if (pending === null || viewer === null || commitsDone < commitsAsked) return;
     const item = viewer.getItem(pending.id);
     if (!viewer.getInstance() || item === undefined || item.collapsed === true) return;
     const renderedItems = viewer.getInstance()?.getRenderedItems?.();
@@ -135,77 +144,97 @@ export function createCodeViewFileReveal(defer = false) {
       )
         return;
     }
-    const target = pending;
-    // The diff's first load can remount the viewer or re-render it right after this scroll, which
-    // loses it; the range is positioned once more on the next render that can hold it.
-    pending = target.range && !target.settling ? { ...target, settling: true } : null;
-    viewer.scrollTo(
-      target.range
-        ? { type: "range", id: target.id, range: target.range, align: "center" }
-        : { type: "item", id: target.id, align: "start" },
-    );
+    const { id, range, onPositioned } = pending;
+    if (range === undefined) {
+      pending = null;
+      viewer.scrollTo({ type: "item", id, align: "start" });
+      onPositioned?.();
+      return;
+    }
+    // Rows are measured as they are drawn, which moves the range again, and the diff's first load
+    // can remount the viewer. Repeat until a scroll leaves the view where it was.
+    const top = viewer.getInstance()?.getScrollTop?.();
+    if ("scrolledFrom" in pending && pending.scrolledFrom === top) {
+      pending = null;
+      onPositioned?.();
+      return;
+    }
+    pending.scrolledFrom = top;
+    viewer.scrollTo({ type: "range", id, range, align: "center" });
+    flush();
+  };
+  const flush = () => {
+    if (flushQueued) return;
+    flushQueued = true;
+    afterDraw(() => {
+      flushQueued = false;
+      position();
+    });
   };
   return {
+    /** Two diffs can hold the same file under the same id, so a reveal ends with its scope. */
+    setScope(nextScopeKey: string | null | undefined) {
+      if (nextScopeKey !== scopeKey) pending = null;
+      scopeKey = nextScopeKey;
+    },
     attach(next: FileRevealHandle | null) {
       // The viewer rebuilds its handle on every render and can remount during the diff's first
-      // load. Item ids carry the diff's scope, so only a viewer without the item drops the reveal.
+      // load. Only a viewer without the item drops the reveal.
       const previous = viewer?.getInstance() ?? detachedInstance;
       if (next === null) detachedInstance = previous;
       else {
         const instance = next.getInstance();
         if (pending !== null && previous !== undefined && instance !== previous) {
-          if (!defer && (instance === undefined || next.getItem(pending.id) === undefined))
+          if (
+            scopeKey === undefined &&
+            (instance === undefined || next.getItem(pending.id) === undefined)
+          ) {
             pending = null;
-          // A new instance starts from the patch again, so it must expand the line itself.
+          }
+          // A new instance starts at the top and from the patch, so it must position and expand again.
           else {
-            pending.loadingFile = false;
             pending.positionedFile = false;
+            pending.loadingFile = false;
+            delete pending.scrolledFrom;
           }
         }
         detachedInstance = undefined;
       }
       viewer = next;
-      if (!defer) flush();
     },
-    request(fileKey: string, range?: SelectedLineRange) {
-      pending = { id: fileKey, ...(range ? { range } : {}) };
-      if (!defer) flush();
+    request(fileKey: string, range?: SelectedLineRange, onPositioned?: () => void) {
+      pending = {
+        id: fileKey,
+        ...(range ? { range } : {}),
+        ...(onPositioned ? { onPositioned } : {}),
+      };
+      // Wait for React to commit accompanying state (a range selection or an expanded file)
+      // before scrolling; without a commit hook, position right away.
+      if (commit) {
+        commitsAsked += 1;
+        commit();
+      } else flush();
     },
     /** The user scrolled; a reveal still being positioned must not pull them back. */
     cancel() {
       pending = null;
     },
     flush,
+    committed(count: number) {
+      commitsDone = count;
+      if (pending !== null && pending.range === undefined) position();
+      else flush();
+    },
   };
 }
 
-export function useCodeViewFileReveal(scope: unknown = null) {
-  const [, update] = useState(0);
-  const createScopedReveal = () => {
-    const pending = createCodeViewFileReveal(scope !== null);
-    return {
-      scope,
-      reveal:
-        scope === null
-          ? pending
-          : {
-              ...pending,
-              request(fileKey: string, range?: SelectedLineRange) {
-                pending.request(fileKey, range);
-                update((value) => value + 1);
-              },
-            },
-    };
-  };
-  const [state, setState] = useState(createScopedReveal);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reveals after the commit expands the requested file
-  useEffect(() => {
-    if (scope !== null) state.reveal.flush();
-  });
-  if (state.scope !== scope) {
-    const next = createScopedReveal();
-    setState(next);
-    return next.reveal;
-  }
-  return state.reveal;
+export function useCodeViewFileReveal(scopeKey?: string | null) {
+  const [commits, commit] = useReducer((count: number) => count + 1, 0);
+  // The viewer calls `flush` halfway through a draw, and the rest of that draw loses a scroll
+  // started there. A frame asked for after a scroll also runs after the draw of that scroll.
+  const [reveal] = useState(() => createCodeViewFileReveal(commit, requestAnimationFrame));
+  reveal.setScope(scopeKey);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the viewer calls `flush` only after drawing a file on screen, so a requested range, or a file that loads off screen, is positioned here
+  useEffect(() => reveal.committed(commits));
+  return reveal;
 }

@@ -715,6 +715,35 @@ it("keeps a finished side chat quiet like any other completed thread", async () 
   expect(state.sound).not.toHaveBeenCalled();
 });
 
+it.each([
+  ["completed", []],
+  ["error", ["Thread failed"]],
+] as const)(
+  "handles a finished side chat's offline %s follow-up without re-announcing on reconnect",
+  async (result, expectedTitles) => {
+    await using app = setup();
+    const firstTurn = { turnId: "first", state: result, completedAt: "2026-09-13T07:00:01.000Z" };
+    const first = sideChat(firstTurn);
+    const followUp = sideChat({
+      turnId: "follow-up",
+      state: result,
+      completedAt: "2026-09-13T07:05:00.000Z",
+    });
+    state.shells.set("one", sideChat(firstTurn, true));
+    app.start();
+    // Closing a request that hid the first result must not announce it.
+    state.shells.set("one", first);
+    state.shells.set("one", { ...first, status: "cached" });
+    state.shells.set("one", followUp);
+    if (expectedTitles.length > 0) {
+      await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(expectedTitles.length));
+    }
+    state.shells.set("one", { ...followUp, status: "cached" });
+    state.shells.set("one", followUp);
+    expect(TestNotification.sent.map((sent) => sent.title)).toEqual(expectedTitles);
+  },
+);
+
 it.each(["macOS notification", "toast"])(
   "closes a side chat's %s when its parent opens with it in the panel",
   async (surface) => {

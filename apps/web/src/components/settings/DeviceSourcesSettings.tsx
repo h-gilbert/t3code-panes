@@ -51,6 +51,7 @@ import {
 import { useSettingsScope } from "./SettingsScopeContext";
 import { SettingsSection } from "./settingsLayout";
 import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
+import { useSettingsSubsection } from "./settingsSearch";
 import { SimlockDeviceHostEditor } from "./SimlockDeviceHostEditor";
 import {
   newSimlockDeviceHost,
@@ -169,6 +170,7 @@ export function DeviceSourcesSettings(props: {
   readonly supportsEas: boolean;
   readonly supportsSimlock: boolean;
 }) {
+  const subsection = useSettingsSubsection();
   const gt = useGT();
   const m = useMessages();
   const { scope, environments, connectedEnvironments, environment: primary } = useSettingsScope();
@@ -629,7 +631,7 @@ export function DeviceSourcesSettings(props: {
   );
 
   return (
-    <SettingsSection id="device-sources" title={gt`Device sources`} headerAction={addMenu}>
+    <SettingsSection {...subsection("device-sources")} headerAction={addMenu}>
       <p className="px-4 pb-3 text-sm text-muted-foreground">
         <T>USB and already-paired wireless devices work on configured hosts too.</T>
       </p>
