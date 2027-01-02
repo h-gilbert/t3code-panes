@@ -853,10 +853,11 @@ export const make = Effect.fn("EasDeviceHost.make")(function* (config: EasDevice
       devices,
       upstream,
       // Each session runs its own daemon, so one that has ended holds no agent sessions.
-      releaseAgentSession: (session, deviceId) =>
+      releaseAgentSession: (session, deviceId, options) =>
         Option.match(sessionFor(deviceId), {
           onNone: () => Effect.void,
-          onSome: (running) => releaseAgentDeviceSession(http, running.agent)(session),
+          onSome: (running) =>
+            releaseAgentDeviceSession(http, running.agent)(session, deviceId, options),
         }),
       // Device settings run simctl on the simulator's own machine, which Expo does not expose.
       run: () =>

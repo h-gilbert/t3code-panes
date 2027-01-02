@@ -21,8 +21,11 @@ import {
 import {
   agentDeviceConfigPath,
   agentDeviceSession,
+  releaseAgentDeviceSession,
   writeAgentDeviceConfig,
 } from "./AgentDeviceTarget.ts";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 const exec = NodeUtil.promisify(NodeChildProcess.execFile);
 
@@ -393,5 +396,41 @@ if (process.env.AGENT_DEVICE_DAEMON_BASE_URL) process.exit(2);`,
         Effect.provideService(HostProcess.ExecutablePath, process.execPath),
         Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
       ),
+  );
+
+  it.effect("sends keepApp on close when requested and retries without it on INVALID_ARGS", () =>
+    Effect.gen(function* () {
+      const payloads: Array<{ params?: { flags?: Record<string, unknown> } }> = [];
+      const http = HttpClient.make((request) =>
+        Effect.sync(() => {
+          const body =
+            request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
+          const parsed = JSON.parse(body) as { params?: { flags?: Record<string, unknown> } };
+          payloads.push(parsed);
+          if (parsed.params?.flags?.keepApp === true) {
+            return HttpClientResponse.fromWeb(
+              request,
+              new Response(JSON.stringify({ error: { data: { code: "INVALID_ARGS" } } }), {
+                status: 400,
+                headers: { "content-type": "application/json" },
+              }),
+            );
+          }
+          return HttpClientResponse.fromWeb(
+            request,
+            new Response(JSON.stringify({ result: { ok: true } }), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            }),
+          );
+        }),
+      );
+      yield* releaseAgentDeviceSession(http, { baseUrl: "http://agent.test", token: "tok" })(
+        "t3-ios",
+        "UDID-1",
+        { keepApp: true },
+      );
+      expect(payloads.map((item) => item.params?.flags)).toEqual([{ keepApp: true }, {}]);
+    }),
   );
 });

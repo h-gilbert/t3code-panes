@@ -172,6 +172,7 @@ export interface DeviceHostReady {
   readonly releaseAgentSession?: (
     session: string,
     deviceId: string,
+    options?: { readonly keepApp?: boolean },
   ) => Effect.Effect<void, DeviceOperationError>;
   readonly hub: DeviceHubEndpoint;
   readonly devices: DeviceOperations;

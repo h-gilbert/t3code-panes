@@ -85,6 +85,88 @@ const deviceToolchainPaths = (path: Path.Path, baseDir: string): DeviceToolchain
 export const agentDeviceStateDir = (path: Path.Path, stateDir: string): string =>
   path.join(stateDir, "device", "agent-device");
 
+const AGENT_DEVICE_KEEP_APP_PATCHES = [
+  {
+    file: ["dist", "src", "flag-registry.js"],
+    check: "`--keep-app`",
+    replacements: [
+      [
+        "{key:`shutdown`,names:[`--shutdown`],type:`boolean`,usageLabel:`--shutdown`,usageDescription:`close, disconnect: also shut down the session device where supported; a Limrun instance agent-device created is deleted with its data, an attached one keeps running. close also releases a lease or attachment kept on close`,projectConfig:!0,recorded:!1}",
+        "{key:`shutdown`,names:[`--shutdown`],type:`boolean`,usageLabel:`--shutdown`,usageDescription:`close, disconnect: also shut down the session device where supported; a Limrun instance agent-device created is deleted with its data, an attached one keeps running. close also releases a lease or attachment kept on close`,projectConfig:!0,recorded:!1},{key:`keepApp`,names:[`--keep-app`],type:`boolean`,usageLabel:`--keep-app`,usageDescription:`close: detach from the session without terminating the foreground app`,projectConfig:!1,recorded:!1}",
+      ],
+    ],
+  },
+  {
+    file: ["dist", "src", "src2.js"],
+    check: "keepApp:t.keepApp",
+    replacements: [
+      [
+        "shutdown:I(`Shutdown the session/device where supported, even one this session did not boot.`),saveScript:",
+        "shutdown:I(`Shutdown the session/device where supported, even one this session did not boot.`),keepApp:I(`Detach from the session without terminating the foreground app.`),saveScript:",
+      ],
+      [
+        "ms={positionalArgs:[`app?`],allowedFlags:[`saveScript`,`force`,`shutdown`]",
+        "ms={positionalArgs:[`app?`],allowedFlags:[`saveScript`,`force`,`shutdown`,`keepApp`]",
+      ],
+      [
+        "_s=(e,t)=>({...b(t),app:e[0],shutdown:t.shutdown,saveScript:t.saveScript,force:t.force})",
+        "_s=(e,t)=>({...b(t),app:e[0],shutdown:t.shutdown,keepApp:t.keepApp,saveScript:t.saveScript,force:t.force})",
+      ],
+      [
+        "relaunch:e.relaunch,shutdown:e.shutdown,saveScript:e.saveScript",
+        "relaunch:e.relaunch,shutdown:e.shutdown,keepApp:e.keepApp,saveScript:e.saveScript",
+      ],
+    ],
+  },
+  {
+    file: ["dist", "src", "session2.js"],
+    check: "e.flags?.keepApp===!0",
+    replacements: [
+      [
+        "function Po(e,t){if(e.positionals&&e.positionals.length>0)return e.positionals;if(ur(t))return[];if(t.appProvenance!==`attached`)return t.appBundleId?[t.appBundleId]:void 0}",
+        "function Po(e,t){if(e.positionals&&e.positionals.length>0)return e.positionals;if(e.flags?.keepApp===!0)return;if(ur(t))return[];if(t.appProvenance!==`attached`)return t.appBundleId?[t.appBundleId]:void 0}",
+      ],
+    ],
+  },
+] as const;
+
+// Adds `--keep-app` to agent-device 0.22.0 so physical iOS close stops the XCTest runner
+// without terminating the foreground app. No-op when already patched or when anchors differ.
+export const ensureAgentDeviceKeepAppPatch = Effect.fn(
+  "DeviceToolchain.ensureAgentDeviceKeepAppPatch",
+)(function* (installDir: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const packageDir = path.join(installDir, "node_modules", AGENT_DEVICE_PACKAGE);
+  const pending: Array<readonly [string, string]> = [];
+  for (const patch of AGENT_DEVICE_KEEP_APP_PATCHES) {
+    const filePath = path.join(packageDir, ...patch.file);
+    const content = yield* fs.readFileString(filePath).pipe(Effect.option);
+    if (Option.isNone(content)) return false;
+    if (content.value.includes(patch.check)) continue;
+    let updated = content.value;
+    for (const [from, to] of patch.replacements) {
+      if (updated.split(from).length !== 2) return false;
+      updated = updated.replace(from, to);
+    }
+    pending.push([filePath, updated]);
+  }
+  for (const [filePath, updated] of pending) {
+    const tempDir = yield* fs.makeTempDirectory({
+      directory: path.dirname(filePath),
+      prefix: ".keepapp-",
+    });
+    const tempFile = path.join(tempDir, path.basename(filePath));
+    yield* fs
+      .writeFileString(tempFile, updated)
+      .pipe(
+        Effect.andThen(fs.rename(tempFile, filePath)),
+        Effect.ensuring(fs.remove(tempDir, { recursive: true, force: true }).pipe(Effect.ignore)),
+      );
+  }
+  return true;
+});
+
 const isInstalled = Effect.fn("DeviceToolchain.isInstalled")(function* (
   fs: FileSystem.FileSystem,
   paths: DeviceToolPaths,
@@ -112,7 +194,11 @@ const installTool = Effect.fn("DeviceToolchain.installTool")(function* (
   const fail = (step: string) => (cause: unknown) =>
     new DeviceToolchainInstallError({ tool: spec.name, step, cause });
 
-  if (yield* isInstalled(fs, paths, spec.version)) return paths;
+  if (yield* isInstalled(fs, paths, spec.version)) {
+    if (spec.name === AGENT_DEVICE_PACKAGE)
+      yield* ensureAgentDeviceKeepAppPatch(paths.installDir).pipe(Effect.ignore);
+    return paths;
+  }
 
   const parentDir = path.dirname(paths.installDir);
   yield* fs
@@ -173,6 +259,8 @@ const installTool = Effect.fn("DeviceToolchain.installTool")(function* (
         step: "verifying the installed entry point",
       });
     }
+    if (spec.name === AGENT_DEVICE_PACKAGE)
+      yield* ensureAgentDeviceKeepAppPatch(stagingDir).pipe(Effect.ignore);
     yield* fs
       .writeFileString(path.join(stagingDir, ".install-complete"), `${spec.version}\n`)
       .pipe(Effect.mapError(fail("recording the completed install")));

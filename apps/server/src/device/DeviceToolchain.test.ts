@@ -9,6 +9,7 @@ import * as ProcessRunner from "../processRunner.ts";
 import {
   deviceToolVersions,
   DEVICE_HUB_VERSION,
+  ensureAgentDeviceKeepAppPatch,
   ensureDeviceHub,
   isDeviceHubInstalled,
 } from "./DeviceToolchain.ts";
@@ -71,5 +72,38 @@ it.effect("inventory reports only completed versions without installing the requ
     });
     expect(tools?.agent.installedVersions).toEqual([]);
     expect(yield* isDeviceHubInstalled(base)).toBe(false);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("patches agent-device 0.22.0 idempotently to support --keep-app on close", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const installDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-agent-patch-" });
+    const srcDir = path.join(installDir, "node_modules", "agent-device", "dist", "src");
+    yield* fs.makeDirectory(srcDir, { recursive: true });
+    yield* fs.writeFileString(
+      path.join(srcDir, "flag-registry.js"),
+      "const F=[{key:`shutdown`,names:[`--shutdown`],type:`boolean`,usageLabel:`--shutdown`,usageDescription:`close, disconnect: also shut down the session device where supported; a Limrun instance agent-device created is deleted with its data, an attached one keeps running. close also releases a lease or attachment kept on close`,projectConfig:!0,recorded:!1}];",
+    );
+    yield* fs.writeFileString(
+      path.join(srcDir, "src2.js"),
+      "const a={shutdown:I(`Shutdown the session/device where supported, even one this session did not boot.`),saveScript:1};const ms={positionalArgs:[`app?`],allowedFlags:[`saveScript`,`force`,`shutdown`]};const _s=(e,t)=>({...b(t),app:e[0],shutdown:t.shutdown,saveScript:t.saveScript,force:t.force});const d={relaunch:e.relaunch,shutdown:e.shutdown,saveScript:e.saveScript};",
+    );
+    yield* fs.writeFileString(
+      path.join(srcDir, "session2.js"),
+      "function Po(e,t){if(e.positionals&&e.positionals.length>0)return e.positionals;if(ur(t))return[];if(t.appProvenance!==`attached`)return t.appBundleId?[t.appBundleId]:void 0}",
+    );
+
+    expect(yield* ensureAgentDeviceKeepAppPatch(installDir)).toBe(true);
+    // Second run is a clean no-op.
+    expect(yield* ensureAgentDeviceKeepAppPatch(installDir)).toBe(true);
+    expect(yield* fs.readFileString(path.join(srcDir, "flag-registry.js"))).toContain(
+      "`--keep-app`",
+    );
+    expect(yield* fs.readFileString(path.join(srcDir, "src2.js"))).toContain("keepApp:t.keepApp");
+    expect(yield* fs.readFileString(path.join(srcDir, "session2.js"))).toContain(
+      "if(e.flags?.keepApp===!0)return;",
+    );
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

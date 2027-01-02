@@ -345,8 +345,28 @@ export interface AgentDeviceLaunchers {
   /** Removes every launcher whose session is not in `live`. */
   readonly prune: (live: ReadonlySet<string>) => Effect.Effect<void>;
   /** Ends the agent-device session behind a launcher, which releases its claim on the device. */
-  readonly release?: (launcher: string) => Effect.Effect<void>;
+  readonly release?: (
+    launcher: string,
+    options?: { readonly keepApp?: boolean },
+  ) => Effect.Effect<void>;
 }
+
+const isPhysicalIosDevice = (
+  devices: ReadonlyArray<DeviceSummary>,
+  hostId: DeviceHostId,
+  deviceId: DeviceId,
+) =>
+  devices.some(
+    (device) =>
+      device.hostId === hostId &&
+      device.id === deviceId &&
+      device.physical &&
+      device.platform === "ios",
+  );
+
+const isUnsupportedKeepAppFlag = (result: { readonly stdout: string; readonly stderr: string }) =>
+  /keep-?app/i.test(`${result.stdout}\n${result.stderr}`) &&
+  /INVALID_ARGS|unknown flag|unsupported|unexpected/i.test(`${result.stdout}\n${result.stderr}`);
 
 export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* (
   hosts: ReadonlyMap<DeviceHostId, DeviceHost.DeviceHost["Service"]>,
@@ -423,10 +443,14 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
     session: string,
     { launcher, hostId, deviceId }: BoundLauncher,
   ) {
+    const { state } = yield* SynchronizedRef.get(stateRef);
+    const keepApp = isPhysicalIosDevice(state.devices, hostId, deviceId);
+    const options = keepApp ? { keepApp: true } : undefined;
     const ready = yield* hosts.get(hostId)?.current ?? Effect.succeed(null);
-    if (!ready?.releaseAgentSession) return yield* launchers?.release?.(launcher) ?? Effect.void;
+    if (!ready?.releaseAgentSession)
+      return yield* launchers?.release?.(launcher, options) ?? Effect.void;
     yield* ready
-      .releaseAgentSession(session, deviceId)
+      .releaseAgentSession(session, deviceId, options)
       .pipe(
         Effect.catch((cause) =>
           Effect.logWarning("Could not end the agent-device session", { launcher, cause }),
@@ -1429,7 +1453,14 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
                 session.hostId,
                 session.deviceId,
               ).pipe(Effect.provideService(Digest.Digest, digest));
-              yield* ready.releaseAgentSession(name, session.deviceId);
+              const keepApp =
+                !input.shutdown &&
+                isPhysicalIosDevice(state.devices, session.hostId, session.deviceId);
+              yield* ready.releaseAgentSession(
+                name,
+                session.deviceId,
+                keepApp ? { keepApp: true } : undefined,
+              );
             }
           }
           if (input.shutdown) {
@@ -1585,7 +1616,12 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
           const name = yield* agentDeviceSession(claim.threadId, claim.hostId, claim.deviceId).pipe(
             Effect.provideService(Digest.Digest, digest),
           );
-          yield* ready.releaseAgentSession(name, claim.deviceId);
+          const keepApp = isPhysicalIosDevice(state.devices, claim.hostId, claim.deviceId);
+          yield* ready.releaseAgentSession(
+            name,
+            claim.deviceId,
+            keepApp ? { keepApp: true } : undefined,
+          );
         }
         yield* publish((current) => ({
           ...current,
@@ -1969,17 +2005,29 @@ export const make = Effect.gen(function* () {
       ),
     // Best effort: an unreachable host fails fast in the launcher's connection check, and the
     // launcher goes either way. Only a failed or timed-out close can leave the device claimed.
-    release: (launcher) =>
+    release: (launcher, options) =>
       resolveNodeExecutable("Device automation").pipe(
-        Effect.flatMap((node) =>
-          runner.run({
-            command: node,
-            args: [path.join(path.dirname(launcher), "agent-device-launcher.mjs"), "close"],
-            env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
-            timeout: "15 seconds",
-            timeoutBehavior: "timedOutResult",
-          }),
-        ),
+        Effect.flatMap((node) => {
+          const runClose = (keepApp: boolean) =>
+            runner.run({
+              command: node,
+              args: [
+                path.join(path.dirname(launcher), "agent-device-launcher.mjs"),
+                "close",
+                ...(keepApp ? ["--keep-app"] : []),
+              ],
+              env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+              timeout: "15 seconds",
+              timeoutBehavior: "timedOutResult",
+            });
+          const keepApp = options?.keepApp === true;
+          return runClose(keepApp).pipe(
+            Effect.filterOrElse(
+              (result) => !(keepApp && result.code !== 0 && isUnsupportedKeepAppFlag(result)),
+              () => runClose(false),
+            ),
+          );
+        }),
         Effect.provideService(FileSystem.FileSystem, fs),
         Effect.provideService(Path.Path, path),
         Effect.flatMap((result) => {
@@ -2295,32 +2343,45 @@ export const make = Effect.gen(function* () {
                 }),
             ),
           );
-          const result = yield* runner
-            .run({
-              command: node,
-              args: [
-                yield* agentCli,
-                "close",
-                "--platform",
-                device.platform,
-                device.platform === "ios" ? "--udid" : "--serial",
-                device.id,
-                ...target.args,
-                "--json",
-              ],
-              env: { ELECTRON_RUN_AS_NODE: "1" },
-              timeout: "30 seconds",
-            })
-            .pipe(
-              Effect.mapError(
-                (cause) =>
-                  new DeviceOperationError({
-                    operation: "close physical device session",
-                    reason: "command_failed",
-                    cause,
-                  }),
-              ),
-            );
+          const cli = yield* agentCli;
+          const runClose = (keepApp: boolean) =>
+            runner
+              .run({
+                command: node,
+                args: [
+                  cli,
+                  "close",
+                  "--platform",
+                  device.platform,
+                  device.platform === "ios" ? "--udid" : "--serial",
+                  device.id,
+                  ...target.args,
+                  ...(keepApp ? ["--keep-app"] : []),
+                  "--json",
+                ],
+                env: { ELECTRON_RUN_AS_NODE: "1" },
+                timeout: "30 seconds",
+              })
+              .pipe(
+                Effect.mapError(
+                  (cause) =>
+                    new DeviceOperationError({
+                      operation: "close physical device session",
+                      reason: "command_failed",
+                      cause,
+                    }),
+                ),
+              );
+          const keepApp = device.platform === "ios" && !input.shutdown;
+          let result = yield* runClose(keepApp);
+          if (
+            keepApp &&
+            result.code !== 0 &&
+            !result.timedOut &&
+            isUnsupportedKeepAppFlag(result)
+          ) {
+            result = yield* runClose(false);
+          }
           const missing = decodeMissingAgentSession(result.stdout);
           if ((result.code !== 0 || result.timedOut) && Option.isNone(missing))
             return yield* new DeviceOperationError({

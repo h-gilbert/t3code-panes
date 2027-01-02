@@ -154,3 +154,73 @@ function pruneTools(root, specs, flat) {
     }
   });
 }
+const AGENT_DEVICE_KEEP_APP_PATCHES = [
+  {
+    file: ["dist", "src", "flag-registry.js"],
+    check: "`--keep-app`",
+    replacements: [
+      [
+        "{key:`shutdown`,names:[`--shutdown`],type:`boolean`,usageLabel:`--shutdown`,usageDescription:`close, disconnect: also shut down the session device where supported; a Limrun instance agent-device created is deleted with its data, an attached one keeps running. close also releases a lease or attachment kept on close`,projectConfig:!0,recorded:!1}",
+        "{key:`shutdown`,names:[`--shutdown`],type:`boolean`,usageLabel:`--shutdown`,usageDescription:`close, disconnect: also shut down the session device where supported; a Limrun instance agent-device created is deleted with its data, an attached one keeps running. close also releases a lease or attachment kept on close`,projectConfig:!0,recorded:!1},{key:`keepApp`,names:[`--keep-app`],type:`boolean`,usageLabel:`--keep-app`,usageDescription:`close: detach from the session without terminating the foreground app`,projectConfig:!1,recorded:!1}",
+      ],
+    ],
+  },
+  {
+    file: ["dist", "src", "src2.js"],
+    check: "keepApp:t.keepApp",
+    replacements: [
+      [
+        "shutdown:I(`Shutdown the session/device where supported, even one this session did not boot.`),saveScript:",
+        "shutdown:I(`Shutdown the session/device where supported, even one this session did not boot.`),keepApp:I(`Detach from the session without terminating the foreground app.`),saveScript:",
+      ],
+      [
+        "ms={positionalArgs:[`app?`],allowedFlags:[`saveScript`,`force`,`shutdown`]",
+        "ms={positionalArgs:[`app?`],allowedFlags:[`saveScript`,`force`,`shutdown`,`keepApp`]",
+      ],
+      [
+        "_s=(e,t)=>({...b(t),app:e[0],shutdown:t.shutdown,saveScript:t.saveScript,force:t.force})",
+        "_s=(e,t)=>({...b(t),app:e[0],shutdown:t.shutdown,keepApp:t.keepApp,saveScript:t.saveScript,force:t.force})",
+      ],
+      [
+        "relaunch:e.relaunch,shutdown:e.shutdown,saveScript:e.saveScript",
+        "relaunch:e.relaunch,shutdown:e.shutdown,keepApp:e.keepApp,saveScript:e.saveScript",
+      ],
+    ],
+  },
+  {
+    file: ["dist", "src", "session2.js"],
+    check: "e.flags?.keepApp===!0",
+    replacements: [
+      [
+        "function Po(e,t){if(e.positionals&&e.positionals.length>0)return e.positionals;if(ur(t))return[];if(t.appProvenance!==`attached`)return t.appBundleId?[t.appBundleId]:void 0}",
+        "function Po(e,t){if(e.positionals&&e.positionals.length>0)return e.positionals;if(e.flags?.keepApp===!0)return;if(ur(t))return[];if(t.appProvenance!==`attached`)return t.appBundleId?[t.appBundleId]:void 0}",
+      ],
+    ],
+  },
+];
+// oxlint-disable-next-line no-unused-vars -- Called by sshDevice.raw.cjs when preparing agent-device.
+function patchAgentDeviceKeepApp(packageDir) {
+  const pending = [];
+  for (const patch of AGENT_DEVICE_KEEP_APP_PATCHES) {
+    const filePath = maintenancePath.join(packageDir, ...patch.file);
+    let content;
+    try {
+      content = maintenanceFs.readFileSync(filePath, "utf8");
+    } catch {
+      return false;
+    }
+    if (content.includes(patch.check)) continue;
+    let updated = content;
+    for (const [from, to] of patch.replacements) {
+      if (updated.split(from).length !== 2) return false;
+      updated = updated.replace(from, to);
+    }
+    pending.push([filePath, updated]);
+  }
+  for (const [filePath, updated] of pending) {
+    const tempPath = filePath + ".keepapp-" + process.pid + "-" + Date.now() + ".tmp";
+    maintenanceFs.writeFileSync(tempPath, updated, "utf8");
+    maintenanceFs.renameSync(tempPath, filePath);
+  }
+  return true;
+}

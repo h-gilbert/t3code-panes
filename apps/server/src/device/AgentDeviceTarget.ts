@@ -78,31 +78,58 @@ const AgentCloseResult = Schema.Union([
   Schema.Struct({ result: Schema.Struct({ ok: Schema.Literal(true) }) }),
   Schema.Struct({
     error: Schema.Struct({
-      data: Schema.Struct({ code: Schema.Literal("SESSION_NOT_FOUND") }),
+      data: Schema.Struct({ code: Schema.Literals(["SESSION_NOT_FOUND", "INVALID_ARGS"]) }),
     }),
   }),
 ]);
 
 /** Ends an agent-device session on a running daemon; an already-released session succeeds. */
 export const releaseAgentDeviceSession =
-  (http: HttpClient.HttpClient, endpoint: AgentDaemonEndpoint) => (session: string) =>
-    HttpClientRequest.post(`${endpoint.baseUrl}/rpc`).pipe(
-      HttpClientRequest.bearerToken(endpoint.token),
-      HttpClientRequest.bodyJson({
-        jsonrpc: "2.0",
-        id: session,
-        method: "agent_device.command",
-        params: { command: "close", session, positionals: [], flags: {} },
-      }),
-      Effect.flatMap((request) => http.pipe(HttpClient.withScope).execute(request)),
-      // agent-device reports an already-released session as HTTP 404.
-      Effect.filterOrElse((response) => response.status === 404, HttpClientResponse.filterStatusOk),
-      Effect.flatMap(HttpClientResponse.schemaBodyJson(AgentCloseResult)),
-      Effect.scoped,
-      Effect.timeout(Duration.seconds(15)),
-      Effect.asVoid,
+  (http: HttpClient.HttpClient, endpoint: AgentDaemonEndpoint) =>
+  (session: string, _deviceId?: string, options?: { readonly keepApp?: boolean }) => {
+    const sendClose = (keepApp: boolean) =>
+      HttpClientRequest.post(`${endpoint.baseUrl}/rpc`).pipe(
+        HttpClientRequest.bearerToken(endpoint.token),
+        HttpClientRequest.bodyJson({
+          jsonrpc: "2.0",
+          id: session,
+          method: "agent_device.command",
+          params: {
+            command: "close",
+            session,
+            positionals: [],
+            flags: keepApp ? { keepApp: true } : {},
+          },
+        }),
+        Effect.flatMap((request) => http.pipe(HttpClient.withScope).execute(request)),
+        // agent-device reports an already-released session as HTTP 404, and an unpatched daemon
+        // rejects an unknown `keepApp` flag with HTTP 400 + INVALID_ARGS.
+        Effect.filterOrElse(
+          (response) => response.status === 404 || (keepApp && response.status === 400),
+          HttpClientResponse.filterStatusOk,
+        ),
+        Effect.flatMap(HttpClientResponse.schemaBodyJson(AgentCloseResult)),
+        Effect.scoped,
+        Effect.timeout(Duration.seconds(15)),
+      );
+    const keepApp = options?.keepApp === true;
+    return sendClose(keepApp).pipe(
+      Effect.flatMap((decoded) =>
+        "error" in decoded && decoded.error.data.code === "INVALID_ARGS"
+          ? keepApp
+            ? sendClose(false).pipe(
+                Effect.flatMap((fallback) =>
+                  "error" in fallback && fallback.error.data.code === "INVALID_ARGS"
+                    ? Effect.fail(fallback)
+                    : Effect.void,
+                ),
+              )
+            : Effect.fail(decoded)
+          : Effect.void,
+      ),
       Effect.mapError(
         (cause) =>
           new DeviceOperationError({ operation: "close", reason: "request_failed", cause }),
       ),
     );
+  };

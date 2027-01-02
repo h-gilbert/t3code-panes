@@ -175,14 +175,27 @@ async function install(name, version, entry) {
     fs.existsSync(file) &&
     fs.existsSync(path.join(dir, ".install-complete")) &&
     fs.readFileSync(path.join(dir, ".install-complete"), "utf8").trim() === version;
-  if (complete()) return file;
+  const ensurePatched = (installDir) => {
+    if (name === "agent-device")
+      patchAgentDeviceKeepApp(path.join(installDir, "node_modules", name));
+  };
+  if (complete()) {
+    ensurePatched(dir);
+    return file;
+  }
   fs.mkdirSync(path.dirname(dir), { recursive: true });
   const lock = dir + ".lock";
   const release = await acquireLock(lock, complete);
-  if (!release) return file;
+  if (!release) {
+    ensurePatched(dir);
+    return file;
+  }
   let staging;
   try {
-    if (complete()) return file;
+    if (complete()) {
+      ensurePatched(dir);
+      return file;
+    }
     staging = fs.mkdtempSync(path.join(path.dirname(dir), ".install-"));
     const result = run(
       "npm",
@@ -195,6 +208,7 @@ async function install(name, version, entry) {
       );
     if (!fs.existsSync(path.join(staging, "node_modules", name, entry)))
       throw Error("Missing installed entry for " + name);
+    ensurePatched(staging);
     fs.writeFileSync(path.join(staging, ".install-complete"), version);
     fs.rmSync(dir, { recursive: true, force: true });
     fs.renameSync(staging, dir);

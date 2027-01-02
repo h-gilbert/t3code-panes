@@ -326,3 +326,13 @@ keeping attachment overflow held. Queue edits retain the original model selectio
   focus goes to its editing host and the caret to the paragraph.
 - Preview shortcuts stay out of the host window, except `mod+,`, which opens Settings from a focused
   preview as it does upstream.
+
+## Physical iOS device handoff
+
+- Closing a physical iOS session without `shutdown` (including `device_close(shutdown: false)`,
+  idle claim release, and thread teardown) passes `--keep-app` / `{ keepApp: true }` to
+  `agent-device` (`DeviceService.ts`, `AgentDeviceTarget.ts`), stopping the XCTest runner so
+  "Automation Running" clears while leaving the foreground app alive on its current screen.
+- `DeviceToolchain.ts` and `sshDevice.raw.cjs` (`deviceToolMaintenance.raw.cjs`) patch
+  `agent-device@0.22.0` idempotently to support `--keep-app` / `keepApp` on `close`, falling back
+  to plain `close` if an unpatched remote daemon rejects the flag.
